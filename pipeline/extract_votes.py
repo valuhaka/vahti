@@ -19,19 +19,25 @@ hundreds of pages, but the vote is recorded in a few paragraphs. If the result
 is still over ``max_chars`` it is split into several prompts, and the votes
 from all of them are combined (the same ``source_quote`` twice counts once).
 
-Results go to four tables in the same SQLite file:
+Results go to the same SQLite file:
 
 ``vote_extraction``
     One row per agenda item: status, the hash of the input, backend, model,
     prompt version and cache key. This is the provenance record and the queue.
-``extracted_vote`` / ``extracted_ballot``
-    One row per vote found, and one per named ballot. Each vote has its own
-    ``status`` (``ok`` or ``needs_review``) and list of problems. These are
-    step 3 output; step 5 loads the checked ones into ``vote`` and ``ballot``.
+``vote`` / ``ballot``
+    The shared vote tables (``raw_store.SCHEMA``, written through
+    ``votes.save_vote``) that structured sources such as Eduskunta also fill.
+    Each vote found gets ``extracted_by`` = the backend name, its own
+    ``status`` (``valid`` or ``needs_review``) and the list of failed checks
+    in ``problems``; each named ballot one ``ballot`` row.
 ``llm_cache``
     Every reply that parsed, keyed by backend, model, prompt version, schema
     and the full prompt. A repeat run with the same input never calls the
     backend again, so nothing is billed twice.
+
+Databases written before the shared tables existed have ``extracted_vote``
+and ``extracted_ballot``; ``ensure_schema`` copies those into ``vote`` and
+``ballot`` and drops them.
 
 An item is skipped when its last extraction used the same input and prompt
 version, unless its status is listed in ``redo`` or ``force`` is set. Even
@@ -60,7 +66,10 @@ from pathlib import Path
 
 from .filter_votes import vote_spans
 from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
+from .raw_store import SCHEMA as RAW_SCHEMA
+from .raw_store import migrate
 from .vote_schema import OutputError, check_vote, parse_output, schema_sha
+from .votes import Ballot, Vote, save_vote
 
 log = logging.getLogger(__name__)
 
@@ -99,35 +108,6 @@ CREATE TABLE IF NOT EXISTS vote_extraction (
   from_cache INTEGER NOT NULL DEFAULT 0,
   error TEXT,
   extracted_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS extracted_vote (
-  id INTEGER PRIMARY KEY,
-  agenda_item_id INTEGER NOT NULL REFERENCES agenda_item(id),
-  seq INTEGER NOT NULL,               -- order within the item, from 1
-  question TEXT NOT NULL,
-  yes_means TEXT,
-  no_means TEXT,
-  stated_yes INTEGER,
-  stated_no INTEGER,
-  stated_blank INTEGER,
-  stated_absent INTEGER,
-  ballot_count INTEGER NOT NULL,
-  source_quote TEXT NOT NULL,
-  status TEXT NOT NULL,               -- 'valid' | 'needs_review'
-  problems TEXT NOT NULL,             -- JSON list of failed checks
-  backend TEXT NOT NULL,
-  model TEXT,
-  prompt_version TEXT NOT NULL,
-  cache_key TEXT NOT NULL,
-  extracted_at TEXT NOT NULL,
-  UNIQUE (agenda_item_id, seq)
-);
-CREATE TABLE IF NOT EXISTS extracted_ballot (
-  vote_id INTEGER NOT NULL REFERENCES extracted_vote(id) ON DELETE CASCADE,
-  ordinal INTEGER NOT NULL,
-  name TEXT NOT NULL,
-  choice TEXT NOT NULL,               -- 'yes' | 'no' | 'blank' | 'absent'
-  PRIMARY KEY (vote_id, ordinal)
 );
 """
 
@@ -171,8 +151,59 @@ TEXT>>>
 
 
 def ensure_schema(db: sqlite3.Connection) -> None:
+    """Step 3 tables, on top of ``raw_store.SCHEMA`` (which has ``vote``)."""
+    db.executescript(RAW_SCHEMA)
+    migrate(db)
     db.executescript(SCHEMA)
     db.execute("PRAGMA foreign_keys = ON")
+    _move_legacy_votes(db)
+
+
+def _move_legacy_votes(db: sqlite3.Connection) -> None:
+    """Copy ``extracted_vote``/``extracted_ballot`` (written by the first
+    version of this step) into ``vote``/``ballot``, then drop them."""
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "extracted_vote" not in tables:
+        return
+    old = db.execute(
+        "SELECT id, agenda_item_id, seq, question, yes_means, no_means, stated_yes, stated_no,"
+        " stated_blank, stated_absent, source_quote, status, problems, backend, extracted_at"
+        " FROM extracted_vote ORDER BY agenda_item_id, seq"
+    ).fetchall()
+    moved = 0
+    for r in old:
+        held = db.execute(
+            "SELECT 1 FROM vote WHERE agenda_item_id = ? AND seq = ?", (r[1], r[2])
+        ).fetchone()
+        if held:
+            continue
+        ballots = []
+        if "extracted_ballot" in tables:
+            ballots = [
+                Ballot(name=name, choice=choice)
+                for name, choice in db.execute(
+                    "SELECT name, choice FROM extracted_ballot WHERE vote_id = ? ORDER BY ordinal",
+                    (r[0],),
+                )
+            ]
+        v = Vote(
+            seq=r[2],
+            question=r[3],
+            yes_means=r[4],
+            no_means=r[5],
+            stated_yes=r[6],
+            stated_no=r[7],
+            stated_blank=r[8],
+            stated_absent=r[9],
+            source_quote=r[10],
+            ballots=ballots,
+        )
+        save_vote(db, r[1], v, extracted_by=r[13], status=r[11], problems=json.loads(r[12]))
+        moved += 1
+    db.execute("DROP TABLE IF EXISTS extracted_ballot")
+    db.execute("DROP TABLE extracted_vote")
+    db.commit()
+    log.info("moved %d of %d votes from extracted_vote into vote", moved, len(old))
 
 
 def _now() -> str:
@@ -452,7 +483,10 @@ def _record(
     error: str | None = None,
 ) -> None:
     now = _now()
-    db.execute("DELETE FROM extracted_vote WHERE agenda_item_id = ?", (inp.item_id,))
+    # Votes this step wrote for the item before; structured imports are kept.
+    db.execute(
+        "DELETE FROM vote WHERE agenda_item_id = ? AND extracted_by <> 'source'", (inp.item_id,)
+    )
     db.execute(
         "INSERT INTO vote_extraction (agenda_item_id, status, votes, input_sha256,"
         " input_document_ids, input_chars, backend, model, prompt_version, cache_key,"
@@ -480,37 +514,27 @@ def _record(
             now,
         ),
     )
-    for ordinal, (vote, problems, key) in enumerate(votes, start=1):
+    for seq, (vote, problems, _key) in enumerate(votes, start=1):
         c = vote["stated_counts"]
-        vote_id = db.execute(
-            "INSERT INTO extracted_vote (agenda_item_id, seq, question, yes_means, no_means,"
-            " stated_yes, stated_no, stated_blank, stated_absent, ballot_count, source_quote,"
-            " status, problems, backend, model, prompt_version, cache_key, extracted_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (
-                inp.item_id,
-                ordinal,
-                vote["question"],
-                vote["yes_means"],
-                vote["no_means"],
-                c["yes"],
-                c["no"],
-                c["blank"],
-                c["absent"],
-                len(vote["ballots"]),
-                vote["source_quote"],
-                "needs_review" if problems else "valid",
-                json.dumps(problems, ensure_ascii=False),
-                backend.name,
-                backend.model,
-                PROMPT_VERSION,
-                key,
-                now,
-            ),
-        ).fetchone()[0]
-        db.executemany(
-            "INSERT INTO extracted_ballot (vote_id, ordinal, name, choice) VALUES (?, ?, ?, ?)",
-            [(vote_id, i, b["name"], b["choice"]) for i, b in enumerate(vote["ballots"], 1)],
+        record = Vote(
+            seq=seq,
+            question=vote["question"],
+            yes_means=vote["yes_means"],
+            no_means=vote["no_means"],
+            stated_yes=c["yes"],
+            stated_no=c["no"],
+            stated_blank=c["blank"],
+            stated_absent=c["absent"],
+            source_quote=vote["source_quote"],
+            ballots=[Ballot(name=b["name"], choice=b["choice"]) for b in vote["ballots"]],
+        )
+        save_vote(
+            db,
+            inp.item_id,
+            record,
+            extracted_by=backend.name,
+            status="needs_review" if problems else "valid",
+            problems=problems,
         )
     db.commit()
 
@@ -628,17 +652,19 @@ def run(
 def list_votes(db: sqlite3.Connection, status: str | None = None, limit: int | None = None):
     ensure_schema(db)
     sql = (
-        "SELECT m.held_on, ai.section_no, ev.seq, ev.question, ev.stated_yes, ev.stated_no,"
-        " ev.stated_blank, ev.stated_absent, ev.ballot_count, ev.status, ev.problems,"
-        " ev.backend, d.source_url"
-        " FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        "SELECT m.held_on, ai.section_no, v.seq, v.question, v.stated_yes, v.stated_no,"
+        " v.stated_blank, v.stated_absent,"
+        " (SELECT count(*) FROM ballot b WHERE b.vote_id = v.id), v.status,"
+        " coalesce(v.problems, '[]'), v.extracted_by, d.source_url"
+        " FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id"
         " JOIN meeting m ON m.id = ai.meeting_id JOIN document d ON d.id = ai.document_id"
+        " WHERE v.extracted_by <> 'source'"
     )
     params: list = []
     if status:
-        sql += " WHERE ev.status = ?"
+        sql += " AND v.status = ?"
         params.append(status)
-    sql += " ORDER BY m.held_on DESC, CAST(ai.section_no AS INTEGER), ev.seq"
+    sql += " ORDER BY m.held_on DESC, CAST(ai.section_no AS INTEGER), v.seq"
     if limit:
         sql += f" LIMIT {int(limit)}"
     out = []

@@ -170,9 +170,10 @@ def test_rules_run_records_votes_with_provenance(processed):
     assert stats.queued == 3 and stats.calls == 3
     assert statuses(db) == {"104": "ok", "105": "ok", "106": "ok"}
     rows = db.execute(
-        "SELECT ai.section_no, ev.stated_yes, ev.stated_no, ev.stated_blank, ev.source_quote,"
-        " ev.status, ev.backend, ev.prompt_version"
-        " FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        "SELECT ai.section_no, v.stated_yes, v.stated_no, v.stated_blank, v.source_quote,"
+        " v.status, v.extracted_by, ve.prompt_version"
+        " FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+        " JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
         " ORDER BY CAST(ai.section_no AS INTEGER)"
     ).fetchall()
     assert [tuple(r) for r in rows] == [
@@ -211,12 +212,51 @@ def test_validation_failures_go_to_review(processed):
     extract_votes.run(db, backend)
     assert statuses(db)["104"] == "needs_review"
     status, problems, n = db.execute(
-        "SELECT ev.status, ev.problems, ev.ballot_count FROM extracted_vote ev"
+        "SELECT v.status, v.problems, (SELECT count(*) FROM ballot b WHERE b.vote_id = v.id)"
+        " FROM vote v"
     ).fetchone()
     assert status == "needs_review" and n == 3
     assert "count_mismatch: yes stated 52, ballots tally 2" in json.loads(problems)
-    assert db.execute("SELECT count(*) FROM extracted_ballot").fetchone()[0] == 3
+    assert db.execute("SELECT count(*) FROM ballot").fetchone()[0] == 3
     assert extract_votes.list_votes(db, "needs_review")[0].startswith("2025-11-03 § 104")
+
+
+def test_legacy_extracted_vote_tables_move_into_vote(processed):
+    """Databases from the first version of step 3 had their own vote tables."""
+    db = processed[1].db
+    item = db.execute("SELECT id FROM agenda_item WHERE section_no = '104'").fetchone()[0]
+    db.executescript(
+        "CREATE TABLE extracted_vote (id INTEGER PRIMARY KEY, agenda_item_id INTEGER,"
+        " seq INTEGER, question TEXT, yes_means TEXT, no_means TEXT, stated_yes INTEGER,"
+        " stated_no INTEGER, stated_blank INTEGER, stated_absent INTEGER,"
+        " ballot_count INTEGER, source_quote TEXT, status TEXT, problems TEXT,"
+        " backend TEXT, model TEXT, prompt_version TEXT, cache_key TEXT, extracted_at TEXT);"
+        " CREATE TABLE extracted_ballot (vote_id INTEGER, ordinal INTEGER, name TEXT,"
+        " choice TEXT);"
+    )
+    db.execute(
+        "INSERT INTO extracted_vote VALUES (7, ?, 1, 'Q', 'A', 'B', 2, 1, NULL, NULL, 3,"
+        " 'JAA 2, EI 1.', 'needs_review', '[\"quote_not_found\"]', 'codex', NULL,"
+        " 'votes-v3', 'k', 'now')",
+        (item,),
+    )
+    db.executemany(
+        "INSERT INTO extracted_ballot VALUES (7, ?, ?, ?)",
+        [(1, "Virtanen Matti", "yes"), (2, "Korhonen Liisa", "yes"), (3, "Nieminen", "no")],
+    )
+    db.commit()
+    extract_votes.ensure_schema(db)
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert "extracted_vote" not in tables and "extracted_ballot" not in tables
+    row = db.execute(
+        "SELECT question, stated_yes, status, problems, extracted_by FROM vote"
+        " WHERE agenda_item_id = ?",
+        (item,),
+    ).fetchone()
+    assert tuple(row) == ("Q", 2, "needs_review", '["quote_not_found"]', "codex")
+    names = [r[0] for r in db.execute("SELECT name FROM ballot ORDER BY id")]
+    assert names == ["Virtanen Matti", "Korhonen Liisa", "Nieminen"]
+    assert extract_votes.list_votes(db)[0].startswith("2025-11-03 § 104")
 
 
 def test_bad_output_and_errors_are_not_cached_and_can_be_redone(processed):
@@ -317,8 +357,8 @@ def test_long_item_is_cut_and_split_not_skipped(processed):
     stats = extract_votes.run(db, backend, max_chars=6_000, item_ids=[inp.item_id])
     assert stats.calls == len(inp.prompts)
     rows = db.execute(
-        "SELECT ev.stated_yes, ev.stated_no, ev.status FROM extracted_vote ev"
-        " WHERE ev.agenda_item_id = ? ORDER BY ev.seq",
+        "SELECT v.stated_yes, v.stated_no, v.status FROM vote v"
+        " WHERE v.agenda_item_id = ? ORDER BY v.seq",
         (inp.item_id,),
     ).fetchall()
     assert [tuple(r) for r in rows] == [(50, 29, "valid"), (40, 39, "valid")]
@@ -350,7 +390,7 @@ def test_duplicate_votes_across_parts_count_once(processed):
     extract_votes.run(db, backend)
     assert statuses(db)["104"] == "ok"
     n = db.execute(
-        "SELECT count(*) FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        "SELECT count(*) FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id"
         " WHERE ai.section_no = '104'"
     ).fetchone()[0]
     assert n == 1
