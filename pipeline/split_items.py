@@ -1,0 +1,246 @@
+"""Build step 2b: one ``agenda_item`` row per § of each meeting.
+
+Two sources, in order of preference:
+
+1. Item pages (``document.kind = 'item'``). CloudNC publishes every § as its
+   own page, so the split is already done; we only cut away the page chrome
+   above the § heading.
+2. The whole-minutes PDF (``document.kind = 'minutes'``), split on § headings.
+   Used for any § that has no item page, and to record which PDF page each §
+   starts on (``minutes_page``), so the site can link to the exact page.
+
+Re-running is safe: rows are upserted on (meeting_id, section_no), so their
+ids stay stable for the votes that will reference them in step 5. When a
+meeting was collected twice (unchecked, then approved minutes), the newest
+download of each URL wins.
+"""
+
+from __future__ import annotations
+
+import bisect
+import datetime as dt
+import re
+import sqlite3
+from dataclasses import dataclass
+
+# A § heading at the start of a line: "§ 104 Title", "§104", "104 § Title".
+# "104 §:n" (a reference to a law section) is not a heading.
+HEADING_RE = re.compile(
+    r"^[ \t]*(?:§[ \t]*(?P<a>\d{1,4}[a-z]?)\b(?P<ta>[^\n]*)"
+    r"|(?P<b>\d{1,4}[a-z]?)[ \t]*§(?![:\w])(?P<tb>[^\n]*))",
+    re.MULTILINE,
+)
+SECTION_IN_TITLE = re.compile(r"§\s*(\d+[a-z]?)", re.IGNORECASE)
+_TOC_PAGE = re.compile(r"[\s.]*\d{1,3}\s*$")  # "....... 12" at the end of a TOC line
+PAGE_BREAK = "\n\f\n"
+
+
+@dataclass
+class Section:
+    section_no: str
+    title: str
+    text: str
+    start_page: int  # 1-based
+
+
+def section_key(no: str) -> tuple[int, str]:
+    m = re.match(r"(\d+)(.*)", no)
+    return (int(m.group(1)), m.group(2)) if m else (0, no)
+
+
+def _clean_title(raw: str) -> str:
+    title = _TOC_PAGE.sub("", raw).strip(" \t.-–:")
+    return " ".join(title.split())
+
+
+def _longest_increasing(items: list[tuple[int, tuple[int, str]]]) -> list[int]:
+    """Indices of a longest strictly increasing subsequence of the keys."""
+    if not items:
+        return []
+    tails: list[tuple[int, str]] = []
+    tail_idx: list[int] = []
+    prev = [-1] * len(items)
+    for i, (_, key) in enumerate(items):
+        j = bisect.bisect_left(tails, key)
+        if j == len(tails):
+            tails.append(key)
+            tail_idx.append(i)
+        else:
+            tails[j] = key
+            tail_idx[j] = i
+        prev[i] = tail_idx[j - 1] if j else -1
+    out = []
+    k = tail_idx[-1]
+    while k != -1:
+        out.append(k)
+        k = prev[k]
+    return out[::-1]
+
+
+def split_pages(pages: list[str]) -> list[Section]:
+    """Split the pages of a minutes PDF into § sections.
+
+    Page headers often repeat the § number on every page of an item, and the
+    table of contents lists every § once more, so a heading alone is not
+    enough. For each § number the longest stretch of text that follows one of
+    its headings wins (TOC entries are short); headings out of order (law
+    references that happen to start a line) are then dropped by keeping the
+    longest increasing run of § numbers.
+    """
+    full = PAGE_BREAK.join(pages)
+    starts = []
+    pos = 0
+    for p in pages:
+        starts.append(pos)
+        pos += len(p) + len(PAGE_BREAK)
+
+    def page_of(offset: int) -> int:
+        return bisect.bisect_right(starts, offset)
+
+    hits = []
+    for m in HEADING_RE.finditer(full):
+        no = (m.group("a") or m.group("b")).lower()
+        title = m.group("ta") if m.group("a") else m.group("tb")
+        hits.append((m.start(), m.end(), no, title or ""))
+    if not hits:
+        return []
+
+    # Chunks between consecutive headings, merging repeats of the same §.
+    chunks: list[list] = []  # [start, end, no, title]
+    for i, (start, _end, no, title) in enumerate(hits):
+        end = hits[i + 1][0] if i + 1 < len(hits) else len(full)
+        if chunks and chunks[-1][2] == no:
+            chunks[-1][1] = end
+        else:
+            chunks.append([start, end, no, title])
+
+    best: dict[str, list] = {}
+    for c in chunks:
+        if c[2] not in best or (c[1] - c[0]) > (best[c[2]][1] - best[c[2]][0]):
+            best[c[2]] = c
+    ordered = sorted(best.values(), key=lambda c: c[0])
+    keep = [ordered[i] for i in _longest_increasing([(c[0], section_key(c[2])) for c in ordered])]
+
+    sections = []
+    for i, (start, _end, no, title) in enumerate(keep):
+        end = keep[i + 1][0] if i + 1 < len(keep) else len(full)
+        text = full[start:end].replace("\f", "").strip()
+        clean = _clean_title(title)
+        if not clean:
+            # Title on the line after a bare "§ 104".
+            rest = [ln for ln in text.split("\n")[1:] if ln.strip()]
+            clean = _clean_title(rest[0]) if rest else ""
+        sections.append(Section(no, clean, re.sub(r"\n{3,}", "\n\n", text), page_of(start)))
+    return sections
+
+
+def item_body(text: str, section_no: str) -> str:
+    """Cut an item page's text so it starts at its own § heading."""
+    pat = re.compile(rf"^[ \t]*(?:§[ \t]*{re.escape(section_no)}\b|{re.escape(section_no)}[ \t]*§)",
+                     re.MULTILINE | re.IGNORECASE)  # fmt: skip
+    m = pat.search(text)
+    return text[m.start() :].strip() if m else text.strip()
+
+
+def _title_without_section(title: str | None) -> str:
+    return re.sub(r"^\s*§\s*\d+[a-z]?\s*", "", title or "").strip()
+
+
+def _latest_docs(db: sqlite3.Connection, meeting_id: int, kind: str) -> list[sqlite3.Row]:
+    """Newest successfully extracted download of each URL of this kind."""
+    return db.execute(
+        "SELECT d.* FROM document d JOIN extraction e ON e.document_id = d.id"
+        " WHERE d.meeting_id = ? AND d.kind = ? AND e.status IN ('ok', 'needs_ocr')"
+        " AND d.id = (SELECT d2.id FROM document d2 JOIN extraction e2 ON e2.document_id = d2.id"
+        "             WHERE d2.meeting_id = d.meeting_id AND d2.source_url = d.source_url"
+        "             AND e2.status IN ('ok', 'needs_ocr')"
+        "             ORDER BY d2.fetched_at DESC, d2.id DESC LIMIT 1)"
+        " ORDER BY d.id",
+        (meeting_id, kind),
+    ).fetchall()
+
+
+def _pages(db: sqlite3.Connection, document_id: int) -> list[str]:
+    rows = db.execute(
+        "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (document_id,)
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
+@dataclass
+class SplitStats:
+    meetings: int = 0
+    from_item_pages: int = 0
+    from_minutes_pdf: int = 0
+
+
+def split_meeting(db: sqlite3.Connection, meeting_id: int, stats: SplitStats) -> None:
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+
+    minutes = _latest_docs(db, meeting_id, "minutes")
+    pdf_doc = max(minutes, key=lambda r: (r["fetched_at"], r["id"])) if minutes else None
+    pdf_sections = (
+        {s.section_no: s for s in split_pages(_pages(db, pdf_doc["id"]))} if pdf_doc else {}
+    )
+
+    rows: dict[str, dict] = {}
+    for doc in _latest_docs(db, meeting_id, "item"):
+        no = doc["section_no"]
+        if not no:
+            m = SECTION_IN_TITLE.search(doc["title"] or "")
+            no = m.group(1) if m else None
+        if not no:
+            continue
+        no = no.lower()
+        text = item_body("\n".join(_pages(db, doc["id"])), no)
+        pdf_sec = pdf_sections.get(no)
+        rows[no] = {
+            "title": _title_without_section(doc["title"]) or (pdf_sec.title if pdf_sec else ""),
+            "text": text,
+            "document_id": doc["id"],
+            "source": "item_page",
+            "minutes_page": pdf_sec.start_page if pdf_sec else None,
+        }
+        stats.from_item_pages += 1
+    for no, sec in pdf_sections.items():
+        if no in rows:
+            continue
+        rows[no] = {
+            "title": sec.title,
+            "text": sec.text,
+            "document_id": pdf_doc["id"],
+            "source": "minutes_pdf",
+            "minutes_page": sec.start_page,
+        }
+        stats.from_minutes_pdf += 1
+
+    for no, r in rows.items():
+        db.execute(
+            "INSERT INTO agenda_item (meeting_id, section_no, title, text, document_id, source,"
+            " minutes_document_id, minutes_page, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(meeting_id, section_no) DO UPDATE SET title=excluded.title,"
+            " text=excluded.text, document_id=excluded.document_id, source=excluded.source,"
+            " minutes_document_id=excluded.minutes_document_id,"
+            " minutes_page=excluded.minutes_page, updated_at=excluded.updated_at",
+            (
+                meeting_id,
+                no,
+                r["title"],
+                r["text"],
+                r["document_id"],
+                r["source"],
+                pdf_doc["id"] if pdf_doc and r["minutes_page"] else None,
+                r["minutes_page"],
+                now,
+            ),
+        )
+    if rows:
+        stats.meetings += 1
+
+
+def run(db: sqlite3.Connection) -> SplitStats:
+    stats = SplitStats()
+    for (meeting_id,) in db.execute("SELECT id FROM meeting ORDER BY held_on, id").fetchall():
+        split_meeting(db, meeting_id, stats)
+    db.commit()
+    return stats

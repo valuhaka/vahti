@@ -2,12 +2,14 @@
 
 Collects municipal and wellbeing-county meeting documents so that
 representatives' votes can be extracted and published. See
-[vahti-stack.md](vahti-stack.md) for the design and [vahti-budget.md](vahti-budget.md)
-for the budget.
+[docs/plan.md](docs/plan.md) for the implementation plan and progress,
+[vahti-stack.md](vahti-stack.md) for the target design and
+[vahti-budget.md](vahti-budget.md) for the budget.
 
-Built so far: build step 1, the CloudNC adapter and the raw store, configured
-for the Pirkanmaa wellbeing-county council (Pirkanmaan hyvinvointialue,
-aluevaltuusto).
+Built so far: build step 1 (the CloudNC adapter and the raw store, configured
+for the Pirkanmaa wellbeing-county council, Pirkanmaan hyvinvointialue,
+aluevaltuusto) and build step 2 (text extraction, splitting into agenda
+items, and the vote filter).
 
 ## Run the backfill on your own machine
 
@@ -75,6 +77,41 @@ sqlite3 data/vahti.sqlite \
 The command exits with status 1 if any meeting failed; failed meetings are
 retried on the next run and the error is in `run_log.error`.
 
+## Find the agenda items with votes (step 2)
+
+After a backfill, this works only on the files in `data/` and needs no network:
+
+```sh
+make process        # extract text, split into § items, flag possible votes
+make status         # now also shows extraction results and item counts
+make candidates     # the flagged items, newest first, with source links
+```
+
+`make process` prints one line per stage, e.g.
+`extract: 412 documents (needs_ocr 6, ok 398, unsupported 8)`,
+`split: 230 items in 12 meetings (...)`, `filter: 41 of 230 items may contain a vote`.
+Run it again after each backfill; it only extracts new documents. Without make:
+`uv run vahti-process all` (or `extract`, `split`, `filter`, `candidates`).
+
+Scanned PDFs (no text layer) are marked `needs_ocr`. To read them, install
+Tesseract with the Finnish and Swedish language data (e.g.
+`sudo apt install tesseract-ocr tesseract-ocr-fin tesseract-ocr-swe` or
+`brew install tesseract tesseract-lang`) and run `make extract-ocr`, then
+`make split filter`.
+
+New tables in `vahti.sqlite`:
+
+| Table | Content |
+|---|---|
+| `document_text` | Text of each document, one row per page |
+| `extraction` | Per document: `ok`, `empty`, `needs_ocr`, `unsupported` or `error` |
+| `agenda_item` | One row per § and meeting: title, text, source document, PDF page, `vote_candidate` and the matched terms |
+
+```sh
+sqlite3 data/vahti.sqlite \
+  "select section_no, title, vote_terms from agenda_item where vote_candidate = 1;"
+```
+
 ## Make targets
 
 Run `make` to list them.
@@ -89,11 +126,16 @@ Run `make` to list them.
 | `make backfill-one` | One meeting only, as a smoke test |
 | `make backfill-all` | Every year the site lists |
 | `make sources` | List configured sources |
-| `make status` | Meetings, documents and recent runs in the index |
+| `make status` | Meetings, documents, extraction and recent runs in the index |
+| `make process` | Step 2: extract, split and filter, offline |
+| `make extract` | Text from new documents only (`ARGS="--redo error"` retries failures) |
+| `make extract-ocr` | Retry `needs_ocr` documents with local Tesseract |
+| `make split` / `make filter` | Re-run one stage over everything |
+| `make candidates` | List items that may contain a vote (`ARGS="--limit 20"`) |
 | `make clean` | Remove caches (keeps data) |
 | `make clean-data` | Delete `DATA_DIR` after asking |
 
-Variables: `SOURCE`, `DATA_DIR` (default `data`), `ARGS` (extra backfill flags).
+Variables: `SOURCE`, `DATA_DIR` (default `data`), `ARGS` (extra flags for the command).
 
 ## Tooling
 
@@ -110,7 +152,11 @@ pipeline/
   adapters/cloudnc.py   CloudNC (Dynasty) adapter
   http.py               robots.txt, 1 request/second per host, User-Agent
   raw_store.py          sha256-keyed file store + SQLite index
-  backfill.py           command line entry point
+  backfill.py           command line entry point (step 1)
+  extract_text.py       HTML/PDF/DOCX -> text per page (step 2)
+  split_items.py        one agenda_item per § (step 2)
+  filter_votes.py       keyword filter for votes (step 2)
+  process.py            vahti-process command for step 2
   config/sources.yaml   one row per body
 tests/                  offline tests with fixtures
 site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
