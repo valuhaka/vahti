@@ -1,5 +1,7 @@
 # Vahti developer commands. Run `make` or `make help` for the list.
 # Python is managed with uv; every target goes through `uv run`.
+# Build step 2 targets (process, extract, split, filter, candidates) work on
+# DATA_DIR only and need no network.
 # The site (site/) is TypeScript managed with npm; its targets start with site-.
 
 SOURCE   ?= pirha-aluevaltuusto
@@ -8,10 +10,12 @@ ARGS     ?=
 
 UV := uv
 BACKFILL := $(UV) run vahti-backfill --data-dir $(DATA_DIR)
+PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
         sources status clean clean-data _contact \
+        process extract extract-ocr split filter candidates \
         site-setup site-dev site-build site-preview site-check
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
@@ -55,6 +59,24 @@ sources: ## List configured sources
 
 status: ## Summarise what is in DATA_DIR/vahti.sqlite
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite
+
+process: ## Step 2: extract text, split into § items, flag votes (offline)
+	$(PROCESS) all $(ARGS)
+
+extract: ## Text from queued documents only; ARGS="--redo error" to retry
+	$(PROCESS) extract $(ARGS)
+
+extract-ocr: ## Retry scanned PDFs with local Tesseract (needs tesseract + fin/swe)
+	$(PROCESS) extract --ocr --redo needs_ocr $(ARGS)
+
+split: ## Rebuild agenda items (§) from extracted text
+	$(PROCESS) split
+
+filter: ## Re-run the vote keyword filter over all agenda items
+	$(PROCESS) filter
+
+candidates: ## List agenda items that may contain a vote, newest first
+	@$(PROCESS) candidates $(ARGS)
 
 site-setup: ## Install the site's npm dependencies from package-lock.json
 	npm --prefix site ci

@@ -1,5 +1,8 @@
 # Vahti (working title): stack and implementation
 
+This is the target design. For progress and the current, local-first setup see
+[docs/plan.md](docs/plan.md).
+
 Goal: a public site showing how each municipal and wellbeing-county representative voted, with links to the source minutes, contact details, and comparison between representatives and parties.
 
 MVP scope: one publication platform (CloudNC or Tweb), 4 to 6 bodies, current council term only.
@@ -134,7 +137,7 @@ Every vote shown links to the original document on the publisher's site. The UI 
 pyproject.toml  uv.lock   # Python, managed with uv
 pipeline/
   adapters/{cloudnc,tweb}.py
-  extract_text.py  split_items.py  filter_votes.py
+  extract_text.py  split_items.py  filter_votes.py  process.py
   llm_extract.py   validate.py     load.py
   config/sources.yaml
 db/migrations/
@@ -144,13 +147,8 @@ eval/labelled_votes.jsonl
 
 ## 8. Build order
 
-1. Adapter + raw store for one platform; backfill one county council.
-2. Text extraction, item splitting, vote filter.
-3. Hand-label 100 votes; set up the local inference server; benchmark candidate models; measure accuracy and votes per representative per year.
-4. Go/no-go on vote density and accuracy.
-5. Schema, roster import, loading.
-6. Site, corrections channel.
-7. Add remaining MVP bodies via config.
+The step-by-step plan, with what is done and the decisions made on the way, is in
+[docs/plan.md](docs/plan.md).
 
 ## 9. Open items before launch
 

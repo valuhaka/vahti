@@ -12,6 +12,9 @@ writes (organisation, body, meeting, document, run_log). Columns follow the
 schema in vahti-stack.md, section 4, so loading into Postgres in step 5 is a
 straight copy. ``document.extracted_at`` stays NULL: that is the queue the
 extraction machine reads.
+
+The same file also holds the build step 2 tables (document_text, extraction,
+agenda_item), so every stage reads and writes one SQLite file.
 """
 
 from __future__ import annotations
@@ -129,6 +132,43 @@ CREATE TABLE IF NOT EXISTS document (
 );
 CREATE INDEX IF NOT EXISTS document_queue ON document(extracted_at) WHERE extracted_at IS NULL;
 CREATE INDEX IF NOT EXISTS document_url ON document(source_url);
+-- Build step 2 (pipeline/extract_text.py, split_items.py, filter_votes.py).
+-- One row per page; HTML and DOCX are a single page 1.
+CREATE TABLE IF NOT EXISTS document_text (
+  document_id INTEGER NOT NULL REFERENCES document(id),
+  page_no INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  PRIMARY KEY (document_id, page_no)
+);
+CREATE TABLE IF NOT EXISTS extraction (
+  document_id INTEGER PRIMARY KEY REFERENCES document(id),
+  -- 'ok' | 'empty' | 'needs_ocr' | 'unsupported' | 'error'
+  status TEXT NOT NULL,
+  method TEXT,
+  pages INTEGER NOT NULL DEFAULT 0,
+  chars INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  extracted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agenda_item (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER NOT NULL REFERENCES meeting(id),
+  section_no TEXT NOT NULL,
+  title TEXT,
+  text TEXT NOT NULL,
+  -- where the text came from: the item page, or the whole-minutes PDF
+  document_id INTEGER NOT NULL REFERENCES document(id),
+  source TEXT NOT NULL,            -- 'item_page' | 'minutes_pdf'
+  -- first page of the item in the whole-minutes PDF, when found
+  minutes_document_id INTEGER REFERENCES document(id),
+  minutes_page INTEGER,
+  -- vote filter: 1 = send to the LLM in step 3, 0 = no sign of a vote
+  vote_candidate INTEGER,
+  vote_terms TEXT,                 -- JSON list of matched terms
+  vote_attachment_ids TEXT,        -- JSON list of attachment document ids that matched
+  updated_at TEXT NOT NULL,
+  UNIQUE (meeting_id, section_no)
+);
 CREATE TABLE IF NOT EXISTS run_log (
   id INTEGER PRIMARY KEY,
   started_at TEXT NOT NULL,

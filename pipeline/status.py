@@ -27,6 +27,20 @@ def summary(db_path: Path) -> str:
     out.append("Documents (total, waiting for extraction):")
     for kind, n, pending in kinds:
         out.append(f"  {kind:<13} {n:>6} {pending:>6}")
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "extraction" in tables:
+        rows = db.execute(
+            "SELECT status, count(*) FROM extraction GROUP BY status ORDER BY status"
+        ).fetchall()
+        if rows:
+            out.append("Text extraction:")
+            out.extend(f"  {status:<13} {n:>6}" for status, n in rows)
+    if "agenda_item" in tables:
+        n, cand = db.execute(
+            "SELECT count(*), coalesce(sum(vote_candidate), 0) FROM agenda_item"
+        ).fetchone()
+        if n:
+            out.append(f"Agenda items: {n}, of which {cand} may contain a vote")
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"
