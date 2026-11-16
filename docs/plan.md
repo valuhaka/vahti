@@ -120,6 +120,39 @@ votes are labelled as unchecked keyword matches. Run `make process` then
 - Using a frontier API for labelling or escalation costs money (budget doc:
   5 to 15 € one-time); ask before setting it up.
 
+### Representative page (mock-up)
+
+`/person/{slug}/` on the site is a mock-up built from a hand-written sample
+profile (`site/src/sample/people.ts`, Petteri Orpo; links marked as
+examples are not checked) so we know what step 5 must load. Its shapes are
+in `site/src/db/types.ts` (`Person`, `PersonSeat`, `PersonLink`,
+`PersonBallot`). What the page needs, against stack doc section 4:
+
+| Page element | Source | Change to the stack schema |
+|---|---|---|
+| Name, URL | `person.full_name`, new `person.slug` | add `slug` (unique, ASCII, also for the URL); keep `given_name`, `family_name` for matching ballots |
+| Party | `party.name_fi`, `name_sv`, `abbreviation` via the current `seat` | none |
+| Email, homepage 1, homepage 2, … | today `person.email`, `person.website` (one each) | replace with `person_link (person_id, kind, url, label, source, checked_on)`, kind `email` or `website`, so a person can have several and each says where it came from |
+| Roles table: body, role, constituency, term | `seat` joined with `body`, `organisation`, `term`, `party` | `seat.role` codes: `member`, `chair`, `vice_chair`, `deputy`, `minister`, `prime_minister`; add `seat.constituency` (Eduskunta electoral district) |
+| Level of each seat | `organisation.kind` | `parliament` added alongside `county` and `municipality`. Government roles are shown but have no votes; `organisation.kind = 'government'` maps to no level |
+| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `extracted_vote` already has `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
+| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes, from `extracted_ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
+| Outcome of the vote | stated counts, else tallied ballots | derived; store as `vote.outcome` (`yes`, `no`, `tie`) when loading so the site does not recompute it |
+| Party majority, "against party" filter | most common non-absent choice among ballots whose seat has the same party on that date | derived at load time into `ballot.party_majority`, since it needs the seat valid on `meeting.held_on` |
+| Attendance | non-absent ballots / ballots | derived; needs a ballot row (choice `absent`) for every seat holder in every vote, so the roster must cover deputies who stood in |
+
+Extraction implications for step 3 and 5:
+
+- `extracted_ballot.name` must keep the name exactly as written; the roster
+  match turns it into `person_id`, and deputies (varajäsen) who stand in must
+  be in the roster too.
+- Eduskunta votes come with MP names and parliamentary group, not from
+  minutes; the loader should fill `ballot` directly and use the Eduskunta
+  person id as an external id (`person.external_id`, with
+  `person.external_source = 'eduskunta'`).
+- A vote listed only by stated counts (no ballots) shows in no
+  representative's list; the page counts only votes with ballots.
+
 ## Steps 4 to 7
 
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.

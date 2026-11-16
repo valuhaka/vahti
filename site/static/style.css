@@ -298,6 +298,40 @@ main > .hero {
   min-width: 0;
 }
 
+/* Level tabs: Eduskunta, Sote-alueet, Kunnat, across the top of the hero. */
+.level-tabs {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 32px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.level-tabs a {
+  font-size: 1.1rem;
+  text-decoration: none;
+  padding-bottom: 10px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+
+.level-tabs a:hover {
+  border-bottom-color: var(--card-border);
+}
+
+.level-tabs a[aria-current='page'] {
+  border-bottom-color: var(--text-color);
+}
+
+.soon {
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 0.75rem;
+  color: var(--muted-color);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .hero-text h1 {
   margin: 0 0 8px 0;
 }
@@ -370,11 +404,116 @@ main > .hero {
   font-variant-numeric: tabular-nums;
 }
 
+/* A level with no regions yet has only the hero; the footer draws the rule. */
+main > .hero:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 @media (max-width: 768px) {
   main > .hero {
     grid-template-columns: 1fr;
     align-items: start;
   }
+
+  .level-tabs {
+    gap: 8px 18px;
+  }
+
+  .level-tabs a {
+    font-size: 1rem;
+  }
+}
+
+/* Representative page ------------------------------------------------- */
+
+main > .back,
+main > .mock-note {
+  max-width: var(--wide-column);
+}
+
+.back {
+  margin: 0 0 16px 0;
+}
+
+.mock-note {
+  margin: 0 0 32px 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--card-border);
+  color: var(--muted-color);
+  font-size: 0.9rem;
+}
+
+.person-hero {
+  align-items: start;
+}
+
+.person-hero .hero-text p {
+  font-family: Georgia, serif;
+  font-size: 1.15rem;
+}
+
+.contact {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+  font-size: 0.95rem;
+}
+
+.contact dt {
+  color: var(--muted-color);
+  font-size: 0.85rem;
+}
+
+.contact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.vote-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 0 0 16px 0;
+  font-size: 0.95rem;
+}
+
+.vote-filters[hidden] {
+  display: none;
+}
+
+.vote-filters input[type='search'],
+.vote-filters select {
+  font: inherit;
+  color: var(--text-color);
+  background-color: var(--bg-color);
+  border: 1px solid var(--card-border);
+  border-radius: 0;
+  padding: 6px 10px;
+}
+
+.vote-filters input[type='search'] {
+  flex: 1 1 200px;
+}
+
+.vote-filters input[type='search']:focus-visible,
+.vote-filters select:focus-visible {
+  border-color: var(--text-color);
+  outline: none;
+}
+
+.people {
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--card-border);
+  font-family: Georgia, serif;
+  font-size: 1.15rem;
 }
 
 /* Meeting page: agenda items as cards ------------------------------------ */

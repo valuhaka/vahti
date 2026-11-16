@@ -1,0 +1,37 @@
+/**
+ * Filters on a representative's votes table: free text over the item, the
+ * body, the choice, and "only against the party majority". Rows carry the
+ * values in data-* attributes. The form is hidden in the HTML and shown
+ * here, so without JavaScript the whole list is shown and no dead control
+ * appears.
+ */
+
+const form = document.querySelector<HTMLFormElement>('form[data-person-filter]');
+const rows = [...document.querySelectorAll<HTMLTableRowElement>('table.person-votes tbody tr:not(.empty)')];
+
+if (form) {
+  form.hidden = false;
+  const output = form.querySelector<HTMLOutputElement>('output');
+  const apply = () => {
+    const data = new FormData(form);
+    const q = String(data.get('q') ?? '').trim().toLowerCase();
+    const body = String(data.get('body') ?? '');
+    const choice = String(data.get('choice') ?? '');
+    const against = data.get('against') !== null;
+    let shown = 0;
+    for (const row of rows) {
+      const d = row.dataset;
+      const match =
+        (!q || (d.text ?? '').includes(q)) &&
+        (!body || d.body === body) &&
+        (!choice || d.choice === choice) &&
+        (!against || d.against === '1');
+      row.hidden = !match;
+      if (match) shown += 1;
+    }
+    if (output) output.value = `${output.dataset.label ?? ''} ${shown} / ${rows.length}`;
+  };
+  form.addEventListener('input', apply);
+  form.addEventListener('submit', (e) => e.preventDefault());
+  apply();
+}

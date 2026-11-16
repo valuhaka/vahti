@@ -24,8 +24,11 @@ dist/
   index.html          Finnish
   sv/index.html       Swedish
   en/index.html       English
+  parliament/, wellbeing-counties/, municipalities/
+                      one page per level (and under sv/, en/)
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
   meetings/{id}/      one page per meeting (and under sv/, en/)
+  person/             representatives index, and person/{slug}/ per person
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
 ```
@@ -97,7 +100,9 @@ the Postgres driver rewrites the placeholders.
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
 | `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items and possible votes), then every collected meeting with its number of agenda items and possible votes, then published votes (from step 5) |
+| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | The same page for one level (Eduskunta, Sote-alueet, Kunnat); a level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`; the region drop-down in the hero links these |
+| `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
 | `/meetings/{id}/` | The meeting's agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, the item text, and a "possible vote" flag with the matched keywords |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
@@ -119,6 +124,20 @@ page) is added to the drop-down once there is more than one. The drop-down
 opens the chosen page with a few lines of `src/client/region-select.ts`;
 without JavaScript the same choices are shown as links. The build stops if
 a slug clashes with another path (`meetings`, `assets`, `sv`, `en`, `fi`).
+
+## Levels
+
+The site covers three levels, in this order: Eduskunta, sote-alueet
+(wellbeing services counties) and kunnat (municipalities). `src/levels.ts`
+maps `organisation.kind` to a level: `parliament`, `county` and
+`municipality`. Tabs at the top of the hero link the level pages; the
+current one is underlined, and a level with no regions yet is marked
+"coming soon" and its page shows only that notice.
+
+The drop-down follows the page: on the home page it groups every region by
+level, and on a level or region page it lists that level's regions, with
+"All <level>" first once the level has more than one. Level URL segments
+are reserved, so no region slug can take them.
 
 ## Style
 

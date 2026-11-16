@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, MeetingSummary, PersonBallot, Region, VoteSummary } from '../src/db/index.ts';
+import { levelOf } from '../src/levels.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
+import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
+import { renderPeople, renderPerson } from '../src/render/person.ts';
+import { SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
 const vote: VoteSummary = {
   id: 1,
@@ -171,7 +175,7 @@ describe('hero and regions', () => {
     assert.match(home, /<option value="\/" selected>Kaikki alueet<\/option>/);
     assert.match(home, /<dt>Kokoukset<\/dt><dd>2<\/dd>/);
 
-    const page = renderHome('fi', data, tampere);
+    const page = renderHome('fi', data, { kind: 'region', region: tampere });
     assert.match(page, /<option value="\/tampere\/" selected>Tampere<\/option>/);
     assert.match(page, /<dt>Kokoukset<\/dt><dd>1<\/dd>/);
     assert.match(page, /<dt>Mahdolliset äänestykset<\/dt><dd>4<\/dd>/);
@@ -179,5 +183,173 @@ describe('hero and regions', () => {
     assert.doesNotMatch(page, /href="\/meetings\/7\/"/);
     // The language switcher stays on the region.
     assert.match(page, /href="\/sv\/tampere\/" lang="sv"/);
+  });
+});
+
+describe('levels', () => {
+  const eduskunta: Region = { slug: 'eduskunta', name_fi: 'Eduskunta', name_sv: 'Riksdagen', kind: 'parliament' };
+  const luvn: Region = {
+    slug: 'luvn',
+    name_fi: 'Länsi-Uudenmaan hyvinvointialue',
+    name_sv: 'Västra Nylands välfärdsområde',
+    kind: 'county',
+  };
+  const luvnMeeting: MeetingSummary = { ...meeting, id: 9, organisation_slug: 'luvn', items: 2, vote_candidates: 0 };
+  const eduskuntaMeeting: MeetingSummary = { ...meeting, id: 10, organisation_slug: 'eduskunta', items: 6, vote_candidates: 3 };
+  const data = {
+    overview,
+    votes: [],
+    meetings: [meeting, luvnMeeting, eduskuntaMeeting],
+    regions: [eduskunta, luvn, pirha],
+  };
+
+  it('maps organisation kinds to levels', () => {
+    assert.equal(levelOf('parliament'), 'parliament');
+    assert.equal(levelOf('county'), 'county');
+    assert.equal(levelOf('municipality'), 'municipality');
+    assert.equal(levelOf('joint_authority'), null);
+  });
+
+  it('shows the three level tabs in every language, with Kunnat coming soon', () => {
+    const fi = renderHome('fi', data);
+    assert.match(fi, /<nav class="level-tabs" aria-label="Taso">/);
+    assert.match(fi, /<a href="\/parliament\/">Eduskunta<\/a>/);
+    assert.match(fi, /<a href="\/wellbeing-counties\/">Sote-alueet<\/a>/);
+    assert.match(fi, /<a href="\/municipalities\/">Kunnat <span class="soon">tulossa<\/span><\/a>/);
+    assert.ok(fi.indexOf('>Eduskunta<') < fi.indexOf('>Sote-alueet<'));
+    assert.ok(fi.indexOf('>Sote-alueet<') < fi.indexOf('>Kunnat '));
+    // The home page covers every level, so no tab is current.
+    assert.doesNotMatch(fi.slice(fi.indexOf('level-tabs'), fi.indexOf('hero-text')), /aria-current/);
+
+    const sv = renderHome('sv', data);
+    assert.match(sv, /<a href="\/sv\/wellbeing-counties\/">Välfärdsområden<\/a>/);
+    assert.match(sv, /Kommuner <span class="soon">kommer<\/span>/);
+    const en = renderHome('en', data);
+    assert.match(en, /<a href="\/en\/parliament\/">Parliament<\/a>/);
+    assert.match(en, /Municipalities <span class="soon">coming soon<\/span>/);
+  });
+
+  it('groups the home drop-down by level', () => {
+    const page = renderHome('fi', data);
+    assert.match(page, /<option value="\/" selected>Kaikki alueet<\/option>/);
+    assert.match(page, /<optgroup label="Eduskunta">\n<option value="\/eduskunta\/">Eduskunta<\/option>\n<\/optgroup>/);
+    assert.match(page, /<optgroup label="Sote-alueet">\n<option value="\/luvn\/">/);
+    assert.doesNotMatch(page, /optgroup label="Kunnat"/);
+    assert.match(page, /<dt>Kokoukset<\/dt><dd>3<\/dd>/);
+  });
+
+  it('filters a level page and its drop-down to that level', () => {
+    const page = renderHome('fi', data, { kind: 'level', level: 'county' });
+    assert.match(page, /<title>Sote-alueet · Vahti<\/title>/);
+    assert.match(page, /<a href="\/wellbeing-counties\/" aria-current="page">Sote-alueet<\/a>/);
+    assert.match(page, /<option value="\/wellbeing-counties\/" selected>Kaikki sote-alueet<\/option>/);
+    assert.match(page, /<option value="\/luvn\/">Länsi-Uudenmaan hyvinvointialue<\/option>/);
+    assert.doesNotMatch(page, /<option value="\/eduskunta\/"/);
+    assert.doesNotMatch(page, /<optgroup/);
+    assert.match(page, /<dt>Kokoukset<\/dt><dd>2<\/dd>/);
+    assert.match(page, /href="\/meetings\/9\/"/);
+    assert.doesNotMatch(page, /href="\/meetings\/10\/"/);
+    assert.match(page, /href="\/sv\/wellbeing-counties\/" lang="sv"/);
+  });
+
+  it('marks the level of a region page and lists only its level', () => {
+    const page = renderHome('sv', data, { kind: 'region', region: luvn });
+    assert.match(page, /<a href="\/sv\/wellbeing-counties\/" aria-current="page">Välfärdsområden<\/a>/);
+    assert.match(page, /<option value="\/sv\/wellbeing-counties\/">Alla välfärdsområden<\/option>/);
+    assert.match(page, /<option value="\/sv\/luvn\/" selected>Västra Nylands välfärdsområde<\/option>/);
+    assert.doesNotMatch(page, /<option value="\/sv\/eduskunta\/"/);
+  });
+
+  it('selects the only region of a level without an "all" choice', () => {
+    const page = renderHome('fi', data, { kind: 'level', level: 'parliament' });
+    assert.match(page, /<option value="\/eduskunta\/" selected>Eduskunta<\/option>/);
+    assert.doesNotMatch(page, /Koko eduskunta/);
+  });
+
+  it('shows Kunnat as coming soon, without a drop-down or tables', () => {
+    const page = renderHome('fi', data, { kind: 'level', level: 'municipality' });
+    assert.match(page, /<h1 id="hero-heading">Kunnat<\/h1>/);
+    assert.match(page, /Tämän tason tietoja ei ole vielä kerätty/);
+    assert.match(page, /<a href="\/municipalities\/" aria-current="page">Kunnat <span class="soon">tulossa<\/span><\/a>/);
+    assert.doesNotMatch(page, /data-region-select/);
+    assert.doesNotMatch(page, /<table/);
+    assert.doesNotMatch(page, /hero-figures/);
+    assert.doesNotMatch(page, /region-select\.js/);
+    assert.match(renderHome('en', data, { kind: 'level', level: 'municipality' }), /Data for this level has not been collected yet/);
+  });
+
+  it('reserves the level segments so no region slug can take them', () => {
+    for (const segment of ['parliament', 'wellbeing-counties', 'municipalities']) {
+      assert.ok(RESERVED_SEGMENTS.includes(segment), segment);
+    }
+  });
+});
+
+
+describe('representative page', () => {
+  const orpo = SAMPLE_PEOPLE[0]!;
+  const ballot: PersonBallot = {
+    vote_id: 1,
+    held_on: '2025-11-03',
+    organisation_slug: 'eduskunta',
+    body_fi: 'Eduskunta',
+    body_sv: 'Riksdagen',
+    section_no: '4',
+    question: 'Talousarvio <2026>',
+    yes_means: 'Valiokunnan mietintö',
+    no_means: 'Vastalause',
+    choice: 'no',
+    outcome: 'yes',
+    party_majority: 'yes',
+    source_url: 'https://example.org/ptk',
+    source_page: 3,
+  };
+
+  it('shows the sample profile, marked as a mock-up, with an empty votes list', () => {
+    const page = renderPerson('fi', { person: orpo, ballots: [] });
+    assert.match(page, /<h1 id="person-heading">Petteri Orpo<\/h1>/);
+    assert.match(page, /<p>Kansallinen Kokoomus \(KOK\)<\/p>/);
+    assert.match(page, /class="mock-note">Malli:/);
+    assert.match(page, /<dt>Sähköposti<\/dt><dd><a href="mailto:petteri.orpo@eduskunta.fi">/);
+    assert.match(page, /<dt>Kotisivu 1<\/dt>/);
+    assert.match(page, /<dt>Kotisivu 2<\/dt>/);
+    assert.match(page, /<span class="soon">esimerkki<\/span>/);
+    assert.match(page, /<td>Pääministeri<\/td>/);
+    assert.match(page, /<td>Varsinais-Suomen vaalipiiri<\/td>/);
+    assert.match(page, /<td>2023–2027<\/td>/);
+    assert.match(page, /<dt>Läsnäolo<\/dt><dd>–<\/dd>/);
+    assert.match(page, /<form class="vote-filters"[^>]* hidden data-person-filter>/);
+    assert.match(page, /Äänestyksiä ei ole vielä kerätty\./);
+    assert.match(page, /person-filter\.js/);
+    assert.match(page, /href="\/sv\/person\/petteri-orpo\/" lang="sv"/);
+  });
+
+  it('translates the profile', () => {
+    const sv = renderPerson('sv', { person: orpo, ballots: [] });
+    assert.match(sv, /<p>Samlingspartiet \(KOK\)<\/p>/);
+    assert.match(sv, /<td>Statsminister<\/td>/);
+    assert.match(sv, /<td>Egentliga Finlands valkrets<\/td>/);
+    const en = renderPerson('en', { person: orpo, ballots: [] });
+    assert.match(en, /No votes have been collected yet\./);
+    assert.match(en, /<option value="">All bodies<\/option>/);
+  });
+
+  it('lists ballots with the data the filters need, and computes the figures', () => {
+    const absent: PersonBallot = { ...ballot, vote_id: 2, choice: 'absent', question: 'Toinen' };
+    const page = renderPerson('fi', { person: orpo, ballots: [ballot, absent] });
+    assert.match(page, /<tr data-body="Eduskunta" data-choice="no" data-against="1" data-text="talousarvio &lt;2026&gt;">/);
+    assert.match(page, /data-choice="absent" data-against="0"/);
+    assert.match(page, /<td><strong>Ei<\/strong><\/td>/);
+    assert.match(page, /<dt>Äänestykset<\/dt><dd>2<\/dd>/);
+    assert.match(page, /<dt>Läsnäolo<\/dt><dd>50 %<\/dd>/);
+    assert.match(page, /<dt>Puolueen linjassa<\/dt><dd>0 %<\/dd>/);
+    assert.doesNotMatch(page, /votesEmpty|ei ole vielä kerätty/);
+  });
+
+  it('lists the profiles on the index, and the header links it', () => {
+    const page = renderPeople('en', SAMPLE_PEOPLE);
+    assert.match(page, /<a href="\/en\/person\/petteri-orpo\/">Petteri Orpo<\/a>/);
+    assert.match(page, /<a href="\/en\/person\/">Representatives<\/a>/);
+    assert.ok(RESERVED_SEGMENTS.includes('person'));
   });
 });
