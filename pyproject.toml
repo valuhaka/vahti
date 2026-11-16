@@ -32,6 +32,14 @@ pipeline = ["config/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# PyMuPDF's SWIG bindings trigger these on import with some Python builds.
+# Only these exact messages are ignored; tests/conftest.py also silences the
+# copy Python prints at interpreter exit.
+filterwarnings = [
+  "ignore:builtin type SwigPyPacked has no __module__ attribute:DeprecationWarning",
+  "ignore:builtin type SwigPyObject has no __module__ attribute:DeprecationWarning",
+  "ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 100
