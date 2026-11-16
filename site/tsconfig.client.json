@@ -1,0 +1,16 @@
+{
+  // Browser code in src/client, compiled to plain ES modules in dist/assets.
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "rootDir": "src/client",
+    "outDir": "dist/assets",
+    "skipLibCheck": true
+  },
+  "include": ["src/client"]
+}

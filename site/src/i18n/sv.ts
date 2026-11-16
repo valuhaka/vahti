@@ -1,4 +1,4 @@
-import type { Dictionary } from './fi';
+import type { Dictionary } from './fi.ts';
 
 /** Swedish UI strings. Keys follow fi.ts. */
 export const sv: Dictionary = {

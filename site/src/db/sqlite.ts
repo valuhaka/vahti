@@ -1,13 +1,16 @@
-import Database from 'better-sqlite3';
-import type { SqlClient, SqlParam } from './client';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import type { SqlClient, SqlParam } from './client.ts';
 
-/** Opens the SQLite file read-only; throws if it does not exist. */
+/**
+ * Opens the SQLite file read-only with Node's built-in `node:sqlite`, so
+ * there is no native module to compile. Throws if the file does not exist.
+ */
 export function openSqlite(path: string): SqlClient {
-  const db = new Database(path, { readonly: true, fileMustExist: true });
+  const db = new DatabaseSync(path, { readOnly: true });
   return {
     engine: 'sqlite',
     async all<T>(sql: string, params: readonly SqlParam[] = []) {
-      return db.prepare(sql).all(...params) as T[];
+      return db.prepare(sql).all(...(params as SQLInputValue[])) as T[];
     },
     async hasTable(name: string) {
       const row = db

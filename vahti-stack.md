@@ -37,7 +37,7 @@ Collection never depends on the home machine. If it is off, documents queue up a
 | Primary LLM | Open-weights model served locally behind an OpenAI-compatible endpoint | Schema-constrained JSON output; model chosen by benchmark (section 5) |
 | Escalation LLM | Frontier model via API (Claude or GPT) | Sees only votes that fail validation, plus eval-set labelling |
 | OCR | Local, GPU or tesseract | For scanned vote-list attachments |
-| Site | Astro (TypeScript), static output, managed with npm | `package-lock.json` committed; hosted on Cloudflare Pages |
+| Site | Plain HTML, CSS and TypeScript, managed with npm | A TypeScript build script (run by Node directly) reads the database and writes static HTML per language; browser code is vanilla TypeScript compiled with `tsc`, no framework or bundler; `package-lock.json` committed; hosted on Cloudflare Pages |
 | Search | Postgres full-text, `finnish` and `swedish` configs | Exposed through one read-only API route |
 | Monitoring | Run log table + email on failure | Alert when a source returns zero new meetings for 30 days |
 
@@ -126,7 +126,7 @@ Any failure sets `needs_review`. Review order: one retry with the frontier model
 | `/compare?a=&b=` | Agreement between two people or parties on shared votes |
 | `/corrections` | How to report an error; writes to `correction` |
 
-Every vote shown links to the original document on the publisher's site. Finnish first; Swedish UI after the MVP.
+Every vote shown links to the original document on the publisher's site. The UI is in Finnish, Swedish and English (in that order) from the start: Finnish at `/`, Swedish at `/sv/`, English at `/en/`. Finnish is the source language; the other two are translation dictionaries with the same keys.
 
 ## 7. Repository layout
 
@@ -138,7 +138,7 @@ pipeline/
   llm_extract.py   validate.py     load.py
   config/sources.yaml
 db/migrations/
-site/                # Astro project, managed with npm (package.json + package-lock.json)
+site/                # static site, managed with npm (package.json + package-lock.json)
 eval/labelled_votes.jsonl
 ```
 

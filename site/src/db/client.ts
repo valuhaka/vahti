@@ -49,10 +49,10 @@ export async function openDatabase(
   const target = parseTarget(value);
   try {
     if (target.engine === 'postgres') {
-      const { openPostgres } = await import('./postgres');
+      const { openPostgres } = await import('./postgres.ts');
       return await openPostgres(target.url);
     }
-    const { openSqlite } = await import('./sqlite');
+    const { openSqlite } = await import('./sqlite.ts');
     return openSqlite(target.path);
   } catch (error) {
     console.warn(`[vahti] database unavailable (${target.engine}): ${(error as Error).message}`);
