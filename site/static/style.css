@@ -1,77 +1,79 @@
 /*
- * Plain-document style, after luka.ainias.net: a page that reads like
- * unstyled HTML. Serif text in the browser's default face, the browser's own
- * link colours, no boxes or brand colour. The system colour keywords
- * (Canvas, CanvasText, LinkText ...) follow the reader's light or dark
- * setting the same way an unstyled page does.
+ * Vahti site style, after luka.ainias.net: light Helvetica body text,
+ * Georgia headings and navigation, one centred column, thin rules, and
+ * bordered cards with a soft shadow for agenda items.
+ *
+ * Night mode is the `night-mode` class on <html> (luka.ainias.net puts it
+ * on <body>; <html> lets the head script set it before first paint). It
+ * follows the system setting until the reader picks one with the toggle.
  */
 
 :root {
-  color-scheme: light dark;
-  --bg: Canvas;
-  --fg: CanvasText;
-  --muted: GrayText;
-  --link: LinkText;
-  --visited: VisitedText;
-  --line: color-mix(in srgb, CanvasText 25%, Canvas);
-  --mark: color-mix(in srgb, Mark 35%, Canvas);
+  --bg-color: #ffffff;
+  --text-color: #222222;
+  --muted-color: #666666;
+  --card-border: #dddddd;
+  --card-hover: #fcfcfc;
+  --shadow-color: rgba(0, 0, 0, 0.08);
+  --mark-bg: #fff2a8;
+  --column: 600px;
+  --wide-column: 800px;
+}
+
+html.night-mode {
+  --bg-color: #121212;
+  --text-color: #eeeeee;
+  --muted-color: #a0a0a0;
+  --card-border: #333333;
+  --card-hover: #1a1a1a;
+  --shadow-color: rgba(0, 0, 0, 0.5);
+  --mark-bg: #5a4a00;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  margin: 0 auto;
-  max-width: 46em;
-  padding: 0.5em 16px 2em;
-  background: var(--bg);
-  color: var(--fg);
-  font-family: serif;
-  line-height: 1.4;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-weight: 300;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  margin: 0;
+  padding: 0 20px 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background-color 0.3s, color 0.3s;
+  line-height: 1.6;
+  min-height: 100vh;
+  width: 100%;
+}
+
+h1,
+h2,
+h3,
+nav a,
+.languages a,
+.icon-btn,
+summary {
+  font-family: Georgia, serif;
+  font-weight: normal;
+}
+
+strong,
+th {
+  font-weight: 500;
 }
 
 a {
-  color: var(--link);
-}
-
-a:visited {
-  color: var(--visited);
-}
-
-header {
-  padding: 0.5em 0;
-}
-
-.brand {
   color: inherit;
-  font-weight: bold;
+  text-decoration: underline;
 }
 
-.languages {
-  display: inline;
-  margin: 0 0 0 1em;
-  padding: 0;
-  list-style: none;
-}
-
-.languages li {
-  display: inline;
-}
-
-.languages li + li::before {
-  content: ' · ';
-}
-
-.languages a[aria-current='page'] {
-  color: inherit;
-  text-decoration: none;
-}
-
-header nav {
-  display: inline;
-}
-
-footer {
-  margin-top: 3em;
-  color: var(--muted);
-  font-size: 0.9em;
+.muted {
+  color: var(--muted-color);
 }
 
 .skip {
@@ -80,41 +82,181 @@ footer {
 }
 
 .skip:focus {
-  left: 1em;
-  top: 0.5em;
-  background: var(--bg);
+  left: 1rem;
+  top: 0.5rem;
+  background: var(--bg-color);
+}
+
+/* Header ----------------------------------------------------------------- */
+
+#main-header {
+  width: 100%;
+  max-width: var(--wide-column);
+  padding: 60px 0 40px 0;
+  margin-bottom: 60px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.header-inner {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 36px;
+}
+
+nav {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+nav a {
+  text-decoration: none;
+  font-size: 1.1rem;
+}
+
+nav a:hover {
+  text-decoration: underline;
+}
+
+.languages {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.95rem;
+}
+
+.languages a {
+  text-decoration: none;
+}
+
+.languages a:hover,
+.languages a[aria-current='page'] {
+  text-decoration: underline;
+}
+
+.icon-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 1px solid var(--card-border);
+  color: var(--text-color);
+  font-size: 1rem;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+  text-decoration: none;
+}
+
+.icon-btn:hover {
+  background-color: var(--text-color);
+  color: var(--bg-color);
+}
+
+.icon-btn[hidden] {
+  display: none;
+}
+
+.abs-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.abs-right {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+@media (max-width: 768px) {
+  #main-header {
+    padding: 32px 0 24px 0;
+    margin-bottom: 40px;
+  }
+
+  .header-inner {
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .abs-left,
+  .abs-right {
+    position: static;
+  }
+
+  .header-inner nav {
+    order: -1;
+  }
+}
+
+/* Main column ------------------------------------------------------------ */
+
+main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+main > * {
+  width: 100%;
+  max-width: var(--column);
+}
+
+/* Sections holding a table get the wider column. */
+main > section:has(table) {
+  max-width: var(--wide-column);
+}
+
+main > section {
+  margin-bottom: 60px;
 }
 
 h1 {
-  margin: 0.67em 0;
+  margin: 0 0 12px 0;
+  font-size: 2rem;
+  line-height: 1.25;
 }
 
-h3 {
-  margin: 0;
-  font-size: 1em;
+h2 {
+  margin: 0 0 12px 0;
+  font-size: 1.5rem;
 }
 
-.muted {
-  color: var(--muted);
+.lede {
+  margin: 0 0 80px 0;
 }
+
+/* Tables ----------------------------------------------------------------- */
 
 .scroll {
   overflow-x: auto;
 }
 
 table {
+  width: 100%;
   border-collapse: collapse;
+  font-size: 0.95rem;
 }
 
 th,
 td {
-  padding: 0.2em 1em 0.2em 0;
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--card-border);
   text-align: left;
   vertical-align: top;
 }
 
-thead th {
-  border-bottom: 1px solid var(--line);
+th {
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 
@@ -142,66 +284,122 @@ th[aria-sort='descending'] button::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* Figures ---------------------------------------------------------------- */
+
 .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 24px;
   margin: 0;
 }
 
-.stats div {
-  display: flex;
-  gap: 0.5em;
-}
-
-.stats dt::after {
-  content: ':';
+.stats dt {
+  color: var(--muted-color);
+  font-size: 0.85rem;
 }
 
 .stats dd {
   margin: 0;
+  font-family: Georgia, serif;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Meeting page */
+/* Meeting page: agenda items as cards ------------------------------------ */
+
+.filter {
+  margin: 0 0 24px 0;
+}
 
 .items {
-  padding-left: 0;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
 .items > li {
-  margin: 0 0 1.25em;
+  position: relative;
+  margin-bottom: 40px;
+  padding: 24px;
+  border: 1px solid var(--card-border);
+  background-color: var(--bg-color);
+  box-shadow: 0 10px 30px var(--shadow-color);
+  transition: transform 0.3s ease-out, background-color 0.3s, box-shadow 0.3s ease-out;
+  scroll-margin-top: 24px;
 }
 
-.items > li.candidate {
-  border-left: 3px solid var(--fg);
-  padding-left: 0.6em;
-  margin-left: calc(-0.6em - 3px);
+.items > li:hover {
+  background-color: var(--card-hover);
+  transform: translateY(-4px);
+  box-shadow: 0 16px 40px var(--shadow-color);
+}
+
+.items > li:target {
+  border-color: var(--text-color);
+}
+
+.items h3 {
+  margin: 0 0 12px 0;
+  font-size: 1.35rem;
+  line-height: 1.35;
 }
 
 .flag,
 .links {
-  margin: 0.2em 0;
+  margin: 0 0 16px 0;
+  font-size: 0.95rem;
 }
 
 .flag strong {
-  background: var(--mark);
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--text-color);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-details summary {
+.flag em {
+  font-style: normal;
+  background: var(--mark-bg);
+  padding: 0 2px;
+}
+
+details {
+  font-size: 0.95rem;
+  border-top: 1px solid var(--card-border);
+  padding-top: 12px;
+}
+
+summary {
   cursor: pointer;
 }
 
 .item-text {
-  margin: 0.5em 0 0;
+  margin-top: 12px;
   white-space: pre-line;
-  font-size: 0.95em;
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 40em) {
-  .items > li.candidate {
-    margin-left: 0;
+/* Footer ----------------------------------------------------------------- */
+
+footer {
+  width: 100%;
+  max-width: var(--wide-column);
+  border-top: 1px solid var(--card-border);
+  padding-top: 24px;
+  font-size: 0.85rem;
+  color: var(--muted-color);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
   }
 
-  .languages {
-    display: block;
-    margin: 0.25em 0 0;
+  .items > li:hover {
+    transform: none;
   }
 }

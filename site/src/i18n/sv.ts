@@ -9,6 +9,12 @@ export const sv: Dictionary = {
   nav: {
     skipToContent: 'Hoppa till innehållet',
     language: 'Språk',
+    main: 'Huvudmeny',
+    meetings: 'Sammanträden',
+  },
+  theme: {
+    toDark: 'Mörkt läge',
+    toLight: 'Ljust läge',
   },
   home: {
     title: 'Omröstningsresultat',

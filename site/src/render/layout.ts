@@ -31,8 +31,21 @@ interface LayoutProps {
   pathFor?: (locale: Locale) => string;
 }
 
+/**
+ * Applies the saved or system theme before the first paint, so night mode
+ * does not flash white. The toggle button is wired by src/client/theme.ts.
+ */
+const THEME_BOOT = raw(`<script>
+try {
+  var t = localStorage.getItem('vahti-theme');
+  if (t === 'night' || (t === null && matchMedia('(prefers-color-scheme: dark)').matches))
+    document.documentElement.classList.add('night-mode');
+} catch (e) {}
+</script>`);
+
 export function layout({ locale, title, body, scripts = [], pathFor = localePath }: LayoutProps): string {
   const t = getDictionary(locale);
+  const allScripts = ['theme', ...scripts];
   const page = html`<!doctype html>
 <html lang="${LOCALE_TAGS[locale]}">
 <head>
@@ -40,23 +53,30 @@ export function layout({ locale, title, body, scripts = [], pathFor = localePath
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${t.site.tagline}">
 <title>${title} · ${t.site.name}</title>
+${THEME_BOOT}
 <link rel="stylesheet" href="/assets/style.css">
-${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(l)}">\n`)}${scripts.map(
+${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(l)}">\n`)}${allScripts.map(
     (s) => html`<script type="module" src="/assets/${s}.js"></script>\n`,
   )}</head>
 <body>
 <a class="skip" href="#main">${t.nav.skipToContent}</a>
-<header>
-<a class="brand" href="${localePath(locale)}">${t.site.name}</a>
-<nav aria-label="${t.nav.language}">
-<ul class="languages">
+<header id="main-header">
+<div class="header-inner">
+<ul class="languages abs-left" aria-label="${t.nav.language}">
 ${LOCALES.map(
   (l) =>
     html`<li><a href="${pathFor(l)}" lang="${l}" hreflang="${l}"${
       l === locale ? raw(' aria-current="page"') : ''
     }>${LOCALE_NAMES[l]}</a></li>\n`,
 )}</ul>
+<nav aria-label="${t.nav.main}">
+<a href="${localePath(locale)}">${t.site.name}</a>
+<a href="${localePath(locale)}#meetings">${t.nav.meetings}</a>
 </nav>
+<button type="button" id="theme-toggle" class="icon-btn abs-right" hidden data-to-dark="${
+    t.theme.toDark
+  }" data-to-light="${t.theme.toLight}">${t.theme.toDark}</button>
+</div>
 </header>
 <main id="main">
 ${body}

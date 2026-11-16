@@ -12,6 +12,12 @@ export const fi = {
   nav: {
     skipToContent: 'Siirry sisältöön',
     language: 'Kieli',
+    main: 'Päävalikko',
+    meetings: 'Kokoukset',
+  },
+  theme: {
+    toDark: 'Yötila',
+    toLight: 'Päivätila',
   },
   home: {
     title: 'Äänestystulokset',

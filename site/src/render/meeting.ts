@@ -36,7 +36,7 @@ function itemBlock(item: AgendaItem, locale: Locale): SafeHtml {
 <h3>§ ${item.section_no} ${item.title ?? ''}</h3>
 ${
   candidate &&
-  html`<p class="flag"><strong>${t.candidate}.</strong> ${t.candidateNote}${
+  html`<p class="flag"><strong>${t.candidate}</strong> ${t.candidateNote}${
     item.vote_terms.length > 0 && html` ${t.terms}: <em>${item.vote_terms.join(', ')}</em>.`
   }</p>`
 }

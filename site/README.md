@@ -110,8 +110,14 @@ published.
 
 ## Style
 
-Plain-document look after luka.ainias.net: the browser's default serif face,
-default link colours, no boxes or brand colour. Colours are CSS system
-colours (`Canvas`, `CanvasText`, `LinkText`, ...), so light and dark mode
-follow the reader's setting like an unstyled page. All of it is in
-`static/style.css`.
+After luka.ainias.net, from the CSS of that site: light Helvetica body
+text, Georgia headings and navigation, one centred 600px column (800px for
+tables), thin rules, and agenda items as bordered cards with a soft shadow.
+The header has the languages on the left, the menu in the middle and a
+day / night toggle on the right; on narrow screens they stack.
+
+Night mode is the `night-mode` class on `<html>`. A small inline script in
+the head sets it before the first paint from the saved choice or the system
+setting, and `src/client/theme.ts` wires the toggle and remembers the choice.
+Without JavaScript the toggle stays hidden and the page follows the system
+setting. All styling is in `static/style.css`.

@@ -9,6 +9,12 @@ export const en: Dictionary = {
   nav: {
     skipToContent: 'Skip to content',
     language: 'Language',
+    main: 'Main menu',
+    meetings: 'Meetings',
+  },
+  theme: {
+    toDark: 'Night mode',
+    toLight: 'Day mode',
   },
   home: {
     title: 'Voting results',
