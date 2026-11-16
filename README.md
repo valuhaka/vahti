@@ -6,10 +6,15 @@ representatives' votes can be extracted and published. See
 [vahti-stack.md](vahti-stack.md) for the target design and
 [vahti-budget.md](vahti-budget.md) for the budget.
 
-Built so far: build step 1 (the CloudNC adapter and the raw store, configured
-for the Pirkanmaa wellbeing-county council, Pirkanmaan hyvinvointialue,
-aluevaltuusto) and build step 2 (text extraction, splitting into agenda
-items, and the vote filter).
+Built so far: build step 1 (adapters and the raw store), build step 2 (text
+extraction, splitting into agenda items, and the vote filter), and three
+sources ("regions"):
+
+| Source id | Region | How |
+|---|---|---|
+| `pirha-aluevaltuusto` | Pirkanmaan hyvinvointialue, aluevaltuusto | CloudNC documents, then step 2 |
+| `luvn-aluevaltuusto` | Länsi-Uudenmaan hyvinvointialue (LUVN), aluevaltuusto | Dynasty 10 documents, then step 2 |
+| `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
 ## Run the backfill on your own machine
 
@@ -25,6 +30,14 @@ export VAHTI_CONTACT=you@example.org   # goes in the User-Agent, required
 make backfill-one                  # one meeting first
 make backfill                      # the whole current term
 make status                        # what was collected
+```
+
+For the other regions:
+
+```sh
+make luvn-one && make luvn         # LUVN council documents, then `make process`
+make eduskunta-one && make eduskunta   # Eduskunta votes since April 2023
+make backfill-sources              # every configured source in one go
 ```
 
 Without make (e.g. on Windows), the same thing is
@@ -76,6 +89,30 @@ sqlite3 data/vahti.sqlite \
 
 The command exits with status 1 if any meeting failed; failed meetings are
 retried on the next run and the error is in `run_log.error`.
+
+## Eduskunta votes
+
+`make eduskunta` reads the open data API at avoindata.eduskunta.fi
+(`SaliDBAanestys` for votes, `SaliDBAanestysEdustaja` for each member's
+choice) and writes the votes straight into the `vote` and `ballot` tables, no
+documents or LLM involved. Each plenary session becomes a `meeting` linked to
+its minutes, each agenda point with a vote an `agenda_item`, and the raw API
+rows of every vote are kept under `data/raw/eduskunta/` for reference. It
+makes about three requests per vote (the member rows come 100 at a time) at
+one per second, so the whole current term, several thousand votes, takes
+several hours the first time; `ARGS="--since 2026-09-01"` starts with a
+shorter slice. After that each run only fetches new votes. Stop it any time and rerun: held votes are
+skipped.
+
+```sh
+sqlite3 data/vahti.sqlite \
+  "select m.held_on, v.question, v.stated_yes, v.stated_no, v.status
+   from vote v join agenda_item ai on ai.id = v.agenda_item_id
+   join meeting m on m.id = ai.meeting_id order by m.held_on desc limit 20;"
+```
+
+A vote whose ballots don't add up to the stated counts is stored as
+`needs_review`; an annulled vote as `rejected`. Only `valid` votes are shown.
 
 ## Find the agenda items with votes (step 2)
 
@@ -129,6 +166,9 @@ Run `make` to list them.
 | `make backfill` | Collect `SOURCE` (default `pirha-aluevaltuusto`) for the current term |
 | `make backfill-one` | One meeting only, as a smoke test |
 | `make backfill-all` | Every year the site lists |
+| `make backfill-sources` | Every configured source |
+| `make luvn` / `make luvn-one` | LUVN council, all of the current term or one meeting |
+| `make eduskunta` / `make eduskunta-one` | Eduskunta plenary votes, all of the current term or one vote |
 | `make sources` | List configured sources |
 | `make status` | Meetings, documents, extraction and recent runs in the index |
 | `make process` | Step 2: extract, split and filter, offline |
@@ -153,7 +193,10 @@ with npm (`package.json` + `package-lock.json`); see [site/README.md](site/READM
 ```
 pipeline/
   adapters/base.py      Source, Meeting, DocumentRef types; Adapter protocol
-  adapters/cloudnc.py   CloudNC (Dynasty) adapter
+  adapters/cloudnc.py   CloudNC adapter (e.g. Pirha)
+  adapters/dynasty.py   Dynasty 10 "tietopalvelu" adapter (e.g. LUVN)
+  eduskunta.py          Eduskunta open data import (votes, no documents)
+  votes.py              vote and ballot records shared by every source
   http.py               robots.txt, 1 request/second per host, User-Agent
   raw_store.py          sha256-keyed file store + SQLite index
   backfill.py           command line entry point (step 1)
@@ -166,5 +209,5 @@ tests/                  offline tests with fixtures
 site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
 ```
 
-Adding another body on a CloudNC site is a new row in
+Adding another body on a CloudNC or Dynasty site is a new row in
 `pipeline/config/sources.yaml`.

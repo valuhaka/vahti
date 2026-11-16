@@ -54,6 +54,8 @@ def run(db: sqlite3.Connection) -> FilterStats:
     items = db.execute(
         "SELECT ai.id, ai.meeting_id, ai.section_no, ai.text, m.held_on"
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
+        # Items imported from structured data already have their votes.
+        " WHERE ai.source != 'api'"
     ).fetchall()
     for item in items:
         terms = vote_terms(item["text"])

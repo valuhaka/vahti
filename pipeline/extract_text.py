@@ -32,6 +32,7 @@ from xml.etree import ElementTree
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
+from .adapters.base import decode_html
 from .adapters.cloudnc import ITEM_HREF
 
 log = logging.getLogger(__name__)
@@ -190,7 +191,7 @@ def extract_bytes(content: bytes, ext: str, ocr: bool = False) -> Extracted:
         if ext == "pdf" or content.startswith(b"%PDF"):
             return pdf_to_pages(content, ocr=ocr)
         if ext in ("html", "htm"):
-            text = html_to_text(content.decode("utf-8", errors="replace"))
+            text = html_to_text(decode_html(content))
             return Extracted("ok" if text else "empty", "html", [text])
         if ext == "docx":
             text = docx_to_text(content)

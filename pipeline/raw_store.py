@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS meeting (
 CREATE TABLE IF NOT EXISTS document (
   id INTEGER PRIMARY KEY,
   meeting_id INTEGER NOT NULL REFERENCES meeting(id),
-  -- 'agenda' | 'minutes' | 'attachment' | 'item' | 'meeting_page'
+  -- 'agenda' | 'minutes' | 'attachment' | 'item' | 'meeting_page' | 'vote_data'
   kind TEXT NOT NULL,
   source_url TEXT NOT NULL,
   title TEXT,
@@ -158,7 +158,7 @@ CREATE TABLE IF NOT EXISTS agenda_item (
   text TEXT NOT NULL,
   -- where the text came from: the item page, or the whole-minutes PDF
   document_id INTEGER NOT NULL REFERENCES document(id),
-  source TEXT NOT NULL,            -- 'item_page' | 'minutes_pdf'
+  source TEXT NOT NULL,            -- 'item_page' | 'minutes_pdf' | 'api'
   -- first page of the item in the whole-minutes PDF, when found
   minutes_document_id INTEGER REFERENCES document(id),
   minutes_page INTEGER,
@@ -169,6 +169,46 @@ CREATE TABLE IF NOT EXISTS agenda_item (
   updated_at TEXT NOT NULL,
   UNIQUE (meeting_id, section_no)
 );
+-- Votes: one row per vote taken on an agenda item, and one ballot per
+-- representative. Filled directly from structured sources (Eduskunta, with
+-- extracted_by = 'source') and, from step 3, from validated LLM output. The
+-- columns follow vahti-stack.md section 4, aligned with Eduskunta's
+-- SaliDBAanestys / SaliDBAanestysEdustaja tables. Only status = 'valid' is
+-- published.
+CREATE TABLE IF NOT EXISTS vote (
+  id INTEGER PRIMARY KEY,
+  agenda_item_id INTEGER NOT NULL REFERENCES agenda_item(id),
+  seq INTEGER NOT NULL,            -- order within the item (Eduskunta: vote number in the session)
+  question TEXT NOT NULL,
+  yes_means TEXT,                  -- the proposal a 'yes' supports, when stated
+  no_means TEXT,
+  stated_yes INTEGER,              -- counts as stated in the source; NULL = not stated
+  stated_no INTEGER,
+  stated_blank INTEGER,
+  stated_absent INTEGER,
+  stated_total INTEGER,
+  status TEXT NOT NULL,            -- 'valid' | 'needs_review' | 'rejected'
+  -- 'source' (structured data), 'local' | 'frontier' | 'human', or a backend name
+  extracted_by TEXT NOT NULL,
+  source_url TEXT,                 -- the vote's own page, when the source has one
+  source_page INTEGER,
+  source_quote TEXT,
+  external_id TEXT UNIQUE,         -- source's id, e.g. 'eduskunta:50001'; NULL for councils
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (agenda_item_id, seq)
+);
+CREATE TABLE IF NOT EXISTS ballot (
+  id INTEGER PRIMARY KEY,
+  vote_id INTEGER NOT NULL REFERENCES vote(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,              -- as printed in the source
+  party TEXT,                      -- abbreviation as printed (Eduskunta: 'kok', 'sd', ...)
+  person_external_id TEXT,         -- Eduskunta henkilönumero; NULL for councils
+  person_id INTEGER,               -- person.id, filled in step 5
+  choice TEXT NOT NULL,            -- 'yes' | 'no' | 'blank' | 'absent'
+  UNIQUE (vote_id, name)
+);
+CREATE INDEX IF NOT EXISTS ballot_person ON ballot(person_external_id);
 CREATE TABLE IF NOT EXISTS run_log (
   id INTEGER PRIMARY KEY,
   started_at TEXT NOT NULL,
@@ -199,19 +239,28 @@ class Index:
 
     def body_id(self, source: Source) -> int:
         cur = self.db.execute(
-            "INSERT INTO organisation (slug, name_fi, kind, platform, base_url)"
-            " VALUES (?, ?, ?, ?, ?)"
+            "INSERT INTO organisation (slug, name_fi, name_sv, kind, platform, base_url)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(slug) DO UPDATE SET name_fi=excluded.name_fi,"
+            " name_sv=coalesce(excluded.name_sv, organisation.name_sv), kind=excluded.kind,"
             " platform=excluded.platform, base_url=excluded.base_url"
             " RETURNING id",
-            (source.org, source.org_name_fi, source.org_kind, source.platform, source.base_url),
+            (
+                source.org,
+                source.org_name_fi,
+                source.org_name_sv,
+                source.org_kind,
+                source.platform,
+                source.base_url,
+            ),
         )
         org_id = cur.fetchone()[0]
         cur = self.db.execute(
-            "INSERT INTO body (organisation_id, name_fi, kind) VALUES (?, ?, ?)"
-            " ON CONFLICT(organisation_id, name_fi) DO UPDATE SET kind=excluded.kind"
+            "INSERT INTO body (organisation_id, name_fi, name_sv, kind) VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(organisation_id, name_fi) DO UPDATE SET kind=excluded.kind,"
+            " name_sv=coalesce(excluded.name_sv, body.name_sv)"
             " RETURNING id",
-            (org_id, source.body_name_fi, source.body_kind),
+            (org_id, source.body_name_fi, source.body_name_sv, source.body_kind),
         )
         body_id = cur.fetchone()[0]
         self.db.commit()
@@ -246,11 +295,22 @@ class Index:
             is not None
         )
 
-    def add_document(self, meeting_id: int, doc: FetchedDocument, key: str, sha: str) -> bool:
+    def add_document(
+        self,
+        meeting_id: int,
+        doc: FetchedDocument,
+        key: str,
+        sha: str,
+        *,
+        structured: bool = False,
+    ) -> bool:
+        """Record a downloaded file. ``structured`` files (API responses that
+        are imported directly, not read as text) skip the extraction queue."""
+        now = _now()
         cur = self.db.execute(
             "INSERT INTO document (meeting_id, kind, source_url, title, section_no,"
-            " content_type, filename, r2_key, sha256, fetched_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " content_type, filename, r2_key, sha256, fetched_at, extracted_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(meeting_id, source_url, sha256) DO NOTHING",
             (
                 meeting_id,
@@ -262,11 +322,18 @@ class Index:
                 doc.filename,
                 key,
                 sha,
-                _now(),
+                now,
+                now if structured else None,
             ),
         )
         self.db.commit()
         return cur.rowcount > 0
+
+    def document_id(self, meeting_id: int, source_url: str, sha: str) -> int:
+        return self.db.execute(
+            "SELECT id FROM document WHERE meeting_id = ? AND source_url = ? AND sha256 = ?",
+            (meeting_id, source_url, sha),
+        ).fetchone()[0]
 
     def start_run(self, source: str) -> int:
         cur = self.db.execute(

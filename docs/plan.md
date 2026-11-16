@@ -14,6 +14,7 @@ Last updated: 16 November 2026.
 | – | Site skeleton: fi/sv/en landing page reading the same database | Done (PRs 4, 5) |
 | – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | In review |
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
+| – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | In review |
 | 3 | Hand-label 100 votes; local inference server; benchmark models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
@@ -42,6 +43,21 @@ These differ from, or narrow down, the target design in the stack doc.
   `/en/`), with sv and en as dictionaries keyed like fi.
 - **First source: Pirkanmaa wellbeing-county council**
   (`pirha-aluevaltuusto`, CloudNC), current term from 1 June 2025.
+- **Regions so far: Pirha, LUVN and Eduskunta.** A region is an
+  `organisation` row; its `slug` is the site URL segment and its `kind`
+  (`county`, `municipality`, `parliament`) the site's grouping.
+- **Two kinds of source.** Document platforms (CloudNC, Dynasty) have an
+  adapter and go through steps 1 to 3. Structured sources (Eduskunta) have
+  an importer that writes `vote` and `ballot` rows directly, with no LLM.
+  `backfill.py` picks one by the source's `platform`.
+- **Vote records follow Eduskunta's shape.** One `vote` per vote with the
+  stated yes/no/blank/absent counts and total, one `ballot` per member with
+  name, party and choice normalised to `yes`/`no`/`blank`/`absent`. This is
+  the stack doc's schema plus `stated_total`, `external_id`, `ballot.name`,
+  `ballot.party` and `ballot.person_external_id` (`person_id` is filled in
+  step 5). Step 3's LLM output loads into the same tables (agreed with the
+  extraction work on `claude/extraction-votes`, which stages raw model output
+  in its own tables first).
 - **Site style: plain document**, after luka.ainias.net: default serif face,
   browser link colours, system colours for light and dark mode.
 - **Branch names put the head noun first**: `claude/<noun>-<qualifier>`,
@@ -104,6 +120,56 @@ and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
 votes are labelled as unchecked keyword matches. Run `make process` then
 `make site-dev` to see real data.
 
+## Multiple sources: LUVN and Eduskunta (in review)
+
+**LUVN** (Länsi-Uudenmaan hyvinvointialue) publishes on a Dynasty 10
+"tietopalvelu" site, `luhva-d10julk.oncloudos.com`, not CloudNC. The new
+adapter (`pipeline/adapters/dynasty.py`, `make luvn`) reads the body page
+(`DREQUEST.PHP?page=meetings&id=3`, the Finnish-language Aluevaltuusto), each
+meeting page (whole PDF at `/kokous/<id>.PDF` and the item list), each item
+page and its attachments (`/kokous/<id>-<n>-<attachment>.PDF`). It skips the
+per-item PDF, which repeats the HTML, and the generic appeal instructions.
+Item pages carry a `§ N` heading, so step 2 works on them unchanged. Pages
+are decoded by their declared charset, since Dynasty sites may not be UTF-8.
+The site lists the council's Swedish publications separately
+(Välfärdsområdesfullmäktige, body id 11); only the Finnish body is collected.
+
+**Eduskunta** (`pipeline/eduskunta.py`, `make eduskunta`) uses the open data
+API: `SaliDBAanestys` (one row per vote and language; `KieliId` 1 = Finnish,
+2 = Swedish) and `SaliDBAanestysEdustaja` (one row per member and vote).
+Each plenary session is a `meeting` linked to its minutes (PTK n/yyyy vp),
+each agenda point with a vote an `agenda_item` with `source = 'api'`, and
+each Finnish vote row a `vote` with `extracted_by = 'source'` and
+`external_id = 'eduskunta:<AanestysId>'`. The raw API rows of each vote,
+Swedish row included, are stored as one JSON file (document kind
+`vote_data`) that skips the extraction queue. Votes whose ballots do not add
+up to the stated counts become `needs_review`; annulled votes
+(`AanestysMitatoity`) `rejected`. Re-runs skip votes already held.
+Collection starts at the current term (3 April 2023).
+
+Things learned from the API: every value is a string, numbers and codes are
+padded with spaces, and `IstuntoPvm` is midnight Helsinki time written as UTC
+(the 20 December session shows as 19 December 22:00), so dates come from the
+session start time instead.
+
+What to check on the first real run:
+
+- `make luvn-one`: that the meeting has item and attachment documents. The
+  fixtures are hand-written from a description of the live pages; if the
+  § numbers come out as item order numbers, or the item text is cut, save a
+  real body, meeting and item page into `tests/fixtures/dynasty/`.
+- `make eduskunta-one`, then `make status`: one vote with 199 ballots and
+  status `valid`. If the API caps `perPage` below 100, set a smaller
+  `per_page`. `Tyhjää` is the assumed spelling of a blank vote; an unknown
+  spelling is logged and the vote becomes `needs_review`.
+- The `vote.source_url` (`https://www.eduskunta.fi/aanestystulos/...`) and
+  the minutes link come from the API's relative paths; check they open.
+
+Not done yet: Swedish vote titles are kept in the raw JSON but not in
+`vote`; MPs are not yet linked to `person`/`seat` (step 5); the Eduskunta
+`yes_means`/`no_means` are empty because the vote table doesn't state them
+(they are in the minutes text).
+
 ## Step 3: labelling and model benchmark (next)
 
 - Export the flagged items to `eval/` as JSONL (item text plus vote-list
@@ -162,8 +228,9 @@ Extraction implications for step 3 and 5:
   Postgres (Supabase), which is a paid service at launch.
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
-- **7. More bodies.** New rows in `pipeline/config/sources.yaml`, and a Tweb
-  adapter if any chosen body publishes there.
+- **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies
+  on CloudNC or Dynasty, and a Tweb adapter if any chosen body publishes
+  there.
 
 ## Open items
 
