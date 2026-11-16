@@ -2,8 +2,8 @@
  * Every query the site runs. Keep SQL to the subset SQLite and Postgres
  * share, with `?` placeholders.
  */
-import type { SqlClient } from './client';
-import type { Overview, VoteSummary } from './types';
+import type { SqlClient } from './client.ts';
+import type { Overview, VoteSummary } from './types.ts';
 
 const OVERVIEW_TABLES: Record<keyof Overview, string> = {
   organisations: 'organisation',

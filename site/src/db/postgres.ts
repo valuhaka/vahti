@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import type { SqlClient, SqlParam } from './client';
+import type { SqlClient, SqlParam } from './client.ts';
 
 /** `?` placeholders to Postgres `$1, $2, ...`. Queries must not contain a literal `?`. */
 export function toPostgresPlaceholders(sql: string): string {

@@ -1,17 +1,54 @@
 # Vahti site
 
-Astro (TypeScript), static output, managed with npm. Needs Node 22.23.4 or
-newer (`.nvmrc`).
+Plain HTML, CSS and TypeScript, managed with npm. No framework and no
+bundler. Needs Node 22.18 or newer: Node runs the TypeScript build scripts
+directly (type stripping) and reads SQLite with the built-in `node:sqlite`.
 
 ```sh
 make site-setup     # npm ci
-make site-dev       # http://localhost:4321, reads data/vahti.sqlite
+make site-dev       # build, serve http://localhost:4321, rebuild on changes
 make site-build     # static pages in site/dist
-make site-check     # astro check + vitest
+make site-check     # tsc + node --test
 ```
 
-Pages are built once, at build time, from whatever the database holds. With
-no database the pages still build and say that no results are available.
+Runtime dependency: `postgres` (only loaded when `VAHTI_DATABASE_URL` is a
+Postgres URL). Dev dependencies: `typescript`, `@types/node`.
+
+## How it builds
+
+`scripts/build.ts` opens the database once, renders one page per language
+with plain template functions, and writes:
+
+```
+dist/
+  index.html          Finnish
+  sv/index.html       Swedish
+  en/index.html       English
+  assets/style.css    copied from static/
+  assets/*.js         compiled from src/client/ by tsc
+```
+
+With no database the pages still build and say that no results are
+available.
+
+```
+scripts/
+  build.ts      the build
+  serve.ts      local static server for dist/ (not used in production)
+  dev.ts        build + serve; `npm run dev` restarts it on changes
+src/
+  render/       html.ts (escaping tagged template), layout.ts, home.ts
+  client/       browser code, vanilla TypeScript (table-sort.ts)
+  i18n/         dictionaries
+  db/           SQL data layer
+static/         CSS and other files copied as-is
+tests/          node --test
+```
+
+Build-time code runs straight under Node, so it may only use TypeScript
+syntax that can be erased (no enums, namespaces or constructor parameter
+properties); `tsc` enforces this with `erasableSyntaxOnly`. Imports use the
+`.ts` extension.
 
 ## Languages
 
@@ -38,11 +75,11 @@ no English names, so English shows the Finnish name.
 
 ## Data
 
-`src/lib/db/` is a read-only data layer over the pipeline's store:
+`src/db/` is a read-only data layer over the pipeline's store:
 
 ```
 client.ts    SqlClient interface; openDatabase() picks a driver from VAHTI_DATABASE_URL
-sqlite.ts    better-sqlite3, read-only
+sqlite.ts    node:sqlite, read-only
 postgres.ts  postgres.js, for Supabase later
 queries.ts   every query the site runs
 types.ts     row types

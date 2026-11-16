@@ -1,10 +1,10 @@
-import { en } from './en';
-import { fi, type Dictionary } from './fi';
-import { DEFAULT_LOCALE, LOCALE_TAGS, isLocale, type Locale } from './locales';
-import { sv } from './sv';
+import { en } from './en.ts';
+import { fi, type Dictionary } from './fi.ts';
+import { DEFAULT_LOCALE, LOCALE_TAGS, isLocale, type Locale } from './locales.ts';
+import { sv } from './sv.ts';
 
-export * from './locales';
-export type { Dictionary } from './fi';
+export * from './locales.ts';
+export type { Dictionary } from './fi.ts';
 
 export const dictionaries: Record<Locale, Dictionary> = { fi, sv, en };
 
