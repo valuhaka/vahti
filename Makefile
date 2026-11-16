@@ -24,7 +24,7 @@ VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
         sources status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
-        extract-votes extract-votes-dry votes votes-review votes-check \
+        extract-votes extract-votes-dry votes votes-review votes-check explain-item \
         site-setup site-dev site-build site-preview site-check
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
@@ -98,6 +98,9 @@ votes: ## List extracted votes, newest first
 
 votes-review: ## List extracted votes that failed a validation check
 	@$(VOTES) list --status needs_review $(ARGS)
+
+explain-item: ## Show what is stored for one item: ITEM="<page URL or content id>"
+	@$(VOTES) explain "$(ITEM)"
 
 votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatGPT)
 	$(VOTES) check $(VOTE_BACKEND)

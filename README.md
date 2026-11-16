@@ -134,6 +134,13 @@ make votes-review                  # votes that failed a check
 make extract-votes                 # the rest
 ```
 
+`make extract-votes` re-runs the step 2 filter first, and says why when
+nothing is queued. If a page you know has a vote is missing, run
+`make explain-item ITEM="<the page's URL>"`: it shows whether the page was
+collected, what text was extracted (and whether the raw HTML had vote
+wording the text lost), the attachments and whether they need OCR, the
+filter result, and the extraction status.
+
 Each call is cached in `vahti.sqlite`, and an item whose text hasn't changed
 is skipped, so a re-run only sends new or changed items. Failed calls are
 retried with `ARGS="--redo error --redo invalid_output"`; `ARGS=--force`
@@ -178,6 +185,7 @@ Run `make` to list them.
 | `make votes-check` | Check the step 3 backend (`BACKEND`, default `codex`) is installed and logged in |
 | `make extract-votes-dry` | Step 3 dry run: calls a run would make, cache hits; sends nothing |
 | `make extract-votes` | Step 3: extract votes from flagged items (`ARGS="--limit 5"`) |
+| `make explain-item ITEM=<url>` | Everything stored for one item, to find where a vote was lost |
 | `make votes` / `make votes-review` | List extracted votes / only those that failed a check |
 | `make clean` | Remove caches (keeps data) |
 | `make clean-data` | Delete `DATA_DIR` after asking |

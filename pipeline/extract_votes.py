@@ -365,6 +365,31 @@ def queue(
     return out
 
 
+def skipped_report(db: sqlite3.Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
+    """Why candidates were not queued: one line for an empty run."""
+    ensure_schema(db)
+    n_items, n_cand = db.execute(
+        "SELECT count(*), coalesce(sum(vote_candidate = 1), 0) FROM agenda_item"
+    ).fetchone()
+    if not n_items:
+        return "no agenda items: run `make process` first"
+    if not n_cand:
+        return f"none of {n_items} agenda items is a vote candidate (see `make candidates`)"
+    done = db.execute(
+        "SELECT ve.status, count(*) FROM agenda_item ai"
+        " JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
+        " WHERE ai.vote_candidate = 1 AND ve.prompt_version = ?"
+        " GROUP BY ve.status ORDER BY ve.status",
+        (PROMPT_VERSION,),
+    ).fetchall()
+    by_status = ", ".join(f"{s} {n}" for s, n in done) or "none"
+    return (
+        f"all {n_cand} candidates were already extracted with prompt {PROMPT_VERSION} and"
+        f' unchanged text ({by_status}); `ARGS=--force` or `ARGS="--redo STATUS"` runs'
+        " them again"
+    )
+
+
 def _cached(db: sqlite3.Connection, key: str) -> str | None:
     row = db.execute("SELECT response FROM llm_cache WHERE key = ?", (key,)).fetchone()
     return row[0] if row else None

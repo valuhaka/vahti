@@ -15,6 +15,7 @@ import pytest
 from test_step2 import store  # noqa: F401  (pytest fixture)
 
 from pipeline import extract_votes
+from pipeline.explain import explain
 from pipeline.llm_backends import (
     BackendError,
     CLIBackend,
@@ -494,3 +495,49 @@ def test_claude_backend_parsing(tmp_path, monkeypatch):
 def test_unknown_backend():
     with pytest.raises(ValueError, match="unknown backend"):
         make_backend("gpt")
+
+
+# --- diagnostics ------------------------------------------------------------------
+
+
+def test_empty_run_says_why(processed, capsys):
+    tmp_path, index = processed
+    args = ["--data-dir", str(tmp_path), "extract", "--backend", "rules", "-q"]
+    assert votes_main(args) == 0
+    assert "filter: 3 of 5 items may contain a vote" in capsys.readouterr().out
+    assert votes_main(args) == 0
+    out = capsys.readouterr().out
+    assert "0 items" in out and "[prompt votes-v2]" in out
+    assert "nothing queued: all 3 candidates were already extracted" in out
+    assert "ok 3" in out
+
+
+def test_extract_reruns_a_stale_filter(processed, capsys):
+    tmp_path, index = processed
+    index.db.execute("UPDATE agenda_item SET vote_candidate = 0")
+    index.db.commit()
+    assert extract_votes.skipped_report(index.db).startswith("none of 5 agenda items")
+    assert votes_main(["--data-dir", str(tmp_path), "extract", "--backend", "rules", "-q"]) == 0
+    assert "3 backend calls" in capsys.readouterr().out
+
+
+def test_explain(processed, capsys):
+    tmp_path, index = processed
+    url = "https://pirha.cloudnc.fi/fi-FI/Toimielimet/Aluevaltuusto/Kokous_3112025/Otsikko(39450)"
+    assert votes_main(["--data-dir", str(tmp_path), "explain", url]) == 0
+    out = capsys.readouterr().out
+    assert "/fi-FI/content/39450/14583" in out
+    assert "§ 104" in out and "vote_candidate = 1" in out
+    assert "| Puheenjohtaja totesi, että asiasta on äänestettävä. JAA 52" in out
+    assert "raw HTML" in out and "dropped" not in out
+    assert "vote_extraction: not run for this item" in out
+
+    report = explain(index.db, tmp_path, "39451")  # § 105: the vote list is an attachment
+    assert "Äänestys.docx" in report and "jaa/ei-luettelo" in report
+    assert "Skannattu" not in report  # that attachment belongs to § 104
+    assert "stale" not in report
+
+    index.db.execute("UPDATE agenda_item SET vote_candidate = 0 WHERE section_no = '104'")
+    index.db.commit()
+    assert "stale: run `make filter`" in explain(index.db, tmp_path, "39450")
+    assert explain(index.db, tmp_path, "99999").startswith("Nothing stored")

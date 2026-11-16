@@ -15,7 +15,8 @@ import logging
 import sys
 from pathlib import Path
 
-from . import extract_votes
+from . import extract_votes, filter_votes
+from .explain import explain
 from .llm_backends import BACKENDS, make_backend
 from .raw_store import Index
 
@@ -48,6 +49,10 @@ def _extract(index: Index, args) -> int:
             for p in problems:
                 print(f"{args.backend}: {p}", file=sys.stderr)
             return 1
+    if not args.no_filter:
+        # Cheap and offline; keeps the candidates in step with the current filter.
+        fstats = filter_votes.run(index.db)
+        print(f"filter: {fstats.candidates} of {fstats.items} items may contain a vote")
     stats = extract_votes.run(
         index.db,
         backend,
@@ -66,13 +71,16 @@ def _extract(index: Index, args) -> int:
             f"dry run ({backend.cache_id}): {stats.queued} items queued; {stats.calls} would call"
             f" the backend ({stats.chars_to_send:,} prompt chars, about"
             f" {stats.chars_to_send // 4:,} tokens), {stats.cached} answered from cache"
-            f" ({summary})"
+            f" ({summary}) [prompt {extract_votes.PROMPT_VERSION}]"
         )
     else:
         print(
             f"extract-votes ({backend.cache_id}): {stats.queued} items, {stats.calls} backend"
             f" calls, {stats.cached} from cache, {stats.votes} votes ({summary})"
+            f" [prompt {extract_votes.PROMPT_VERSION}]"
         )
+    if not stats.queued and not args.item:
+        print("nothing queued: " + extract_votes.skipped_report(index.db))
     return 0
 
 
@@ -137,6 +145,11 @@ def main(argv: list[str] | None = None) -> int:
         help="split an item's text into several prompts above this size",
     )
     p_ex.add_argument("-q", "--quiet", action="store_true")
+    p_ex.add_argument(
+        "--no-filter", action="store_true", help="don't re-run the step 2 vote filter first"
+    )
+    p_why = sub.add_parser("explain", help="show what is stored for one item, to debug a miss")
+    p_why.add_argument("ref", help="item page URL, CloudNC content id, or agenda_item id")
     p_ls = sub.add_parser("list", help="list extracted votes, newest first")
     p_ls.add_argument("--status", choices=("valid", "needs_review"))
     p_ls.add_argument("--limit", type=int)
@@ -157,6 +170,9 @@ def main(argv: list[str] | None = None) -> int:
         extract_votes.ensure_schema(index.db)
         if args.cmd == "extract":
             return _extract(index, args)
+        if args.cmd == "explain":
+            print(explain(index.db, args.data_dir, args.ref))
+            return 0
         return _list(index, args)
     finally:
         index.close()
