@@ -4,7 +4,7 @@
  * is compiled to dist/assets/ by `tsc -p tsconfig.client.json` afterwards
  * (see the `build` script in package.json).
  *
- *   node scripts/build.ts            # reads VAHTI_SQLITE or ../data/vahti.sqlite
+ *   node scripts/build.ts            # reads VAHTI_DATABASE_URL or ../data/vahti.sqlite
  */
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

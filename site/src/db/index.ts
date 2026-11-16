@@ -1,4 +1,4 @@
-export { databasePath, openDatabase, type SqlClient } from './client.ts';
+export { openDatabase, parseTarget, type SqlClient } from './client.ts';
 export {
   getMeeting,
   getOverview,

@@ -8,6 +8,7 @@ import type { SqlClient, SqlParam } from './client.ts';
 export function openSqlite(path: string): SqlClient {
   const db = new DatabaseSync(path, { readOnly: true });
   return {
+    engine: 'sqlite',
     async all<T>(sql: string, params: readonly SqlParam[] = []) {
       // node:sqlite returns null-prototype rows; copy them into plain objects.
       return db.prepare(sql).all(...(params as SQLInputValue[])).map((row) => ({ ...row })) as T[];

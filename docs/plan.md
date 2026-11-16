@@ -16,7 +16,8 @@ Last updated: 16 November 2026.
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
 | – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
 | 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
-| – | Site shows extracted votes per meeting and item, with counts and named ballots; SQLite only, Postgres removed | In review |
+| – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
+| – | Move the store to Postgres (Supabase): schema, migrations, pipeline on `DATABASE_URL`, SQLite import | Proposed, waiting for a go-ahead |
 | 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
@@ -29,15 +30,16 @@ These differ from, or narrow down, the target design in the stack doc.
 
 - **Local first.** Everything runs on the person's own machine against one
   SQLite file, `data/vahti.sqlite`, with raw files under `data/raw/`. The
-  VPS and Cloudflare R2 in the stack doc are for later; nothing
+  VPS, Cloudflare R2 and Supabase in the stack doc are for later; nothing
   paid or hosted is set up yet, and none will be without asking first.
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
   `make backfill` and the step 2 commands on their machine.
-- **SQLite only.** The database is the one SQLite file, also at launch; there
-  is no Postgres or Supabase (the site's optional Postgres driver was removed
-  on 16 November 2026). The schema follows the stack doc; additions are
-  recorded in `pipeline/raw_store.py` (`SCHEMA`).
+- **Postgres is the target store** (Supabase is Postgres). Until the move,
+  the pipeline writes SQLite and the site reads either (`VAHTI_DATABASE_URL`).
+  The schema follows the stack doc so the move is a copy; additions are
+  recorded in `pipeline/raw_store.py` (`SCHEMA`). Site queries stay in the
+  SQL both engines accept.
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
   Makefile. Every new command gets a Make target.
 - **Site: plain HTML, CSS and TypeScript with npm.** No framework, no bundler
@@ -343,7 +345,7 @@ Extraction implications for step 3 and 5:
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
 - **5. Schema, roster, loading.** `party`, `person`, `term`, `seat`, `vote`,
   `ballot`, `correction`; seed `seat` from Ministry of Justice election
-  results; link ballots to people.
+  results; link ballots to people. Move the store to Postgres (Supabase).
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
 - **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies

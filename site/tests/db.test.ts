@@ -13,8 +13,9 @@ import {
   listRegions,
   listVotes,
   openDatabase,
-  databasePath,
+  parseTarget,
 } from '../src/db/index.ts';
+import { toPostgresPlaceholders } from '../src/db/postgres.ts';
 
 /** The tables the pipeline writes today (pipeline/raw_store.py), trimmed to what the site reads. */
 const PIPELINE_SCHEMA = `
@@ -73,14 +74,22 @@ function makeDb(schema: string): string {
   return path;
 }
 
-describe('databasePath', () => {
+describe('parseTarget', () => {
   it('defaults to the repo data directory', () => {
-    assert.ok(databasePath(undefined).endsWith(join('data', 'vahti.sqlite')));
-    assert.ok(databasePath('  ').endsWith(join('data', 'vahti.sqlite')));
+    const t = parseTarget(undefined);
+    assert.equal(t.engine, 'sqlite');
+    assert.ok(t.engine === 'sqlite' && t.path.endsWith(join('data', 'vahti.sqlite')));
   });
 
-  it('takes any other value as a file path', () => {
-    assert.equal(databasePath('./x.sqlite'), './x.sqlite');
+  it('recognises Postgres URLs and sqlite: paths', () => {
+    assert.deepEqual(parseTarget('postgresql://u:p@h/db'), { engine: 'postgres', url: 'postgresql://u:p@h/db' });
+    assert.deepEqual(parseTarget('sqlite:./x.sqlite'), { engine: 'sqlite', path: './x.sqlite' });
+  });
+});
+
+describe('postgres placeholders', () => {
+  it('numbers ? in order', () => {
+    assert.equal(toPostgresPlaceholders('a = ? AND b = ? LIMIT ?'), 'a = $1 AND b = $2 LIMIT $3');
   });
 });
 

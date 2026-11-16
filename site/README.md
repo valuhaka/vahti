@@ -11,7 +11,8 @@ make site-build     # static pages in site/dist
 make site-check     # tsc + node --test
 ```
 
-No runtime dependencies. Dev dependencies: `typescript`, `@types/node`.
+Runtime dependency: `postgres` (only loaded when `VAHTI_DATABASE_URL` is a
+Postgres URL). Dev dependencies: `typescript`, `@types/node`.
 
 ## How it builds
 
@@ -82,15 +83,17 @@ no English names, so English shows the Finnish name.
 `src/db/` is a read-only data layer over the pipeline's store:
 
 ```
-client.ts    SqlClient interface; openDatabase() opens the SQLite file
+client.ts    SqlClient interface; openDatabase() picks a driver from VAHTI_DATABASE_URL
 sqlite.ts    node:sqlite, read-only
+postgres.ts  postgres.js, for Supabase
 queries.ts   every query the site runs
 types.ts     row types
 ```
 
-The store is the pipeline's SQLite file and nothing else. `VAHTI_SQLITE` is
-its path; unset, it is `../data/vahti.sqlite`, where the pipeline writes
-(`make site-build DATA_DIR=...` sets it). Tables the pipeline has not
+`VAHTI_DATABASE_URL` is either a SQLite path (optionally `sqlite:`-prefixed)
+or a `postgres://` URL. Unset, it is `../data/vahti.sqlite`, where the
+backfill writes. Queries use `?` placeholders and SQL both engines accept;
+the Postgres driver rewrites the placeholders. Tables the pipeline has not
 created yet are skipped, so the site builds at every stage.
 
 ## Pages

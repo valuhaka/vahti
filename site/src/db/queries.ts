@@ -1,4 +1,7 @@
-/** Every query the site runs, against the pipeline's SQLite file. */
+/**
+ * Every query the site runs. Keep SQL to the subset SQLite and Postgres
+ * share, with `?` placeholders.
+ */
 import type { SqlClient } from './client.ts';
 import type {
   AgendaItem,

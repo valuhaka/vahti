@@ -28,8 +28,9 @@ VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
         extract-votes extract-votes-dry votes votes-review votes-check explain-item \
         site-setup site-dev site-build site-preview site-check
 
-# The site reads DATA_DIR/vahti.sqlite.
-SITE_DB = VAHTI_SQLITE="$(abspath $(DATA_DIR))/vahti.sqlite"
+# The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
+# (for example to a Postgres URL).
+SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vahti.sqlite}"
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
