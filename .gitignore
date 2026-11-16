@@ -6,3 +6,4 @@ __pycache__/
 .ruff_cache/
 # Local raw store output
 data/
+.DS_Store
