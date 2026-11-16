@@ -1,0 +1,101 @@
+---
+import { getRelativeLocaleUrl } from 'astro:i18n';
+import LanguageSwitcher from '../components/LanguageSwitcher.astro';
+import { LOCALES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n';
+
+interface Props {
+  locale: Locale;
+  title: string;
+}
+
+const { locale, title } = Astro.props;
+const t = getDictionary(locale);
+---
+
+<!doctype html>
+<html lang={LOCALE_TAGS[locale]}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={t.site.tagline} />
+    <title>{title} · {t.site.name}</title>
+    {LOCALES.map((l) => <link rel="alternate" hreflang={l} href={getRelativeLocaleUrl(l)} />)}
+  </head>
+  <body>
+    <a class="skip" href="#main">{t.nav.skipToContent}</a>
+    <header>
+      <a class="brand" href={getRelativeLocaleUrl(locale)}>{t.site.name}</a>
+      <LanguageSwitcher locale={locale} />
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer>
+      <p>{t.footer.sources}</p>
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --bg: #ffffff;
+    --fg: #1a1a1a;
+    --muted: #5c5c5c;
+    --line: #e2e2e2;
+    --accent: #1f5fa8;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141414;
+      --fg: #ececec;
+      --muted: #a3a3a3;
+      --line: #2e2e2e;
+      --accent: #8ab8ec;
+    }
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0 auto;
+    max-width: 52rem;
+    padding: 0 1rem;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  a {
+    color: var(--accent);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    color: var(--fg);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  main {
+    padding: 2rem 0;
+  }
+  footer {
+    padding: 1.5rem 0 2.5rem;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .skip {
+    position: absolute;
+    left: -9999px;
+  }
+  .skip:focus {
+    left: 1rem;
+    top: 0.5rem;
+  }
+</style>

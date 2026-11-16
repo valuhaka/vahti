@@ -98,8 +98,9 @@ Variables: `SOURCE`, `DATA_DIR` (default `data`), `ARGS` (extra backfill flags).
 ## Tooling
 
 Python is managed with uv (`pyproject.toml` + `uv.lock`; add a dependency
-with `uv add <pkg>`). The site, when it arrives, is TypeScript managed with
-npm.
+with `uv add <pkg>`). The site in `site/` is Astro (TypeScript) managed with
+npm (`package.json` + `package-lock.json`); see [site/README.md](site/README.md).
+`make site-setup` then `make site-dev` runs it against `data/vahti.sqlite`.
 
 ## Layout
 
@@ -112,6 +113,7 @@ pipeline/
   backfill.py           command line entry point
   config/sources.yaml   one row per body
 tests/                  offline tests with fixtures
+site/                   Astro site: landing page, fi/sv/en dictionaries, SQL data layer
 ```
 
 Adding another body on a CloudNC site is a new row in

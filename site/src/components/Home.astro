@@ -1,0 +1,165 @@
+---
+/**
+ * The landing page, shared by /, /sv/ and /en/. Data is read once at build
+ * time (static output); with no database it renders the empty state.
+ */
+import Base from '../layouts/Base.astro';
+import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n';
+import { getOverview, listRecentVotes, openDatabase, type Overview, type VoteSummary } from '../lib/db';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = getDictionary(locale);
+
+let overview: Overview | null = null;
+let votes: VoteSummary[] = [];
+const db = await openDatabase();
+if (db) {
+  try {
+    overview = await getOverview(db);
+    votes = await listRecentVotes(db);
+  } finally {
+    await db.close();
+  }
+}
+
+const stats = overview
+  ? ([
+      [t.stats.organisations, overview.organisations],
+      [t.stats.bodies, overview.bodies],
+      [t.stats.meetings, overview.meetings],
+      [t.stats.documents, overview.documents],
+    ] as const)
+  : [];
+---
+
+<Base locale={locale} title={t.home.title}>
+  <h1>{t.home.title}</h1>
+  <p class="lede">{t.home.intro}</p>
+
+  <section aria-labelledby="votes-heading">
+    <h2 id="votes-heading">{t.votes.heading}</h2>
+    {
+      !db ? (
+        <p class="muted">{t.votes.noDatabase}</p>
+      ) : votes.length === 0 ? (
+        <p class="muted">{t.votes.empty}</p>
+      ) : (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t.votes.date}</th>
+                <th scope="col">{t.votes.body}</th>
+                <th scope="col">{t.votes.question}</th>
+                <th scope="col" class="num">{t.votes.yes}</th>
+                <th scope="col" class="num">{t.votes.no}</th>
+                <th scope="col" class="num">{t.votes.blank}</th>
+                <th scope="col" class="num">{t.votes.absent}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {votes.map((v) => (
+                <tr>
+                  <td>{formatDate(v.held_on, locale)}</td>
+                  <td>
+                    {localisedName({ name_fi: v.body_fi, name_sv: v.body_sv }, locale)}
+                    <br />
+                    <span class="muted">
+                      {localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}
+                    </span>
+                  </td>
+                  <td>
+                    {v.section_no ? `§ ${v.section_no} ` : ''}
+                    {v.question}{' '}
+                    <a href={v.source_url} rel="external">{t.votes.source}</a>
+                  </td>
+                  <td class="num">{v.stated_yes}</td>
+                  <td class="num">{v.stated_no}</td>
+                  <td class="num">{v.stated_blank}</td>
+                  <td class="num">{v.stated_absent}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
+  </section>
+
+  {
+    stats.length > 0 && (
+      <section aria-labelledby="stats-heading">
+        <h2 id="stats-heading">{t.stats.heading}</h2>
+        <dl class="stats">
+          {stats.map(([label, value]) => (
+            <div>
+              <dt>{label}</dt>
+              <dd>{formatNumber(value, locale)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+</Base>
+
+<style>
+  h1 {
+    font-size: 1.75rem;
+    margin: 0 0 0.5rem;
+  }
+  h2 {
+    font-size: 1.15rem;
+    margin: 2.25rem 0 0.75rem;
+  }
+  .lede {
+    max-width: 40rem;
+    color: var(--muted);
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .scroll {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  th,
+  td {
+    padding: 0.5rem 0.6rem 0.5rem 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    font-weight: 600;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 1rem;
+    margin: 0;
+  }
+  .stats dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .stats dd {
+    margin: 0;
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
