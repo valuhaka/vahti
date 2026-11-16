@@ -16,14 +16,18 @@ installs Python 3.12 itself if you don't have it.
 
 ```sh
 git clone https://github.com/valuhaka/vahti && cd vahti
-uv sync                            # creates .venv from uv.lock
-uv run pytest -q                   # optional: offline tests against fixtures
+make setup                         # uv sync: creates .venv from uv.lock
+make check                         # optional: lint + offline tests
 
 export VAHTI_CONTACT=you@example.org   # goes in the User-Agent, required
-                                       # Windows PowerShell: $env:VAHTI_CONTACT="you@example.org"
-uv run vahti-backfill pirha-aluevaltuusto --limit 1   # one meeting first
-uv run vahti-backfill pirha-aluevaltuusto
+make backfill-one                  # one meeting first
+make backfill                      # the whole current term
+make status                        # what was collected
 ```
+
+Without make (e.g. on Windows), the same thing is
+`uv sync` then `uv run vahti-backfill pirha-aluevaltuusto [--limit 1]`;
+in PowerShell set the contact with `$env:VAHTI_CONTACT="you@example.org"`.
 
 What it does: reads the council's meeting list, then for each meeting since
 the start of the current term (1 June 2025) downloads the meeting page, the
@@ -31,7 +35,7 @@ whole minutes PDF, every agenda item (§) page, and every attachment. It waits
 one second between requests and follows robots.txt, so the first run takes
 roughly 5 to 15 minutes depending on how many attachments there are.
 
-Useful options:
+Useful options (with make, pass them as `ARGS="..."`, e.g. `make backfill ARGS="--since 2024-01-01"`):
 
 | Option | Effect |
 |---|---|
@@ -70,6 +74,26 @@ sqlite3 data/vahti.sqlite \
 
 The command exits with status 1 if any meeting failed; failed meetings are
 retried on the next run and the error is in `run_log.error`.
+
+## Make targets
+
+Run `make` to list them.
+
+| Target | What it does |
+|---|---|
+| `make setup` | Install Python and dependencies from `uv.lock` |
+| `make test` | Offline test suite |
+| `make lint` / `make format` | ruff check and format; `format` fixes in place |
+| `make check` | Lint and test, as CI does |
+| `make backfill` | Collect `SOURCE` (default `pirha-aluevaltuusto`) for the current term |
+| `make backfill-one` | One meeting only, as a smoke test |
+| `make backfill-all` | Every year the site lists |
+| `make sources` | List configured sources |
+| `make status` | Meetings, documents and recent runs in the index |
+| `make clean` | Remove caches (keeps data) |
+| `make clean-data` | Delete `DATA_DIR` after asking |
+
+Variables: `SOURCE`, `DATA_DIR` (default `data`), `ARGS` (extra backfill flags).
 
 ## Tooling
 

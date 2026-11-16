@@ -23,7 +23,7 @@ import datetime as dt
 import logging
 import re
 from collections import deque
-from typing import Callable, Iterator
+from collections.abc import Callable, Iterator
 from urllib.parse import urljoin, urlsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
@@ -177,8 +177,9 @@ class CloudNCAdapter:
         already has. HTML pages are always fetched because they are how
         attachments are discovered.
         """
-        page = self._get(DocumentRef(kind="meeting_page", source_url=meeting.source_url,
-                                     title=meeting.title))
+        page = self._get(
+            DocumentRef(kind="meeting_page", source_url=meeting.source_url, title=meeting.title)
+        )
         yield page
         html = page.content.decode("utf-8", errors="replace")
 
@@ -191,8 +192,11 @@ class CloudNCAdapter:
 
         # Walk the § list. Item pages repeat the meeting's § list, so any
         # item the meeting page shows inline (not as a link) is still found.
-        meeting_ids = {m.group(2) for r in parse_item_links(html, meeting.source_url)
-                       if (m := ITEM_HREF.search(urlsplit(r.source_url).path))}
+        meeting_ids = {
+            m.group(2)
+            for r in parse_item_links(html, meeting.source_url)
+            if (m := ITEM_HREF.search(urlsplit(r.source_url).path))
+        }
         queue = deque(parse_item_links(html, meeting.source_url))
         seen_items = {r.source_url for r in queue}
         while queue:
@@ -212,7 +216,11 @@ class CloudNCAdapter:
                 if att.source_url in seen_downloads:
                     continue
                 seen_downloads.add(att.source_url)
-                att = DocumentRef(kind="attachment", source_url=att.source_url,
-                                  title=att.title, section_no=ref.section_no)
+                att = DocumentRef(
+                    kind="attachment",
+                    source_url=att.source_url,
+                    title=att.title,
+                    section_no=ref.section_no,
+                )
                 if not skip(att.source_url):
                     yield self._get(att)

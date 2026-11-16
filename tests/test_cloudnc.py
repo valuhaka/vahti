@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from pipeline.adapters import CloudNCAdapter, Source
+from pipeline.adapters import CloudNCAdapter
 from pipeline.adapters.cloudnc import parse_body_page
 from pipeline.backfill import backfill_source, load_sources
 from pipeline.http import PoliteClient, Robots, RobotsDisallowed
@@ -26,29 +26,44 @@ class FakeSite:
         self.pages = {
             "/robots.txt": ((FIX / "robots.txt").read_bytes(), "text/plain"),
             "/fi-FI/Toimielimet/Aluevaltuusto": (
-                (FIX / "body_aluevaltuusto.html").read_bytes(), "text/html"),
+                (FIX / "body_aluevaltuusto.html").read_bytes(),
+                "text/html",
+            ),
             "/fi-FI/Toimielimet/Aluevaltuusto/Kokous_3112025": (
-                (FIX / "meeting_3112025.html").read_bytes(), "text/html"),
+                (FIX / "meeting_3112025.html").read_bytes(),
+                "text/html",
+            ),
         }
         for item in (39447, 39448, 39450, 39451):
             self.pages[f"/fi-FI/content/{item}/14583"] = (
-                (FIX / f"item_{item}.html").read_bytes(), "text/html")
+                (FIX / f"item_{item}.html").read_bytes(),
+                "text/html",
+            )
         for i, slug in enumerate(["Kokous_2112026", "Kokous_2192026", "Kokous_962025"]):
             dl = f"/download/noname/{{aaaaaaaa-0000-0000-0000-00000000000{i}}}/9000{i}"
-            html = (f'<html><body><h1>Aluevaltuusto</h1><h2>Pöytäkirja '
-                    f'<a href="{BASE}{dl}">Lataa</a></h2></body></html>').encode()
+            html = (
+                f"<html><body><h1>Aluevaltuusto</h1><h2>Pöytäkirja "
+                f'<a href="{BASE}{dl}">Lataa</a></h2></body></html>'
+            ).encode()
             self.pages[f"/fi-FI/Toimielimet/Aluevaltuusto/{slug}"] = (html, "text/html")
             self.pages[dl] = (pdf(slug), "application/pdf")
         self.pages["/download/noname/{21b67a7a-666c-4aeb-ad8b-62c7a25d8b61}/71217"] = (
-            pdf("minutes 3.11.2025"), "application/pdf")
+            pdf("minutes 3.11.2025"),
+            "application/pdf",
+        )
         self.pages["/download/noname/{ea2e3042-496b-4f85-9e4c-9cb61ff1be78}/71219"] = (
-            pdf("attachment 71219"), "application/pdf")
+            pdf("attachment 71219"),
+            "application/pdf",
+        )
         self.pages["/download/noname/{5d4f5158-7a3f-4f04-85a2-228fa0bf82db}/71228"] = (
-            pdf("attachment 71228"), "application/pdf")
+            pdf("attachment 71228"),
+            "application/pdf",
+        )
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.raw_path.decode()
         from urllib.parse import unquote
+
         path = unquote(path)
         self.requests.append(path)
         if path not in self.pages:
@@ -75,8 +90,12 @@ class FakeClock:
 
 def make_client(site: FakeSite, clock: FakeClock | None = None) -> PoliteClient:
     clock = clock or FakeClock()
-    return PoliteClient("bot@example.org", transport=httpx.MockTransport(site.handler),
-                        sleep=clock.sleep, clock=clock.clock)
+    return PoliteClient(
+        "bot@example.org",
+        transport=httpx.MockTransport(site.handler),
+        sleep=clock.sleep,
+        clock=clock.clock,
+    )
 
 
 @pytest.fixture
@@ -94,8 +113,13 @@ def test_parse_body_page(source):
     html = (FIX / "body_aluevaltuusto.html").read_text("utf-8")
     meetings = parse_body_page(html, BASE + source.body_path, source)
     assert [m.held_on for m in meetings] == [
-        dt.date(2026, 11, 2), dt.date(2026, 9, 21), dt.date(2025, 11, 3),
-        dt.date(2025, 6, 9), dt.date(2025, 4, 1), dt.date(2024, 12, 17)]
+        dt.date(2026, 11, 2),
+        dt.date(2026, 9, 21),
+        dt.date(2025, 11, 3),
+        dt.date(2025, 6, 9),
+        dt.date(2025, 4, 1),
+        dt.date(2024, 12, 17),
+    ]
     assert meetings[0].status == "minutes_unchecked"
     assert meetings[1].status == "minutes"
     # relative href resolved against the page
@@ -106,8 +130,9 @@ def test_fetch_documents_walks_items_and_attachments(source):
     site = FakeSite()
     with make_client(site) as client:
         adapter = CloudNCAdapter(client)
-        meeting = next(m for m in adapter.list_meetings(source)
-                       if m.held_on == dt.date(2025, 11, 3))
+        meeting = next(
+            m for m in adapter.list_meetings(source) if m.held_on == dt.date(2025, 11, 3)
+        )
         docs = list(adapter.fetch_documents(meeting))
 
     kinds = [(d.ref.kind, d.ref.section_no) for d in docs]
@@ -130,8 +155,7 @@ def test_backfill_stores_and_is_idempotent(tmp_path, source):
     store = LocalRawStore(tmp_path)
     index = Index(tmp_path / "vahti.sqlite")
     with make_client(site) as client:
-        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client),
-                                store, index)
+        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     # since=2025-06-01 drops 1.4.2025 and 17.12.2024
     assert stats["meetings"] == 4
     assert stats["failed"] == 0
@@ -140,12 +164,16 @@ def test_backfill_stores_and_is_idempotent(tmp_path, source):
     n_files = len(files)
 
     rows = index.db.execute(
-        "SELECT kind, count(*) FROM document GROUP BY kind ORDER BY kind").fetchall()
+        "SELECT kind, count(*) FROM document GROUP BY kind ORDER BY kind"
+    ).fetchall()
     assert dict(rows) == {"attachment": 2, "item": 4, "meeting_page": 4, "minutes": 4}
-    assert index.db.execute(
-        "SELECT count(*) FROM document WHERE extracted_at IS NULL").fetchone()[0] == 14
+    assert (
+        index.db.execute("SELECT count(*) FROM document WHERE extracted_at IS NULL").fetchone()[0]
+        == 14
+    )
     key = index.db.execute(
-        "SELECT r2_key, sha256 FROM document WHERE kind='minutes' LIMIT 1").fetchone()
+        "SELECT r2_key, sha256 FROM document WHERE kind='minutes' LIMIT 1"
+    ).fetchone()
     assert key["r2_key"] == f"raw/pirha/{key['sha256']}.pdf"
     run = index.db.execute("SELECT * FROM run_log").fetchone()
     assert run["parsed"] == 4 and run["fetched"] == 14 and run["finished_at"]
@@ -154,8 +182,7 @@ def test_backfill_stores_and_is_idempotent(tmp_path, source):
     # again, and nothing new is written.
     site.requests.clear()
     with make_client(site) as client:
-        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client),
-                                store, index)
+        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     assert stats["skipped"] == 3
     assert stats["meetings"] == 1
     assert stats["files_new"] == 0 and stats["documents_new"] == 0
@@ -174,17 +201,19 @@ def test_approved_minutes_replace_unchecked(tmp_path, source):
     # The site approves the 2.11.2026 minutes; same download URL, new file.
     body, ctype = site.pages["/fi-FI/Toimielimet/Aluevaltuusto"]
     site.pages["/fi-FI/Toimielimet/Aluevaltuusto"] = (
-        body.replace("Pöytäkirja (tarkastamaton)".encode(), "Pöytäkirja".encode()), ctype)
+        body.replace("Pöytäkirja (tarkastamaton)".encode(), "Pöytäkirja".encode()),
+        ctype,
+    )
     dl = "/download/noname/{aaaaaaaa-0000-0000-0000-000000000000}/90000"
     site.pages[dl] = (pdf("approved"), "application/pdf")
 
     with make_client(site) as client:
-        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client),
-                                store, index)
+        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     assert stats["documents_new"] == 1 and stats["files_new"] == 1
     shas = index.db.execute(
         "SELECT d.sha256 FROM document d JOIN meeting m ON m.id = d.meeting_id"
-        " WHERE m.source_url LIKE '%Kokous_2112026' AND d.kind='minutes'").fetchall()
+        " WHERE m.source_url LIKE '%Kokous_2112026' AND d.kind='minutes'"
+    ).fetchall()
     assert len(shas) == 2  # both versions kept; files are never overwritten
     status = index.db.execute(
         "SELECT collected_status FROM meeting WHERE source_url LIKE '%Kokous_2112026'"
@@ -212,9 +241,8 @@ def test_user_agent_has_contact():
 
 def test_robots_respected():
     site = FakeSite()
-    with make_client(site) as client:
-        with pytest.raises(RobotsDisallowed):
-            client.get(BASE + "/fi-FI/rss/Aluevaltuusto")
+    with make_client(site) as client, pytest.raises(RobotsDisallowed):
+        client.get(BASE + "/fi-FI/rss/Aluevaltuusto")
     assert "/fi-FI/rss/Aluevaltuusto" not in site.requests
 
 
@@ -231,14 +259,12 @@ def test_failed_meeting_is_retried_next_run(tmp_path, source):
     store = LocalRawStore(tmp_path)
     index = Index(tmp_path / "vahti.sqlite")
     with make_client(site) as client:
-        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client),
-                                store, index)
+        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     assert stats["failed"] == 1
     assert index.db.execute("SELECT error FROM run_log").fetchone()[0]
     site2 = FakeSite()
     with make_client(site2) as client:
-        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client),
-                                store, index)
+        stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     assert stats["failed"] == 0
     assert any("Kokous_3112025" in r for r in site2.requests)
 
@@ -255,3 +281,19 @@ def test_robots_wildcards_and_groups():
     r = Robots("User-agent: *\nDisallow: /a\nAllow: /a/ok$\n", "VahtiBot")
     assert r.can_fetch("/a/ok") and not r.can_fetch("/a/ok/more")
     assert Robots("", "VahtiBot").can_fetch("/anything")
+
+
+def test_status_summary(tmp_path, source):
+    from pipeline.status import summary
+
+    assert "No index" in summary(tmp_path / "missing.sqlite")
+    site = FakeSite()
+    index = Index(tmp_path / "vahti.sqlite")
+    with make_client(site) as client:
+        backfill_source(
+            "pirha-aluevaltuusto", source, CloudNCAdapter(client), LocalRawStore(tmp_path), index
+        )
+    index.close()
+    text = summary(tmp_path / "vahti.sqlite")
+    assert "pirha / Aluevaltuusto: 4 meetings" in text
+    assert "attachment" in text and "pirha-aluevaltuusto: 4, 14, 0" in text

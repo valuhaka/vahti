@@ -8,8 +8,9 @@ section 3). Adding a body on a known platform is a config row, not code.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Iterator, Protocol
+from typing import Protocol
 
 
 @dataclass(frozen=True)

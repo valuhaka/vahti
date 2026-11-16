@@ -3,5 +3,12 @@ from .cloudnc import CloudNCAdapter
 
 ADAPTERS = {"cloudnc": CloudNCAdapter}
 
-__all__ = ["ADAPTERS", "Adapter", "CloudNCAdapter", "DocumentRef",
-           "FetchedDocument", "Meeting", "Source"]
+__all__ = [
+    "ADAPTERS",
+    "Adapter",
+    "CloudNCAdapter",
+    "DocumentRef",
+    "FetchedDocument",
+    "Meeting",
+    "Source",
+]

@@ -48,11 +48,17 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
     return out
 
 
-def backfill_source(source_id: str, source: Source, adapter, store: LocalRawStore,
-                    index: Index, *, refresh: bool = False,
-                    limit: int | None = None) -> dict:
-    stats = {"meetings": 0, "skipped": 0, "documents_new": 0, "files_new": 0,
-             "failed": 0}
+def backfill_source(
+    source_id: str,
+    source: Source,
+    adapter,
+    store: LocalRawStore,
+    index: Index,
+    *,
+    refresh: bool = False,
+    limit: int | None = None,
+) -> dict:
+    stats = {"meetings": 0, "skipped": 0, "documents_new": 0, "files_new": 0, "failed": 0}
     run_id = index.start_run(source_id)
     body_id = index.body_id(source)
     error: str | None = None
@@ -63,8 +69,11 @@ def backfill_source(source_id: str, source: Source, adapter, store: LocalRawStor
             if limit is not None and stats["meetings"] >= limit:
                 break
             row = index.upsert_meeting(body_id, meeting)
-            if (not refresh and row["collected_status"] == FINAL_STATUS
-                    and meeting.status == FINAL_STATUS):
+            if (
+                not refresh
+                and row["collected_status"] == FINAL_STATUS
+                and meeting.status == FINAL_STATUS
+            ):
                 stats["skipped"] += 1
                 continue
             stats["meetings"] += 1
@@ -74,16 +83,17 @@ def backfill_source(source_id: str, source: Source, adapter, store: LocalRawStor
                 # meeting's status changed (e.g. unchecked -> approved minutes),
                 # in which case the same URL may now serve a new file.
                 same_status = row["collected_status"] in (None, meeting.status)
-                if same_status and not refresh:
-                    skip = (lambda url, mid=row["id"]: index.has_url(mid, url))
-                else:
-                    skip = lambda url: False  # noqa: E731
+                check_held = same_status and not refresh
+                mid = row["id"]
+
+                def skip(url: str, mid: int = mid, check_held: bool = check_held) -> bool:
+                    return check_held and index.has_url(mid, url)
+
                 for doc in adapter.fetch_documents(meeting, skip=skip):
                     ext = guess_ext(doc.content, doc.content_type, doc.filename)
                     key, sha, written = store.put(source.org, doc.content, ext)
                     stats["files_new"] += int(written)
-                    stats["documents_new"] += int(
-                        index.add_document(row["id"], doc, key, sha))
+                    stats["documents_new"] += int(index.add_document(row["id"], doc, key, sha))
                 index.mark_collected(row["id"], meeting.status)
             except Exception as exc:  # keep going; the meeting is retried next run
                 stats["failed"] += 1
@@ -93,34 +103,50 @@ def backfill_source(source_id: str, source: Source, adapter, store: LocalRawStor
         error = repr(exc)
         raise
     finally:
-        index.finish_run(run_id, fetched=stats["documents_new"],
-                         parsed=stats["meetings"], failed=stats["failed"], error=error)
+        index.finish_run(
+            run_id,
+            fetched=stats["documents_new"],
+            parsed=stats["meetings"],
+            failed=stats["failed"],
+            error=error,
+        )
     return stats
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("sources", nargs="*",
-                   help="source ids from config/sources.yaml (default: all)")
-    p.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"),
-                   help="contact email for the User-Agent (or set VAHTI_CONTACT)")
-    p.add_argument("--data-dir", type=Path,
-                   default=Path(os.environ.get("VAHTI_DATA_DIR", "data")),
-                   help="where raw/ and vahti.sqlite go (default: ./data)")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    p.add_argument("sources", nargs="*", help="source ids from config/sources.yaml (default: all)")
+    p.add_argument(
+        "--contact",
+        default=os.environ.get("VAHTI_CONTACT"),
+        help="contact email for the User-Agent (or set VAHTI_CONTACT)",
+    )
+    p.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(os.environ.get("VAHTI_DATA_DIR", "data")),
+        help="where raw/ and vahti.sqlite go (default: ./data)",
+    )
     p.add_argument("--config", type=Path, help="alternative sources.yaml")
-    p.add_argument("--since", type=dt.date.fromisoformat,
-                   help="override the earliest meeting date, YYYY-MM-DD")
-    p.add_argument("--all-years", action="store_true",
-                   help="ignore 'since' and collect every listed meeting")
+    p.add_argument(
+        "--since", type=dt.date.fromisoformat, help="override the earliest meeting date, YYYY-MM-DD"
+    )
+    p.add_argument(
+        "--all-years", action="store_true", help="ignore 'since' and collect every listed meeting"
+    )
     p.add_argument("--limit", type=int, help="process at most N meetings per source")
-    p.add_argument("--refresh", action="store_true",
-                   help="re-download everything, even completed meetings")
+    p.add_argument(
+        "--refresh", action="store_true", help="re-download everything, even completed meetings"
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
-    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
-                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     sources = load_sources(args.config)
@@ -142,13 +168,16 @@ def main(argv: list[str] | None = None) -> int:
             elif args.since:
                 source = replace(source, since=args.since)
             adapter = ADAPTERS[source.platform](client)
-            stats = backfill_source(sid, source, adapter, store, index,
-                                    refresh=args.refresh, limit=args.limit)
+            stats = backfill_source(
+                sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
+            )
             failed += stats["failed"]
-            print(f"{sid}: {stats['meetings']} meetings collected, "
-                  f"{stats['skipped']} already complete, "
-                  f"{stats['documents_new']} new documents, "
-                  f"{stats['files_new']} new files, {stats['failed']} failed")
+            print(
+                f"{sid}: {stats['meetings']} meetings collected, "
+                f"{stats['skipped']} already complete, "
+                f"{stats['documents_new']} new documents, "
+                f"{stats['files_new']} new files, {stats['failed']} failed"
+            )
     index.close()
     print(f"Output: {args.data_dir.resolve()}")
     return 1 if failed else 0
