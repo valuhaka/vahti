@@ -56,7 +56,7 @@ These differ from, or narrow down, the target design in the stack doc.
 - **Step 3 output is staged.** `extracted_vote` and `extracted_ballot` hold
   model output, including votes that failed a check, and are replaced on
   re-runs. Validated votes are promoted into the shared `vote` and `ballot`
-  tables (defined with the Eduskunta import on `claude/sources-multi`) in a
+  tables (defined with the Eduskunta import, in another branch) in a
   later step, so a re-run never overwrites a human or source row.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
