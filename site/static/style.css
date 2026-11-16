@@ -298,6 +298,40 @@ main > .hero {
   min-width: 0;
 }
 
+/* Level tabs: Eduskunta, Sote-alueet, Kunnat, across the top of the hero. */
+.level-tabs {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 32px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.level-tabs a {
+  font-size: 1.1rem;
+  text-decoration: none;
+  padding-bottom: 10px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+
+.level-tabs a:hover {
+  border-bottom-color: var(--card-border);
+}
+
+.level-tabs a[aria-current='page'] {
+  border-bottom-color: var(--text-color);
+}
+
+.level-tabs .soon {
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 0.75rem;
+  color: var(--muted-color);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .hero-text h1 {
   margin: 0 0 8px 0;
 }
@@ -370,10 +404,24 @@ main > .hero {
   font-variant-numeric: tabular-nums;
 }
 
+/* A level with no regions yet has only the hero; the footer draws the rule. */
+main > .hero:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
 @media (max-width: 768px) {
   main > .hero {
     grid-template-columns: 1fr;
     align-items: start;
+  }
+
+  .level-tabs {
+    gap: 8px 18px;
+  }
+
+  .level-tabs a {
+    font-size: 1rem;
   }
 }
 

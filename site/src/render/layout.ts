@@ -1,4 +1,5 @@
 import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
+import { LEVEL_SEGMENT, type Level } from '../levels.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
@@ -31,8 +32,23 @@ export function regionFile(locale: Locale, slug: string): string {
   return `${locale === 'fi' ? '' : `${locale}/`}${slug}/index.html`;
 }
 
+/** URL path of a level page, e.g. /wellbeing-counties/ or /sv/municipalities/. */
+export function levelPath(locale: Locale, level: Level): string {
+  return `${localePath(locale)}${LEVEL_SEGMENT[level]}/`;
+}
+
+/** Where a level page goes, relative to dist/. */
+export function levelFile(locale: Locale, level: Level): string {
+  return `${locale === 'fi' ? '' : `${locale}/`}${LEVEL_SEGMENT[level]}/index.html`;
+}
+
 /** Path segments other pages use; a region slug must not be one of these. */
-export const RESERVED_SEGMENTS: readonly string[] = ['assets', 'meetings', ...LOCALES];
+export const RESERVED_SEGMENTS: readonly string[] = [
+  'assets',
+  'meetings',
+  ...LOCALES,
+  ...Object.values(LEVEL_SEGMENT),
+];
 
 interface LayoutProps {
   locale: Locale;

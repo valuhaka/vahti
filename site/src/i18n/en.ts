@@ -20,6 +20,14 @@ export const en: Dictionary = {
     label: 'Region',
     all: 'All regions',
   },
+  levels: {
+    label: 'Level',
+    comingSoon: 'coming soon',
+    empty: 'Data for this level has not been collected yet. It will be added later.',
+    parliament: { name: 'Parliament', all: 'All of Parliament' },
+    county: { name: 'Wellbeing services counties', all: 'All wellbeing services counties' },
+    municipality: { name: 'Municipalities', all: 'All municipalities' },
+  },
   home: {
     title: 'Voting results',
     intro:

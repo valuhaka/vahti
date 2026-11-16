@@ -20,6 +20,14 @@ export const sv: Dictionary = {
     label: 'Område',
     all: 'Alla områden',
   },
+  levels: {
+    label: 'Nivå',
+    comingSoon: 'kommer',
+    empty: 'Uppgifter för den här nivån har inte samlats in ännu. De läggs till senare.',
+    parliament: { name: 'Riksdagen', all: 'Hela riksdagen' },
+    county: { name: 'Välfärdsområden', all: 'Alla välfärdsområden' },
+    municipality: { name: 'Kommuner', all: 'Alla kommuner' },
+  },
   home: {
     title: 'Omröstningsresultat',
     intro:

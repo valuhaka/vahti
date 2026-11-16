@@ -70,6 +70,6 @@ export interface Region {
   slug: string;
   name_fi: string;
   name_sv: string | null;
-  /** 'municipality' | 'county' */
+  /** 'parliament' | 'county' | 'municipality'; src/levels.ts maps it to a level. */
   kind: string;
 }

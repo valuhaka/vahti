@@ -23,6 +23,14 @@ export const fi = {
     label: 'Alue',
     all: 'Kaikki alueet',
   },
+  levels: {
+    label: 'Taso',
+    comingSoon: 'tulossa',
+    empty: 'Tämän tason tietoja ei ole vielä kerätty. Ne lisätään myöhemmin.',
+    parliament: { name: 'Eduskunta', all: 'Koko eduskunta' },
+    county: { name: 'Sote-alueet', all: 'Kaikki sote-alueet' },
+    municipality: { name: 'Kunnat', all: 'Kaikki kunnat' },
+  },
   home: {
     title: 'Äänestystulokset',
     intro:
