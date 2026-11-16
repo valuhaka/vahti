@@ -11,20 +11,19 @@ aluevaltuusto).
 
 ## Run the backfill on your own machine
 
-Needs Python 3.12 or newer.
+Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). uv
+installs Python 3.12 itself if you don't have it.
 
 ```sh
 git clone https://github.com/valuhaka/vahti && cd vahti
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -e '.[dev]'
-pytest -q                          # optional: offline tests against fixtures
+uv sync                            # creates .venv from uv.lock
+uv run pytest -q                   # optional: offline tests against fixtures
 
 export VAHTI_CONTACT=you@example.org   # goes in the User-Agent, required
-vahti-backfill pirha-aluevaltuusto
+                                       # Windows PowerShell: $env:VAHTI_CONTACT="you@example.org"
+uv run vahti-backfill pirha-aluevaltuusto --limit 1   # one meeting first
+uv run vahti-backfill pirha-aluevaltuusto
 ```
-
-`python -m pipeline.backfill ...` works the same as `vahti-backfill ...`.
 
 What it does: reads the council's meeting list, then for each meeting since
 the start of the current term (1 June 2025) downloads the meeting page, the
@@ -71,6 +70,12 @@ sqlite3 data/vahti.sqlite \
 
 The command exits with status 1 if any meeting failed; failed meetings are
 retried on the next run and the error is in `run_log.error`.
+
+## Tooling
+
+Python is managed with uv (`pyproject.toml` + `uv.lock`; add a dependency
+with `uv add <pkg>`). The site, when it arrives, is TypeScript managed with
+npm.
 
 ## Layout
 
