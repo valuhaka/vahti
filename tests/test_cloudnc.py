@@ -7,7 +7,7 @@ import pytest
 from pipeline.adapters import CloudNCAdapter, Source
 from pipeline.adapters.cloudnc import parse_body_page
 from pipeline.backfill import backfill_source, load_sources
-from pipeline.http import PoliteClient, RobotsDisallowed
+from pipeline.http import PoliteClient, Robots, RobotsDisallowed
 from pipeline.raw_store import Index, LocalRawStore, guess_ext
 
 FIX = Path(__file__).parent / "fixtures" / "cloudnc"
@@ -241,3 +241,17 @@ def test_failed_meeting_is_retried_next_run(tmp_path, source):
                                 store, index)
     assert stats["failed"] == 0
     assert any("Kokous_3112025" in r for r in site2.requests)
+
+
+def test_robots_wildcards_and_groups():
+    text = (FIX / "robots.txt").read_text()
+    ours = Robots(text, "VahtiBot/0.1 (+mailto:bot@example.org)")
+    assert not ours.can_fetch("/fi-FI/rss/Aluevaltuusto")
+    assert not ours.can_fetch("/WebResource.axd")
+    assert ours.can_fetch("/fi-FI/Toimielimet/Aluevaltuusto")
+    assert ours.can_fetch("/download/noname/{x}/71217")
+    semrush = Robots(text, "SemrushBot/7")
+    assert not semrush.can_fetch("/fi-FI")
+    r = Robots("User-agent: *\nDisallow: /a\nAllow: /a/ok$\n", "VahtiBot")
+    assert r.can_fetch("/a/ok") and not r.can_fetch("/a/ok/more")
+    assert Robots("", "VahtiBot").can_fetch("/anything")
