@@ -28,6 +28,7 @@ dist/
                       one page per level (and under sv/, en/)
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
   meetings/{id}/      one page per meeting (and under sv/, en/)
+  person/             representatives index, and person/{slug}/ per person
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
 ```
@@ -101,6 +102,7 @@ the Postgres driver rewrites the placeholders.
 | `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items and possible votes), then every collected meeting with its number of agenda items and possible votes, then published votes (from step 5) |
 | `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | The same page for one level (Eduskunta, Sote-alueet, Kunnat); a level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`; the region drop-down in the hero links these |
+| `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
 | `/meetings/{id}/` | The meeting's agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, the item text, and a "possible vote" flag with the matched keywords |
 
 The meeting pages come from build step 2 (`make process` in the repo root).

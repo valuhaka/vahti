@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, MeetingSummary, PersonBallot, Region, VoteSummary } from '../src/db/index.ts';
 import { levelOf } from '../src/levels.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
+import { renderPeople, renderPerson } from '../src/render/person.ts';
+import { SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
 const vote: VoteSummary = {
   id: 1,
@@ -283,3 +285,71 @@ describe('levels', () => {
   });
 });
 
+
+describe('representative page', () => {
+  const orpo = SAMPLE_PEOPLE[0]!;
+  const ballot: PersonBallot = {
+    vote_id: 1,
+    held_on: '2025-11-03',
+    organisation_slug: 'eduskunta',
+    body_fi: 'Eduskunta',
+    body_sv: 'Riksdagen',
+    section_no: '4',
+    question: 'Talousarvio <2026>',
+    yes_means: 'Valiokunnan mietintö',
+    no_means: 'Vastalause',
+    choice: 'no',
+    outcome: 'yes',
+    party_majority: 'yes',
+    source_url: 'https://example.org/ptk',
+    source_page: 3,
+  };
+
+  it('shows the sample profile, marked as a mock-up, with an empty votes list', () => {
+    const page = renderPerson('fi', { person: orpo, ballots: [] });
+    assert.match(page, /<h1 id="person-heading">Petteri Orpo<\/h1>/);
+    assert.match(page, /<p>Kansallinen Kokoomus \(KOK\)<\/p>/);
+    assert.match(page, /class="mock-note">Malli:/);
+    assert.match(page, /<dt>Sähköposti<\/dt><dd><a href="mailto:petteri.orpo@eduskunta.fi">/);
+    assert.match(page, /<dt>Kotisivu 1<\/dt>/);
+    assert.match(page, /<dt>Kotisivu 2<\/dt>/);
+    assert.match(page, /<span class="soon">esimerkki<\/span>/);
+    assert.match(page, /<td>Pääministeri<\/td>/);
+    assert.match(page, /<td>Varsinais-Suomen vaalipiiri<\/td>/);
+    assert.match(page, /<td>2023–2027<\/td>/);
+    assert.match(page, /<dt>Läsnäolo<\/dt><dd>–<\/dd>/);
+    assert.match(page, /<form class="vote-filters"[^>]* hidden data-person-filter>/);
+    assert.match(page, /Äänestyksiä ei ole vielä kerätty\./);
+    assert.match(page, /person-filter\.js/);
+    assert.match(page, /href="\/sv\/person\/petteri-orpo\/" lang="sv"/);
+  });
+
+  it('translates the profile', () => {
+    const sv = renderPerson('sv', { person: orpo, ballots: [] });
+    assert.match(sv, /<p>Samlingspartiet \(KOK\)<\/p>/);
+    assert.match(sv, /<td>Statsminister<\/td>/);
+    assert.match(sv, /<td>Egentliga Finlands valkrets<\/td>/);
+    const en = renderPerson('en', { person: orpo, ballots: [] });
+    assert.match(en, /No votes have been collected yet\./);
+    assert.match(en, /<option value="">All bodies<\/option>/);
+  });
+
+  it('lists ballots with the data the filters need, and computes the figures', () => {
+    const absent: PersonBallot = { ...ballot, vote_id: 2, choice: 'absent', question: 'Toinen' };
+    const page = renderPerson('fi', { person: orpo, ballots: [ballot, absent] });
+    assert.match(page, /<tr data-body="Eduskunta" data-choice="no" data-against="1" data-text="talousarvio &lt;2026&gt;">/);
+    assert.match(page, /data-choice="absent" data-against="0"/);
+    assert.match(page, /<td><strong>Ei<\/strong><\/td>/);
+    assert.match(page, /<dt>Äänestykset<\/dt><dd>2<\/dd>/);
+    assert.match(page, /<dt>Läsnäolo<\/dt><dd>50 %<\/dd>/);
+    assert.match(page, /<dt>Puolueen linjassa<\/dt><dd>0 %<\/dd>/);
+    assert.doesNotMatch(page, /votesEmpty|ei ole vielä kerätty/);
+  });
+
+  it('lists the profiles on the index, and the header links it', () => {
+    const page = renderPeople('en', SAMPLE_PEOPLE);
+    assert.match(page, /<a href="\/en\/person\/petteri-orpo\/">Petteri Orpo<\/a>/);
+    assert.match(page, /<a href="\/en\/person\/">Representatives<\/a>/);
+    assert.ok(RESERVED_SEGMENTS.includes('person'));
+  });
+});

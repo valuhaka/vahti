@@ -42,10 +42,26 @@ export function levelFile(locale: Locale, level: Level): string {
   return `${locale === 'fi' ? '' : `${locale}/`}${LEVEL_SEGMENT[level]}/index.html`;
 }
 
+/** URL path of the representatives index, e.g. /sv/person/. */
+export function peoplePath(locale: Locale): string {
+  return `${localePath(locale)}person/`;
+}
+
+/** URL path of a representative's page, e.g. /person/petteri-orpo/. */
+export function personPath(locale: Locale, slug: string): string {
+  return `${peoplePath(locale)}${slug}/`;
+}
+
+/** Where the representatives index (slug null) or a representative's page goes, relative to dist/. */
+export function personFile(locale: Locale, slug: string | null): string {
+  return `${locale === 'fi' ? '' : `${locale}/`}person/${slug === null ? '' : `${slug}/`}index.html`;
+}
+
 /** Path segments other pages use; a region slug must not be one of these. */
 export const RESERVED_SEGMENTS: readonly string[] = [
   'assets',
   'meetings',
+  'person',
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
 ];
@@ -101,6 +117,7 @@ ${LOCALES.map(
 <nav aria-label="${t.nav.main}">
 <a href="${localePath(locale)}">${t.site.name}</a>
 <a href="${localePath(locale)}#meetings">${t.nav.meetings}</a>
+<a href="${peoplePath(locale)}">${t.nav.people}</a>
 </nav>
 <button type="button" id="theme-toggle" class="icon-btn abs-right" hidden data-to-dark="${
     t.theme.toDark

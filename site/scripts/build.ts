@@ -22,8 +22,10 @@ import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { renderHome } from '../src/render/home.ts';
 import { LEVELS } from '../src/levels.ts';
-import { RESERVED_SEGMENTS, levelFile, localeFile, meetingFile, regionFile } from '../src/render/layout.ts';
+import { RESERVED_SEGMENTS, levelFile, localeFile, meetingFile, personFile, regionFile } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
+import { renderPeople, renderPerson } from '../src/render/person.ts';
+import { SAMPLE_BALLOTS, SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -75,6 +77,14 @@ export async function build(): Promise<void> {
     }
     for (const region of data.regions) {
       await write(regionFile(locale, region.slug), renderHome(locale, data, { kind: 'region', region }));
+      pages += 1;
+    }
+    // Representative pages: sample profiles until build step 5 loads `person`.
+    await write(personFile(locale, null), renderPeople(locale, SAMPLE_PEOPLE));
+    pages += 1;
+    for (const person of SAMPLE_PEOPLE) {
+      const ballots = SAMPLE_BALLOTS.get(person.slug) ?? [];
+      await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
       pages += 1;
     }
     for (const meeting of data.meetings) {
