@@ -8,7 +8,6 @@ import type { SqlClient, SqlParam } from './client.ts';
 export function openSqlite(path: string): SqlClient {
   const db = new DatabaseSync(path, { readOnly: true });
   return {
-    engine: 'sqlite',
     async all<T>(sql: string, params: readonly SqlParam[] = []) {
       // node:sqlite returns null-prototype rows; copy them into plain objects.
       return db.prepare(sql).all(...(params as SQLInputValue[])).map((row) => ({ ...row })) as T[];
@@ -17,6 +16,10 @@ export function openSqlite(path: string): SqlClient {
       const row = db
         .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
         .get(name);
+      return row !== undefined;
+    },
+    async hasColumn(table: string, column: string) {
+      const row = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column);
       return row !== undefined;
     },
     async close() {

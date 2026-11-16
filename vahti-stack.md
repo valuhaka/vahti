@@ -22,8 +22,8 @@ Home GPU machine, cron (daily, catches up after downtime)
   -> LLM extract    local model, structured JSON per vote
   -> validate       count check + roster check
   -> escalate       failures only: frontier API, then human
-  -> Postgres       validated rows published
-  -> site build     static pages regenerated from Postgres
+  -> SQLite         validated rows published (vahti.sqlite)
+  -> site build     static pages regenerated from the SQLite file
 ```
 
 Collection never depends on the home machine. If it is off, documents queue up and extraction resumes later.
@@ -35,13 +35,13 @@ Collection never depends on the home machine. If it is off, documents queue up a
 | Language (pipeline) | Python 3.12, managed with uv | httpx, selectolax, pymupdf; `pyproject.toml` + `uv.lock`, run with `uv run` |
 | Scraper scheduler | cron on a small VPS | GitHub Actions cron is an acceptable free start |
 | Raw store | Cloudflare R2 | Path: `raw/{org}/{sha256}.{ext}`; never overwritten |
-| Database | Postgres (Supabase) | Free tier for the prototype, Pro at launch |
-| Extraction host | Home machine, 2 Nvidia GPUs | Pulls unprocessed documents from R2, writes results to Postgres |
+| Database | SQLite, one file (`vahti.sqlite`) | No database server: the pipeline writes the file, the site build reads it with `node:sqlite` |
+| Extraction host | Home machine, 2 Nvidia GPUs | Pulls unprocessed documents from R2, writes results to the SQLite file |
 | Primary LLM | Open-weights model served locally behind an OpenAI-compatible endpoint | Schema-constrained JSON output; model chosen by benchmark (section 5) |
 | Escalation LLM | Frontier model via API (Claude or GPT) | Sees only votes that fail validation, plus eval-set labelling |
 | OCR | Local, GPU or tesseract | For scanned vote-list attachments |
 | Site | Plain HTML, CSS and TypeScript, managed with npm | A TypeScript build script (run by Node directly) reads the database and writes static HTML per language; browser code is vanilla TypeScript compiled with `tsc`, no framework or bundler; `package-lock.json` committed; hosted on Cloudflare Pages |
-| Search | Postgres full-text, `finnish` and `swedish` configs | Exposed through one read-only API route |
+| Search | Static index built with the site | Searched in the browser; no server or API route |
 | Monitoring | Run log table + email on failure | Alert when a source returns zero new meetings for 30 days |
 
 ## 3. Scraper rules

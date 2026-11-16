@@ -593,6 +593,90 @@ summary {
   overflow-wrap: anywhere;
 }
 
+/* Votes on the meeting page ---------------------------------------------- */
+
+.vote-index {
+  margin: 0 0 32px 0;
+  padding-left: 1.2em;
+}
+
+.vote-index li {
+  margin-bottom: 6px;
+}
+
+.vote {
+  margin: 0 0 20px 0;
+  padding: 16px 0 0 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.vote h4 {
+  margin: 0 0 8px 0;
+  font-family: Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: normal;
+  line-height: 1.35;
+}
+
+.means,
+.outcome,
+.review,
+.provenance {
+  margin: 0 0 12px 0;
+  font-size: 0.95rem;
+}
+
+.vote table.counts {
+  width: auto;
+  margin: 0 0 12px 0;
+}
+
+.vote table.counts th,
+.vote table.counts td {
+  padding: 4px 24px 4px 0;
+}
+
+.vote table.counts td {
+  font-family: Georgia, serif;
+  font-size: 1.3rem;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px dashed var(--text-color);
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.review code {
+  overflow-wrap: anywhere;
+}
+
+.vote blockquote {
+  margin: 0 0 12px 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--card-border);
+  font-size: 0.95rem;
+}
+
+.ballots {
+  margin: 12px 0 0 0;
+}
+
+.ballots dt {
+  font-weight: 400;
+}
+
+.ballots dd {
+  margin: 0 0 10px 0;
+  color: var(--muted-color);
+}
+
 /* Footer ----------------------------------------------------------------- */
 
 footer {

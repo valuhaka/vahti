@@ -195,9 +195,15 @@ is used.
 | Table | Content |
 |---|---|
 | `vote_extraction` | Per item: status (`ok`, `needs_review`, `no_votes`, `invalid_output`, `error`), input hash, documents sent, backend, model, prompt version |
-| `extracted_vote` | One row per vote: question, what yes and no meant, stated counts, source quote, `valid` or `needs_review` with the failed checks |
-| `extracted_ballot` | Named ballots of each vote |
+| `vote` | One row per vote (shared with Eduskunta): question, what yes and no meant, stated counts, source quote, `valid` or `needs_review` with the failed checks in `problems`, `extracted_by` = the backend |
+| `ballot` | Named ballots of each vote |
 | `llm_cache` | Every reply that parsed, so the same prompt is never sent twice |
+
+The site shows these votes: `make site-dev`, then the front page lists the
+latest votes and each meeting page shows its votes under their § with the
+counts and named ballots. A database from the first version of this step
+(tables `extracted_vote`/`extracted_ballot`) is moved into `vote`/`ballot` by
+any `vahti-votes` command, e.g. `make votes`.
 
 ## Make targets
 

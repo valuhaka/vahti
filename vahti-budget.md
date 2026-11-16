@@ -1,6 +1,6 @@
 # Vahti (working title): budget
 
-All figures are estimates made before the prototype exists. Only the Supabase price was checked against current pricing ($25 a month, converted at roughly €23). Revise after build step 3, when real document volumes and model costs are known.
+All figures are estimates made before the prototype exists. The database is a SQLite file, so there is no database hosting cost. Revise after build step 3, when real document volumes and model costs are known.
 
 ## 1. Money (excluding man-hours)
 
@@ -8,7 +8,6 @@ All figures are estimates made before the prototype exists. Only the Supabase pr
 
 | Item | Prototype (€/month) | After launch (€/month) | Notes |
 |---|---|---|---|
-| Supabase | 0 | 23 | Free tier pauses idle projects; Pro at launch |
 | VPS for scraper and cron | 5 | 5 | 0 if GitHub Actions is enough |
 | Cloudflare R2 (raw files) | 0 | 0–1 | Free allowance should cover the MVP |
 | Cloudflare Pages (site) | 0 | 0 | |
@@ -16,7 +15,7 @@ All figures are estimates made before the prototype exists. Only the Supabase pr
 | Electricity, home GPU machine | 2–8 | 2–8 | Higher while experimenting; hardware already owned |
 | AI coding tool subscription | 20 | 20 | Depends on plan |
 | Project email | 0 | 0–5 | |
-| **Total per month** | **28–38** | **51–67** | |
+| **Total per month** | **28–38** | **28–44** | |
 
 ### One-time
 

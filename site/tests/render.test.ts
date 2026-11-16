@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaItem, MeetingSummary, PersonBallot, Region, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, MeetingSummary, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import { levelOf } from '../src/levels.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
@@ -11,20 +11,41 @@ import { SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
 const vote: VoteSummary = {
   id: 1,
+  meeting_id: 7,
+  agenda_item_id: 1,
   held_on: '2025-11-03',
   organisation_slug: 'pirha',
   organisation_fi: 'Pirkanmaan hyvinvointialue',
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
   body_sv: 'Välfärdsområdesfullmäktige',
-  section_no: '12',
+  section_no: '104',
+  item_title: 'Investoinnit',
+  seq: 1,
   question: 'Talousarvio <2026>',
+  yes_means: 'pohjaehdotus',
+  no_means: 'Virtasen ehdotus',
   stated_yes: 45,
   stated_no: 30,
   stated_blank: 2,
-  stated_absent: 2,
+  stated_absent: null,
+  ballots: 3,
+  tally: { yes: 2, no: 1, blank: 0, absent: 0 },
+  counts: { yes: 45, no: 30, blank: 2, absent: null },
+  outcome: 'yes',
+  status: 'valid',
+  problems: [],
+  extracted_by: 'codex',
+  source_quote: 'JAA 45, EI 30, tyhjiä 2.',
   source_url: 'https://example.org/m/1?a=1&b=2',
+  source_page: null,
 };
+
+const ballots: VoteBallot[] = [
+  { vote_id: 1, name: 'Virtanen Matti', party: null, choice: 'yes' },
+  { vote_id: 1, name: 'Korhonen <Liisa>', party: null, choice: 'yes' },
+  { vote_id: 1, name: 'Nieminen Pekka', party: 'kok', choice: 'no' },
+];
 
 const pirha: Region = {
   slug: 'pirha',
@@ -33,7 +54,7 @@ const pirha: Region = {
   kind: 'county',
 };
 
-const overview = { organisations: 1, bodies: 1, meetings: 1, documents: 0, agendaItems: 0, voteCandidates: 0 };
+const overview = { organisations: 1, bodies: 1, meetings: 1, documents: 0, agendaItems: 0, voteCandidates: 0, votes: 0 };
 
 describe('html', () => {
   it('escapes interpolated text but not nested html', () => {
@@ -66,6 +87,16 @@ describe('renderHome', () => {
     assert.match(page, /href="https:\/\/example.org\/m\/1\?a=1&amp;b=2"/);
     assert.match(page, /Välfärdsområdesfullmäktige/);
     assert.match(page, /<script type="module" src="\/assets\/table-sort.js">/);
+    // Links to the vote on the meeting page; a missing count is a dash.
+    assert.match(page, /href="\/sv\/meetings\/7\/#v1">§ 104 Talousarvio/);
+    assert.match(page, /<td class="num" data-sort="-1">–<\/td>/);
+    assert.doesNotMatch(page, /class="badge"/);
+  });
+
+  it('marks votes that failed a check', () => {
+    const review: VoteSummary = { ...vote, status: 'needs_review', problems: ['quote_not_found'] };
+    const page = renderHome('fi', { overview, votes: [review], meetings: [], regions: [] });
+    assert.match(page, /<span class="badge">Tarkistettava<\/span>/);
   });
 });
 
@@ -81,6 +112,7 @@ const meeting: MeetingSummary = {
   listed_status: 'minutes_unchecked',
   items: 2,
   vote_candidates: 1,
+  votes: 0,
 };
 
 const items: AgendaItem[] = [
@@ -132,6 +164,33 @@ describe('meetings', () => {
     assert.match(page, /item-filter\.js/);
     // The language switcher points at the same meeting in each language.
     assert.match(page, /href="\/en\/meetings\/7\/" lang="en"/);
+  });
+
+  it('shows each vote under its item, with counts, result, quote and ballots', () => {
+    const page = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items, votes: [vote], ballots });
+    assert.match(page, /<h2>Äänestykset \(1\)<\/h2>/);
+    assert.match(page, /href="#v1">§ 104 · Talousarvio &lt;2026&gt;<\/a> <span class="muted">Jaa 45 · Ei 30 · Tyhjä 2 · Poissa –/);
+    const item = page.slice(page.indexOf('<li id="s104"'), page.indexOf('<li id="s106"'));
+    assert.match(item, /<section class="vote" id="v1">/);
+    assert.match(item, /Äänestys 1: Talousarvio &lt;2026&gt;/);
+    assert.match(item, /Jaa: pohjaehdotus · Ei: Virtasen ehdotus/);
+    assert.match(item, /<td class="num">45<\/td><td class="num">30<\/td><td class="num">2<\/td><td class="num">–<\/td>/);
+    assert.match(item, /Tulos: <strong>Jaa \(pohjaehdotus\)<\/strong>/);
+    assert.match(item, /JAA 45, EI 30, tyhjiä 2\./);
+    assert.match(item, /Nimetyt äänet \(3\)/);
+    assert.match(item, /<dt>Jaa \(2\)<\/dt>\n<dd>Virtanen Matti, Korhonen &lt;Liisa&gt;<\/dd>/);
+    assert.match(item, /<dt>Ei \(1\)<\/dt>\n<dd>Nieminen Pekka <span class="muted">kok<\/span><\/dd>/);
+    // A found vote replaces the keyword flag.
+    assert.doesNotMatch(item, /Mahdollinen äänestys/);
+    assert.match(page, /item-filter\.js/);
+  });
+
+  it('shows why a vote needs review, and says when there are no named ballots', () => {
+    const review: VoteSummary = { ...vote, status: 'needs_review', problems: ['count_mismatch: yes stated 45, ballots tally 2'] };
+    const page = renderMeeting('en', { meeting, items, votes: [review], ballots: [] });
+    assert.match(page, /<span class="badge">To check<\/span>/);
+    assert.match(page, /Check: <code>count_mismatch: yes stated 45, ballots tally 2<\/code>/);
+    assert.match(page, /The minutes list no named ballots\./);
   });
 
   it('says when a meeting has not been split yet', () => {

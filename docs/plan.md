@@ -12,10 +12,11 @@ Last updated: 16 November 2026.
 |---|---|---|
 | 1 | Adapter + raw store for one platform; backfill one county council | Done (PRs 1, 3) |
 | – | Site skeleton: fi/sv/en landing page reading the same database | Done (PRs 4, 5) |
-| – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | In review |
+| – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | Done |
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
-| – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | In review |
-| 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review |
+| – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
+| 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
+| – | Site shows extracted votes per meeting and item, with counts and named ballots; SQLite only, Postgres removed | In review |
 | 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
@@ -28,13 +29,15 @@ These differ from, or narrow down, the target design in the stack doc.
 
 - **Local first.** Everything runs on the person's own machine against one
   SQLite file, `data/vahti.sqlite`, with raw files under `data/raw/`. The
-  VPS, Cloudflare R2 and Supabase in the stack doc are for later; nothing
+  VPS and Cloudflare R2 in the stack doc are for later; nothing
   paid or hosted is set up yet, and none will be without asking first.
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
   `make backfill` and the step 2 commands on their machine.
-- **Schema follows the stack doc** so that moving to Postgres in step 5 is a
-  copy. Additions are recorded in `pipeline/raw_store.py` (`SCHEMA`).
+- **SQLite only.** The database is the one SQLite file, also at launch; there
+  is no Postgres or Supabase (the site's optional Postgres driver was removed
+  on 16 November 2026). The schema follows the stack doc; additions are
+  recorded in `pipeline/raw_store.py` (`SCHEMA`).
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
   Makefile. Every new command gets a Make target.
 - **Site: plain HTML, CSS and TypeScript with npm.** No framework, no bundler
@@ -69,11 +72,15 @@ These differ from, or narrow down, the target design in the stack doc.
   API-key login is refused unless `--allow-api-key` is passed. Backends are
   pluggable (`codex`, `claude`, any `command`, and a no-model `rules`
   baseline); a local OpenAI-compatible server can be added as one more.
-- **Step 3 output is staged.** `extracted_vote` and `extracted_ballot` hold
-  model output, including votes that failed a check, and are replaced on
-  re-runs. Validated votes are promoted into the shared `vote` and `ballot`
-  tables (defined with the Eduskunta import, in another branch) in a
-  later step, so a re-run never overwrites a human or source row.
+- **Step 3 writes the shared `vote` and `ballot` tables.** Every vote found
+  is saved with `extracted_by` = the backend, `status` `valid` or
+  `needs_review`, and the failed checks in `vote.problems`; a re-run replaces
+  the item's extracted votes but never rows with `extracted_by = 'source'`.
+  Per-item provenance (input hash, model, prompt version, cache key) stays in
+  `vote_extraction`. The first version of step 3 had its own
+  `extracted_vote`/`extracted_ballot` tables; opening such a database with
+  any `vahti-votes` command (`make votes`) moves those rows over and drops
+  the old tables.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
 
@@ -138,7 +145,25 @@ and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
 votes are labelled as unchecked keyword matches. Run `make process` then
 `make site-dev` to see real data.
 
-## Multiple sources: LUVN and Eduskunta (in review)
+### Site view of votes (in review)
+
+The site reads `vote` and `ballot`, so step 3 votes and Eduskunta votes show
+the same way. Rejected votes are left out; `needs_review` votes are shown
+with a "to check" mark and the failed checks.
+
+- **Home, level and region pages**: a votes count in the hero, a votes
+  column in the meetings table, and the 30 latest votes (date, body, §,
+  question, yes/no/blank/absent) linking to the vote on its meeting page.
+- **Meeting page**: a list of the meeting's votes with their counts at the
+  top, and under each § a block per vote: what yes and no meant, the counts,
+  the result, the quote from the minutes, and the named ballots grouped by
+  choice. Counts are as stated in the minutes; a count the minutes omit is
+  tallied from the ballots, or shown as a dash if there are none.
+- Tested against the database uploaded on 16 November 2026 (12 Pirha
+  meetings, 9 votes in two meetings, 711 ballots) after `make votes` moved
+  its `extracted_vote` rows into `vote`.
+
+## Multiple sources: LUVN and Eduskunta (done)
 
 **LUVN** (Länsi-Uudenmaan hyvinvointialue) publishes on a Dynasty 10
 "tietopalvelu" site, `luhva-d10julk.oncloudos.com`, not CloudNC. The new
@@ -224,7 +249,7 @@ backend (`pipeline/llm_backends.py`).
   size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
 - **Provenance.** `vote_extraction` records, per item, the input hash, the
   documents sent, backend, model, prompt version and cache key; each
-  `extracted_vote` carries backend, model, prompt version and cache key too,
+  `vote` row carries the backend in `extracted_by`,
   and links to the item, whose `document_id` is the source page.
 - **Tested offline** with the step 2 fixtures, the `rules` backend and
   stand-in `codex` and `claude` executables. Not yet run against the real
@@ -279,8 +304,6 @@ about 200,000 prompt characters (about 50,000 tokens).
   (llama.cpp or vLLM) added as a backend.
 - Measure validation pass rate and accuracy per backend, and votes per
   representative per year from the candidate counts.
-- Promote validated `extracted_vote` rows into `vote` and `ballot` once that
-  schema has landed.
 
 ### Representative page (mock-up)
 
@@ -297,15 +320,15 @@ in `site/src/db/types.ts` (`Person`, `PersonSeat`, `PersonLink`,
 | Email, homepage 1, homepage 2, … | today `person.email`, `person.website` (one each) | replace with `person_link (person_id, kind, url, label, source, checked_on)`, kind `email` or `website`, so a person can have several and each says where it came from |
 | Roles table: body, role, constituency, term | `seat` joined with `body`, `organisation`, `term`, `party` | `seat.role` codes: `member`, `chair`, `vice_chair`, `deputy`, `minister`, `prime_minister`; add `seat.constituency` (Eduskunta electoral district) |
 | Level of each seat | `organisation.kind` | `parliament` added alongside `county` and `municipality`. Government roles are shown but have no votes; `organisation.kind = 'government'` maps to no level |
-| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `extracted_vote` already has `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
-| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes, from `extracted_ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
+| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `vote` rows already have `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
+| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes; today `ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
 | Outcome of the vote | stated counts, else tallied ballots | derived; store as `vote.outcome` (`yes`, `no`, `tie`) when loading so the site does not recompute it |
 | Party majority, "against party" filter | most common non-absent choice among ballots whose seat has the same party on that date | derived at load time into `ballot.party_majority`, since it needs the seat valid on `meeting.held_on` |
 | Attendance | non-absent ballots / ballots | derived; needs a ballot row (choice `absent`) for every seat holder in every vote, so the roster must cover deputies who stood in |
 
 Extraction implications for step 3 and 5:
 
-- `extracted_ballot.name` must keep the name exactly as written; the roster
+- `ballot.name` must keep the name exactly as written; the roster
   match turns it into `person_id`, and deputies (varajäsen) who stand in must
   be in the roster too.
 - Eduskunta votes come with MP names and parliamentary group, not from
@@ -320,8 +343,7 @@ Extraction implications for step 3 and 5:
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
 - **5. Schema, roster, loading.** `party`, `person`, `term`, `seat`, `vote`,
   `ballot`, `correction`; seed `seat` from Ministry of Justice election
-  results; load validated votes. Decide then whether to move from SQLite to
-  Postgres (Supabase), which is a paid service at launch.
+  results; link ballots to people.
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
 - **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies

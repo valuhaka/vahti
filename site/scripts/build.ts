@@ -4,18 +4,19 @@
  * is compiled to dist/assets/ by `tsc -p tsconfig.client.json` afterwards
  * (see the `build` script in package.json).
  *
- *   node scripts/build.ts            # reads VAHTI_DATABASE_URL or ../data/vahti.sqlite
+ *   node scripts/build.ts            # reads VAHTI_SQLITE or ../data/vahti.sqlite
  */
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem } from '../src/db/index.ts';
+import type { AgendaItem, VoteBallot } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItems,
+  listBallots,
   listMeetings,
-  listRecentVotes,
   listRegions,
+  listVotes,
   openDatabase,
 } from '../src/db/index.ts';
 import { LOCALES } from '../src/i18n/index.ts';
@@ -33,22 +34,33 @@ export const DIST = join(SITE, 'dist');
 interface SiteData extends HomeData {
   /** Agenda items per meeting id. */
   items: Map<number, AgendaItem[]>;
+  /** Named ballots per meeting id. */
+  ballots: Map<number, VoteBallot[]>;
 }
 
 async function loadData(): Promise<SiteData> {
   const db = await openDatabase();
-  if (!db) return { overview: null, votes: [], meetings: [], regions: [], items: new Map() };
+  if (!db) return { overview: null, votes: [], meetings: [], regions: [], items: new Map(), ballots: new Map() };
   try {
+    if ((await db.hasTable('extracted_vote')) && !(await db.hasTable('vote'))) {
+      console.warn(
+        '[vahti] votes are still in extracted_vote; run `make votes` once to move them into vote/ballot',
+      );
+    }
     const meetings = await listMeetings(db);
     const items = new Map<number, AgendaItem[]>();
-    for (const m of meetings) items.set(m.id, await listAgendaItems(db, m.id));
+    const ballots = new Map<number, VoteBallot[]>();
+    for (const m of meetings) {
+      items.set(m.id, await listAgendaItems(db, m.id));
+      if (m.votes > 0) ballots.set(m.id, await listBallots(db, m.id));
+    }
     const regions = await listRegions(db);
     for (const r of regions) {
       if (!/^[a-z0-9-]+$/.test(r.slug) || RESERVED_SEGMENTS.includes(r.slug)) {
         throw new Error(`organisation slug "${r.slug}" cannot be a URL segment for its region page`);
       }
     }
-    return { overview: await getOverview(db), votes: await listRecentVotes(db), meetings, regions, items };
+    return { overview: await getOverview(db), votes: await listVotes(db), meetings, regions, items, ballots };
   } finally {
     await db.close();
   }
@@ -89,7 +101,9 @@ export async function build(): Promise<void> {
     }
     for (const meeting of data.meetings) {
       const items = data.items.get(meeting.id) ?? [];
-      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items }));
+      const votes = data.votes.filter((v) => v.meeting_id === meeting.id);
+      const ballots = data.ballots.get(meeting.id) ?? [];
+      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots }));
       pages += 1;
     }
   }
