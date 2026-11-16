@@ -145,3 +145,43 @@ def test_nul_bytes_are_dropped(pg_url):
     )
     assert pg.execute("SELECT error FROM run_log").fetchone()["error"] == "ab"
     pg.close()
+
+
+def test_site_url_keeps_the_supabase_project():
+    from pipeline.db_cli import site_url
+
+    url = "postgresql://postgres.abcd:secret@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    assert site_url(url, "vahti_site", "p/w") == (
+        "postgresql://vahti_site.abcd:p%2Fw@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    )
+    assert site_url("postgresql://postgres:postgres@localhost:54322/postgres", "r", "x") == (
+        "postgresql://r:x@localhost:54322/postgres"
+    )
+
+
+@needs_pg
+def test_site_role_reads_published_tables_only(pg_url):
+    import psycopg
+
+    from pipeline.db_cli import create_site_role, site_url
+
+    db = dbmod.connect_postgres(pg_url)
+    try:
+        create_site_role(db, "vahti_site_test", "first")
+        assert create_site_role(db, "vahti_site_test", "pw-test") is False
+        db.execute("DELETE FROM organisation")
+        db.execute(
+            "INSERT INTO organisation (slug, name_fi, kind, platform, base_url)"
+            " VALUES ('x', 'X', 'county', 'cloudnc', 'https://x')"
+        )
+        db.commit()
+        with psycopg.connect(site_url(pg_url, "vahti_site_test", "pw-test")) as reader:
+            assert reader.execute("SELECT slug FROM organisation").fetchall() == [("x",)]
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                reader.execute("SELECT 1 FROM llm_cache")
+    finally:
+        db.execute("DELETE FROM organisation")
+        db.commit()
+        db.close()
+        with psycopg.connect(ADMIN, autocommit=True) as admin:
+            admin.execute("DROP ROLE IF EXISTS vahti_site_test")

@@ -22,6 +22,7 @@ Last updated: 16 November 2026 (county councils).
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
+| – | Hosting: site on Cloudflare (Workers static assets), data on Supabase, deploy from GitHub Actions | In review; accounts and secrets still to set up ([docs/deploy.md](deploy.md)) |
 | 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke-counties` on a real machine |
 
 ## Decisions so far
@@ -31,6 +32,10 @@ These differ from, or narrow down, the target design in the stack doc.
 - **Local first.** Everything runs on the person's own machine, with raw
   files under `data/raw/`. The VPS and Cloudflare R2 in the stack doc are
   for later; nothing paid or hosted is set up without asking first.
+- **Hosting: Cloudflare and Supabase** (decided 16 November 2026). The
+  database is a Supabase project; the site is built from it in GitHub
+  Actions and served by Cloudflare as static files. See "Deployment" below
+  and the runbook in [deploy.md](deploy.md).
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
   `make backfill` and the step 2 commands on their machine.
@@ -449,6 +454,42 @@ Things to check on the first run:
 Next: M-Files adapter for Etelä-Karjala and finding Päijät-Häme's
 publication system, both once someone can look at the live pages.
 
+## Deployment: Cloudflare and Supabase (in review)
+
+The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
+
+- **Site hosting: Cloudflare Workers static assets**, not Pages. Cloudflare
+  points new projects there, and it needs no Worker code:
+  `site/wrangler.jsonc` serves `site/dist` with `auto-trailing-slash` and
+  the nearest `404.html` for unknown paths (one per language, new in the
+  build). Wrangler is pinned (4.163.0) and run through `npx` and
+  `cloudflare/wrangler-action`, so it is not a site dependency.
+- **Build in GitHub Actions, not Cloudflare's builder**, so the database
+  string stays a GitHub secret and the build is the same `npm run build`
+  as locally. `.github/workflows/deploy.yml` runs on site changes to
+  `master`, after a successful pipeline run, daily at 04:40 UTC, and by
+  hand (`make site-publish` = `gh workflow run deploy.yml`). Without its
+  three secrets it skips with a notice. `make site-deploy` builds and
+  deploys from the person's machine instead.
+- **Strict build for publishing**: `VAHTI_REQUIRE_DATA=1` makes the build
+  fail when the database is unreachable or has no meetings, instead of
+  writing the empty state that local development wants.
+- **Read-only role**: migration `20261116210000_site_reader.sql` adds the
+  `vahti_reader` role (no login) with SELECT and an RLS policy on the
+  published tables only. `make db-site-role` (`vahti-db site-role`) creates
+  the login `vahti_site` as its member with a generated password and
+  prints the connection string, with the Supabase pooler's
+  `vahti_site.<ref>` user name. A table added to the published set later
+  needs the same grant and policy in its migration.
+- **Scheduled collection (optional)**: `.github/workflows/pipeline.yml`
+  runs `vahti-backfill` for every enabled source and `make process`
+  against Supabase, daily once the repository variable
+  `VAHTI_PIPELINE_SCHEDULE` is `on`, or by hand. Codex extraction stays
+  local. Raw files persist only in the Actions cache; R2 is the lasting
+  home when needed.
+- **Not done**: the sample representative page is still published; no
+  preview deploys for branches; no R2 for raw files.
+
 ## Steps 4 to 7
 
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
@@ -468,5 +509,6 @@ publication system, both once someone can look at the live pages.
 - Whether Codex on the ChatGPT plan has enough allowance for a full backfill,
   or whether part of it should run on a local model. Metered API use is a
   paid service; ask first.
-- Where scheduled collection runs once it leaves the person's machine
-  (GitHub Actions cron or a small VPS).
+- Scheduled collection: GitHub Actions is ready (`pipeline.yml`, off by
+  default). Whether it is enough, or a VPS is needed for OCR and raw file
+  storage, is decided after a few runs.

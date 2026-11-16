@@ -37,6 +37,11 @@ export const fi = {
     intro:
       'Vahti kokoaa kuntien ja hyvinvointialueiden pöytäkirjoista äänestykset ja sen, miten kukin valtuutettu äänesti. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
   },
+  notFound: {
+    title: 'Sivua ei löytynyt',
+    text: 'Osoitteessa ei ole sivua. Se on voinut siirtyä, tai osoitteessa on kirjoitusvirhe.',
+    home: 'Etusivulle',
+  },
   stats: {
     heading: 'Luvut',
     meetings: 'Kokoukset',

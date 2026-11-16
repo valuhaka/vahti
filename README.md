@@ -3,6 +3,7 @@
 Collects municipal and wellbeing-county meeting documents so that
 representatives' votes can be extracted and published. See
 [docs/plan.md](docs/plan.md) for the implementation plan and progress,
+[docs/deploy.md](docs/deploy.md) for hosting on Supabase and Cloudflare,
 [vahti-stack.md](vahti-stack.md) for the target design and
 [vahti-budget.md](vahti-budget.md) for the budget.
 
@@ -280,6 +281,14 @@ and others) by itself. If none answers it says so; with Colima, run
 `colima start` first. Without Docker, `brew install postgresql@17` and
 `make db-up-native` run the same database from Homebrew's binaries, on the
 same port and URL, with its files in `data/postgres`.
+
+## Hosting
+
+The public site is built from the Supabase database in GitHub Actions and
+served by Cloudflare. [docs/deploy.md](docs/deploy.md) has the setup steps.
+Day to day: `make site-publish` rebuilds and deploys after a data update,
+`make site-deploy` does the same from your own machine, and
+`make db-site-role` creates the read-only database login the build uses.
 
 ## Tooling
 

@@ -1,0 +1,89 @@
+# Build the site from the Supabase database and deploy it to Cloudflare
+# (Workers static assets, site/wrangler.jsonc). See docs/deploy.md.
+#
+# Runs after a site change on master, after a successful pipeline run, once
+# a day (fresh data, and it keeps a free Supabase project from pausing), and
+# by hand: `make site-publish` or "Run workflow" in the Actions tab.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   VAHTI_SITE_DATABASE_URL  read-only connection string (`make db-site-role`)
+#   CLOUDFLARE_API_TOKEN     token with "Workers Scripts: Edit"
+#   CLOUDFLARE_ACCOUNT_ID    the Cloudflare account id
+# Until they are set, the job skips the build with a notice instead of failing.
+name: deploy
+on:
+  push:
+    branches: [master]
+    paths: ["site/**", ".github/workflows/deploy.yml"]
+  workflow_run:
+    workflows: [pipeline]
+    types: [completed]
+  schedule:
+    - cron: "40 4 * * *" # 06:40 or 07:40 in Helsinki
+  workflow_dispatch:
+
+# One deploy at a time; a newer one replaces a queued one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the secrets are set
+        id: ready
+        env:
+          DB: ${{ secrets.VAHTI_SITE_DATABASE_URL }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          [ -n "$DB" ] || missing="$missing VAHTI_SITE_DATABASE_URL"
+          [ -n "$TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$ACCOUNT" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::notice::Not deploying: set the secrets$missing (docs/deploy.md)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version-file: site/.nvmrc
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Build from the database
+        if: steps.ready.outputs.ok == 'true'
+        working-directory: site
+        env:
+          VAHTI_DATABASE_URL: ${{ secrets.VAHTI_SITE_DATABASE_URL }}
+          # Fail rather than publish the empty state over the live site.
+          VAHTI_REQUIRE_DATA: "1"
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy to Cloudflare
+        id: wrangler
+        if: steps.ready.outputs.ok == 'true'
+        uses: cloudflare/wrangler-action@v3
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.163.0"
+          workingDirectory: site
+          command: deploy

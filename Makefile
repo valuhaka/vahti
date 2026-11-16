@@ -24,6 +24,8 @@ PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
 VOTES    := $(UV) run vahti-votes --data-dir $(DATA_DIR)
 VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
 DBCLI    := $(UV) run vahti-db
+# Cloudflare's CLI, pinned and run through npx so it is not a site dependency.
+WRANGLER ?= npx --yes wrangler@4.163.0
 
 # Local Postgres for development: the same port and credentials as
 # `supabase start`, so either one works with LOCAL_DB_URL.
@@ -39,8 +41,8 @@ LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
         sources smoke-counties smoke-all smoke status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
         extract-votes extract-votes-dry votes votes-review votes-check explain-item \
-        site-setup site-dev site-build site-preview site-check \
-        db-up db-up-native db-down _db-ready db-migrate db-import db-import-replace db-psql
+        site-setup site-dev site-build site-preview site-check site-deploy site-publish \
+        db-up db-up-native db-down _db-ready db-migrate db-import db-import-replace db-psql db-site-role
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
 # (for example to a Postgres URL).
@@ -176,6 +178,9 @@ db-import-replace: ## As db-import, but empties the target's Vahti tables first
 db-psql: ## Open psql on VAHTI_DATABASE_URL
 	psql "$$VAHTI_DATABASE_URL"
 
+db-site-role: ## Create the site build's read-only login; prints its connection string
+	$(DBCLI) site-role $(ARGS)
+
 site-setup: ## Install the site's npm dependencies from package-lock.json
 	npm --prefix site ci
 
@@ -190,6 +195,16 @@ site-preview: site-build ## Build, then serve site/dist on :4321
 
 site-check: ## Type-check and test the site, as CI does
 	cd site && npm run check && npm test
+
+site-deploy: ## Build from the database and deploy to Cloudflare from this machine
+	cd site && $(SITE_DB) VAHTI_REQUIRE_DATA=1 npm run build
+	cd site && $(WRANGLER) deploy
+
+site-publish: ## Rebuild and deploy the live site in GitHub Actions (after a data update)
+	@command -v gh >/dev/null || { echo "Needs the GitHub CLI (brew install gh, then gh auth login),"; \
+	  echo "or run the deploy workflow from the repository's Actions tab."; exit 1; }
+	gh workflow run deploy.yml --ref master
+	@echo "Started; follow it with: gh run watch"
 
 clean: ## Remove caches and build leftovers (keeps data)
 	rm -rf .pytest_cache .ruff_cache build *.egg-info site/dist
