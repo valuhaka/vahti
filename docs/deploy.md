@@ -8,9 +8,9 @@ keys, DNS). Everything else is in the repository.
 ```
 your machine                     GitHub Actions                 Cloudflare
 -------------                    --------------                 ----------
-make backfill / process   ─┐     pipeline.yml (optional,        Worker "vahti"
-make extract-votes (Codex) ├──►  daily: backfill + step 2) ──┐  serving site/dist
-make site-publish ─────────┘            │                     │   as static files
+make pipeline             ─┐     pipeline.yml (optional,        Worker "vahti"
+make votes extract (Codex) ├──►  daily: backfill + step 2) ──┐  serving site/dist
+make site publish ─────────┘            │                     │   as static files
         │                               ▼                     │        ▲
         ▼                        deploy.yml: build site/ ─────┴────────┘
    Supabase Postgres  ◄──────────  from the database (read-only role),
@@ -24,7 +24,7 @@ make site-publish ─────────┘            │                 
   the database is never reachable from the public site.
 - **GitHub Actions** builds and deploys (`.github/workflows/deploy.yml`):
   after a site change on `master`, after a pipeline run, once a day, and on
-  demand with `make site-publish`. A build that cannot reach the database,
+  demand with `make site publish`. A build that cannot reach the database,
   or finds no meetings, fails instead of publishing an empty site.
 - **Secrets** live only in GitHub (and in your own shell). Nothing secret
   is in the repository; `.env` files and `.wrangler/` are git-ignored.
@@ -48,17 +48,17 @@ make site-publish ─────────┘            │                 
 3. Create the tables and load your current data:
 
    ```sh
-   make db-migrate          # supabase/migrations/ -> the project
-   make db-import           # one-off: copies data/vahti.sqlite into it
+   make db migrate          # supabase/migrations/ -> the project
+   make db import           # one-off: copies data/vahti.sqlite into it
    make status              # now reads Supabase
    ```
 
-   If you have been on the local Postgres from `make db-up` instead of the
+   If you have been on the local Postgres from `make db up` instead of the
    SQLite file, dump and restore it, or ask for an import from Postgres.
 4. Create the site's read-only login:
 
    ```sh
-   make db-site-role
+   make db site role
    ```
 
    It prints a connection string for the user `vahti_site.<ref>`, which can
@@ -73,8 +73,9 @@ make site-publish ─────────┘            │                 
    API in **Project Settings > Data API**.
 
 From now on every `make` target on your machine uses Supabase while
-`VAHTI_DATABASE_URL` is set: `make backfill`, `make process`,
-`make extract-votes`, and so on. Unset it to go back to the local file.
+`VAHTI_DATABASE_URL` is set (in your shell or in `.env`, which every `make`
+command reads; `make doctor` shows which database it reaches): `make collect`, `make process`,
+`make votes extract`, and so on. Unset it to go back to the local file.
 
 On the free plan Supabase pauses a project after a week with no activity.
 The daily deploy reads the database, which should keep it awake; if it is
@@ -114,14 +115,14 @@ repository secret**:
 
 | Secret | Value | Used by |
 |---|---|---|
-| `VAHTI_SITE_DATABASE_URL` | From `make db-site-role` | deploy |
+| `VAHTI_SITE_DATABASE_URL` | From `make db site role` | deploy |
 | `CLOUDFLARE_API_TOKEN` | The token from step 2 | deploy |
 | `CLOUDFLARE_ACCOUNT_ID` | The account id from step 2 | deploy |
 | `VAHTI_DATABASE_URL` | The session pooler string (writing user) | pipeline, only if you turn it on |
 | `VAHTI_CONTACT` | The address that goes in the User-Agent | pipeline, only if you turn it on |
 
 Then run the first deploy: **Actions > deploy > Run workflow**, or
-`make site-publish` (needs the GitHub CLI: `brew install gh`,
+`make site publish` (needs the GitHub CLI: `brew install gh`,
 `gh auth login`). Until the three deploy secrets are set, the daily deploy
 skips itself with a notice instead of failing.
 
@@ -131,14 +132,15 @@ After you collect or extract on your machine (with `VAHTI_DATABASE_URL`
 pointing at Supabase):
 
 ```sh
-make backfill-sources process   # or any subset
-make extract-votes              # Codex, local
-make site-publish               # rebuild and deploy in GitHub Actions
+make pipeline PUBLISH=1   # collect, step 2, step 3 (Codex), then rebuild and deploy
 ```
 
-The daily deploy picks the changes up anyway; `make site-publish` just
+or the steps one by one: `make collect`, `make process`,
+`make votes extract`, `make site publish`.
+
+The daily deploy picks the changes up anyway; `make site publish` just
 does it now. To deploy straight from your machine instead, without
-GitHub: `npx wrangler login` once, then `make site-deploy` (builds from
+GitHub: `npx wrangler login` once, then `make site deploy` (builds from
 `VAHTI_DATABASE_URL` and uploads).
 
 ## 5. Scheduled collection in GitHub Actions (optional)
@@ -146,7 +148,7 @@ GitHub: `npx wrangler login` once, then `make site-deploy` (builds from
 `.github/workflows/pipeline.yml` runs the backfill of every enabled source
 and step 2 against Supabase, then triggers a deploy. Vote extraction
 (step 3, Codex) stays on your machine; new vote candidates wait in the
-database until you run `make extract-votes`.
+database until you run `make votes extract`.
 
 - Try it once: **Actions > pipeline > Run workflow** (optionally with a
   few source ids).
@@ -157,14 +159,14 @@ database until you run `make extract-votes`.
   dropped after 7 days unused or past 10 GB). Text is extracted in the
   same run, so the database has everything the site and step 3 need, but
   documents first fetched in Actions are not on your machine:
-  `make extract-ocr` or `ARGS="--redo ..."` for them would report
+  `make process ocr` or `ARGS="--redo ..."` for them would report
   missing files. Keeping raw files in Cloudflare R2, as the stack doc
   plans, is the fix if that matters.
 - Actions minutes: the repository is private, so runs count against the
   free 2,000 minutes a month. A deploy takes about two minutes; a daily
   collection over all counties is likely 10 to 30.
 - No OCR in Actions; scanned PDFs stay `needs_ocr` until you run
-  `make extract-ocr` on your machine with the raw files.
+  `make process ocr` on your machine with the raw files.
 
 ## Before sharing the link
 
@@ -179,5 +181,5 @@ database until you run `make extract-votes`.
 - Never commit a connection string, token or password. `git grep -n
   "pooler.supabase.com"` should find only placeholders like `<password>`.
 - If one leaks: reset the database password (Supabase, Project Settings >
-  Database) or the site role (`make db-site-role`), roll the Cloudflare
+  Database) or the site role (`make db site role`), roll the Cloudflare
   token, and update the GitHub secrets.

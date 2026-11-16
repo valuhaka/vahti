@@ -6,7 +6,7 @@
  *
  *   node scripts/build.ts            # reads VAHTI_DATABASE_URL or ../data/vahti.sqlite
  *
- * With VAHTI_REQUIRE_DATA=1 (set by `make site-deploy` and the deploy
+ * With VAHTI_REQUIRE_DATA=1 (set by `make site deploy` and the deploy
  * workflow) the build fails instead of writing the empty state when the
  * database cannot be reached or has no meetings, so a broken connection is
  * never published over the live site.

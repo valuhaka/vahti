@@ -3,10 +3,10 @@
 #
 # Runs after a site change on master, after a successful pipeline run, once
 # a day (fresh data, and it keeps a free Supabase project from pausing), and
-# by hand: `make site-publish` or "Run workflow" in the Actions tab.
+# by hand: `make site publish` or "Run workflow" in the Actions tab.
 #
 # Secrets (Settings > Secrets and variables > Actions):
-#   VAHTI_SITE_DATABASE_URL  read-only connection string (`make db-site-role`)
+#   VAHTI_SITE_DATABASE_URL  read-only connection string (`make db site role`)
 #   CLOUDFLARE_API_TOKEN     token with "Workers Scripts: Edit"
 #   CLOUDFLARE_ACCOUNT_ID    the Cloudflare account id
 # Until they are set, the job skips the build with a notice instead of failing.

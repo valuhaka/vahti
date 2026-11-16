@@ -1,22 +1,69 @@
 # Vahti developer commands. Run `make` or `make help` for the list.
-# Python is managed with uv; every target goes through `uv run`.
-# Build step 2 targets (process, extract, split, filter, candidates) work on
-# DATA_DIR only and need no network.
-# Build step 3 targets (extract-votes, votes) send vote-candidate items to an
-# agent CLI; BACKEND=codex by default, BACKEND=rules needs no model.
-# The site (site/) is TypeScript managed with npm; its targets start with site-.
+#
+# Start with `make doctor` (what is missing), `make init` (first-time setup)
+# and `make pipeline` (collect what is new and process it into the database).
+#
+# Commands are grouped: `make site dev`, `make db up`, `make votes extract`.
+# Each is also a plain target with dashes (`make site-dev`), which is what
+# the grouped form runs; the older names (`make backfill-one`, ...) still work.
+# Targets starting with an underscore (`_contact`) are internal helpers.
+#
+# Python is managed with uv; every Python target goes through `uv run`.
+# The site (site/) is TypeScript managed with npm.
 #
 # Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
 # else DATA_DIR/vahti.sqlite. Every pipeline target and the site follow it.
-# `make db-up` starts a local Postgres and prints the URL to export.
+# VAHTI_DATABASE_URL and VAHTI_CONTACT can go in .env (KEY=value, no quotes);
+# a variable already set in your shell wins over .env.
 
-SOURCE   ?= pirha-aluevaltuusto
+SELF   := $(firstword $(MAKEFILE_LIST))
+GROUPS := collect smoke process votes db site
+
+# --- `make <group> <command>` --------------------------------------------------
+# `make site dev` runs site-dev, `make db up native` runs db-up-native: when the
+# first goal is a group and all goals joined with dashes name a target here,
+# run that one target and make the remaining words do nothing. Anything else
+# (`make process status`, `make split filter`) runs goal by goal as usual.
+ifneq ($(filter $(firstword $(MAKECMDGOALS)),$(GROUPS)),)
+_space  := $(subst ,, )
+_joined := $(subst $(_space),-,$(strip $(MAKECMDGOALS)))
+_names  := $(shell sed -n 's/^\([a-z][a-z0-9-]*\):.*/\1/p' $(SELF))
+_GROUPED := $(and $(word 2,$(MAKECMDGOALS)),$(filter $(_joined),$(_names)))
+endif
+
+ifneq ($(_GROUPED),)
+
+.PHONY: $(MAKECMDGOALS)
+$(firstword $(MAKECMDGOALS)):
+	@$(MAKE) --no-print-directory -f $(SELF) $(_GROUPED)
+$(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)):
+	@:
+
+else
+
+# --- .env --------------------------------------------------------------------------
+# Loaded and exported; a variable set in the environment keeps its value.
+ENV_FILE ?= .env
+ifneq ($(wildcard $(ENV_FILE)),)
+_env_keys := $(shell sed -n 's/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)[[:space:]]*=.*/\2/p' $(ENV_FILE))
+$(foreach k,$(_env_keys),$(if $(filter environment,$(origin $(k))),$(eval _env_saved_$(k) := $$(value $(k)))))
+include $(ENV_FILE)
+$(foreach k,$(_env_keys),$(if $(filter-out undefined,$(origin _env_saved_$(k))),$(eval $(k) = $$(_env_saved_$(k)))))
+export $(_env_keys)
+endif
+
+# --- settings ------------------------------------------------------------------------
+# SOURCE: one source id (`make sources`); empty means every enabled source.
+SOURCE   ?=
 DATA_DIR ?= data
 ARGS     ?=
 # ARG= (a common typo) and LIMIT=N are folded into ARGS.
 override ARGS += $(ARG) $(if $(LIMIT),--limit $(LIMIT))
 BACKEND  ?= codex
 MODEL    ?=
+# make pipeline: SKIP_VOTES=1 leaves out step 3, PUBLISH=1 redeploys the site.
+SKIP_VOTES ?=
+PUBLISH    ?=
 
 UV := uv
 BACKFILL := $(UV) run vahti-backfill --data-dir $(DATA_DIR)
@@ -24,8 +71,15 @@ PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
 VOTES    := $(UV) run vahti-votes --data-dir $(DATA_DIR)
 VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
 DBCLI    := $(UV) run vahti-db
+SMOKE    := $(UV) run vahti-smoke
+DOCTOR = command -v $(UV) >/dev/null \
+  || { echo "  FAIL  uv is not installed: brew install uv (or see docs.astral.sh/uv)"; exit 1; }; \
+  $(UV) run --quiet python -m pipeline.doctor --data-dir $(DATA_DIR) --backend $(BACKEND) \
+  $(if $(SKIP_VOTES),--skip-votes)
 # Cloudflare's CLI, pinned and run through npx so it is not a site dependency.
 WRANGLER ?= npx --yes wrangler@4.163.0
+# The first source, for the old single-source targets (backfill, backfill-one).
+DEFAULT_SOURCE := pirha-aluevaltuusto
 
 # Local Postgres for development: the same port and credentials as
 # `supabase start`, so either one works with LOCAL_DB_URL.
@@ -35,120 +89,142 @@ LOCAL_DB_URL := postgresql://postgres:postgres@localhost:54322/postgres
 LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
   NATIVE_DIR=$(DATA_DIR)/postgres bash scripts/local-db.sh
 
-.DEFAULT_GOAL := help
-.PHONY: help setup test lint format check backfill backfill-one backfill-all \
-        backfill-sources backfill-counties luvn luvn-one eduskunta eduskunta-one \
-        sources smoke-counties smoke-all smoke status clean clean-data _contact \
-        process extract extract-ocr split filter candidates \
-        extract-votes extract-votes-dry votes votes-review votes-check explain-item \
-        site-setup site-dev site-build site-preview site-check site-deploy site-publish \
-        db-up db-up-native db-down _db-ready db-migrate db-import db-import-replace db-psql db-site-role
-
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
 # (for example to a Postgres URL).
 SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vahti.sqlite}"
 
-help: ## List targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+.DEFAULT_GOAL := help
+.PHONY: help doctor init pipeline status sources \
+        collect collect-one collect-history collect-counties \
+        smoke smoke-counties smoke-all \
+        process process-text process-ocr process-split process-filter \
+        votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
+        db db-up db-up-native db-down db-migrate db-import db-import-replace db-psql db-site-role \
+        site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
+        setup test lint format check clean clean-data \
+        _contact _db-ready _where \
+        backfill backfill-one backfill-all backfill-sources backfill-counties \
+        luvn luvn-one eduskunta eduskunta-one \
+        extract extract-ocr split filter candidates extract-votes extract-votes-dry explain-item
+
+# `make help` lists every target with a `## ` comment, under the `##@` headings
+# above it; a group's targets are shown with spaces (site-dev as "site dev").
+# HELP_GROUP=site shows one group.
+help: ## List commands
+	@awk -v groups="$(GROUPS)" -v only="$(HELP_GROUP)" ' \
+	  BEGIN { n = split(groups, g, " "); for (i = 1; i <= n; i++) isgroup[g[i]] = 1 } \
+	  /^##@ / { if (!only) printf "\n\033[1m%s\033[0m\n", substr($$0, 5); next } \
+	  /^[a-z][a-z0-9-]*:.*## / { \
+	    name = $$0; sub(/:.*/, "", name); desc = $$0; sub(/^[^#]*## /, "", desc); \
+	    group = name; sub(/-.*/, "", group); \
+	    if (only && group != only) next; \
+	    if (isgroup[group]) gsub(/-/, " ", name); \
+	    printf "  \033[36mmake %-20s\033[0m %s\n", name, desc }' $(SELF)
 	@echo
-	@echo "  Variables: SOURCE=$(SOURCE) DATA_DIR=$(DATA_DIR) ARGS=\"$(ARGS)\""
-	@echo "  The backfill needs VAHTI_CONTACT=you@example.org in the environment."
+	@if [ -z "$(HELP_GROUP)" ]; then \
+	  echo "  Variables: SOURCE=<id> (default: every enabled source) DATA_DIR=$(DATA_DIR) BACKEND=$(BACKEND)"; \
+	  echo "             ARGS=\"...\" extra flags, LIMIT=N. Settings can go in .env."; \
+	  echo "  Each command also works with dashes (make site-dev); older names still work."; \
+	fi
 
-setup: ## Install Python and dependencies from uv.lock
-	$(UV) sync
+##@ Start here
 
-test: ## Run the offline test suite
-	$(UV) run pytest -q
+doctor: ## Check tools, logins, Docker and the database; says what to fix
+	@$(DOCTOR)
 
-lint: ## Check style and common bugs (ruff)
-	$(UV) run ruff check .
-	$(UV) run ruff format --check .
+init: ## First-time setup: dependencies, local Postgres, migrations, .env; safe to rerun
+	@LOCAL_DB_URL=$(LOCAL_DB_URL) DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
+	  NATIVE_DIR=$(DATA_DIR)/postgres DATA_DIR=$(DATA_DIR) ENV_FILE=$(ENV_FILE) bash scripts/init.sh
+	@echo
+	@echo "== Doctor"
+	@$(DOCTOR) || true
 
-format: ## Fix formatting and auto-fixable lint findings
-	$(UV) run ruff format .
-	$(UV) run ruff check --fix .
+pipeline: _contact ## Get up to date: collect new meetings, process, extract votes, into the database
+	@$(MAKE) --no-print-directory _where
+	@failed=""; \
+	echo "== 1/3 Collect new meetings ($(or $(SOURCE),every enabled source))"; \
+	$(BACKFILL) $(ARGS) $(SOURCE) || failed="collect"; \
+	echo; echo "== 2/3 Process: text, agenda items, vote filter"; \
+	$(PROCESS) all || exit 1; \
+	echo; \
+	if [ -n "$(SKIP_VOTES)" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"; \
+	else echo "== 3/3 Extract votes ($(BACKEND))"; $(VOTES) extract $(VOTE_BACKEND) || exit 1; fi; \
+	echo; $(MAKE) --no-print-directory status; \
+	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
+	if [ -n "$$failed" ]; then \
+	  echo; echo "Some meetings failed to collect (see above); the next run retries them."; exit 1; fi
 
-check: lint test ## Lint and test, as CI does
-
-backfill: _contact ## Collect SOURCE (current term); pass extra flags via ARGS
-	$(BACKFILL) $(ARGS) $(SOURCE)
-
-backfill-one: _contact ## Collect a single meeting of SOURCE, as a smoke test
-	$(BACKFILL) --limit 1 $(ARGS) $(SOURCE)
-
-backfill-all: _contact ## Collect every meeting SOURCE lists, all years
-	$(BACKFILL) --all-years $(ARGS) $(SOURCE)
-
-backfill-sources: _contact ## Collect every configured source (all regions)
-	$(BACKFILL) $(ARGS)
-
-backfill-counties: _contact ## Collect every wellbeing-county council that has an adapter
-	$(BACKFILL) --kind county $(ARGS)
-
-luvn: _contact ## Collect the LUVN county council (Länsi-Uusimaa, Dynasty)
-	$(BACKFILL) $(ARGS) luvn-aluevaltuusto
-
-luvn-one: _contact ## Collect a single LUVN meeting, as a smoke test
-	$(BACKFILL) --limit 1 $(ARGS) luvn-aluevaltuusto
-
-eduskunta: _contact ## Import Eduskunta plenary votes from the open data API
-	$(BACKFILL) $(ARGS) eduskunta-taysistunto
-
-eduskunta-one: _contact ## Import a single Eduskunta vote, as a smoke test
-	$(BACKFILL) --limit 1 $(ARGS) eduskunta-taysistunto
+status: ## What is in the database: meetings, documents, items, votes, recent runs
+	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite
 
 sources: ## List configured sources
 	@$(UV) run python -c "from pipeline.backfill import load_sources; \
 	  [print(f'{k:<28} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}' + ('' if s.enabled else '  (not collected yet)')) for k, s in load_sources().items()]"
 
-smoke-counties: _contact ## Live check: newest meeting of every county council; table of which fail
-	$(UV) run vahti-smoke --kind county $(ARGS)
+##@ Step 1: collect (needs VAHTI_CONTACT)
 
-smoke-all: _contact ## Live check of every configured document source
-	$(UV) run vahti-smoke --kind all $(ARGS)
+collect: _contact ## New meetings of SOURCE, or of every enabled source
+	$(BACKFILL) $(ARGS) $(SOURCE)
 
-smoke: _contact ## Live check of one source: make smoke SOURCE=varha-aluevaltuusto
-	$(UV) run vahti-smoke $(ARGS) $(SOURCE)
+collect-one: _contact ## One meeting per source (or of SOURCE), as a smoke test
+	$(BACKFILL) --limit 1 $(ARGS) $(SOURCE)
 
-status: ## Summarise what is in the database (VAHTI_DATABASE_URL or DATA_DIR/vahti.sqlite)
-	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite
+collect-history: _contact ## Every meeting the sites list, all years, not just this term
+	$(BACKFILL) --all-years $(ARGS) $(SOURCE)
 
-process: ## Step 2: extract text, split into § items, flag votes (offline)
+collect-counties: _contact ## Every wellbeing-county council that has an adapter
+	$(BACKFILL) --kind county $(ARGS)
+
+smoke: _contact ## Live check of SOURCE, or of every source; a table of OK/FAIL, nothing stored
+	$(SMOKE) $(if $(SOURCE),$(ARGS) $(SOURCE),--kind all $(ARGS))
+
+smoke-counties: _contact ## Live check of every county council
+	$(SMOKE) --kind county $(ARGS)
+
+##@ Step 2: process (offline)
+
+process: ## Extract text, split into § items, flag possible votes
 	$(PROCESS) all $(ARGS)
 
-extract: ## Text from queued documents only; ARGS="--redo error" to retry
+process-text: ## Text from new documents only; ARGS="--redo error" retries failures
 	$(PROCESS) extract $(ARGS)
 
-extract-ocr: ## Retry scanned PDFs with local Tesseract (needs tesseract + fin/swe)
+process-ocr: ## Retry scanned PDFs with local Tesseract (needs tesseract + fin/swe)
 	$(PROCESS) extract --ocr --redo needs_ocr $(ARGS)
 
-split: ## Rebuild agenda items (§) from extracted text
+process-split: ## Rebuild agenda items (§) from extracted text
 	$(PROCESS) split
 
-filter: ## Re-run the vote keyword filter over all agenda items
+process-filter: ## Re-run the vote keyword filter over all agenda items
 	$(PROCESS) filter
 
-candidates: ## List agenda items that may contain a vote, newest first
-	@$(PROCESS) candidates $(ARGS)
-
-extract-votes: ## Step 3: votes from candidate items via BACKEND (codex); ARGS="--limit 5"
-	$(VOTES) extract $(VOTE_BACKEND) $(ARGS)
-
-extract-votes-dry: ## Step 3 dry run: how many calls extract-votes would make, nothing sent
-	$(VOTES) extract --dry-run $(VOTE_BACKEND) $(ARGS)
+##@ Step 3: votes (BACKEND=codex by default; BACKEND=rules needs no model)
 
 votes: ## List extracted votes, newest first
 	@$(VOTES) list $(ARGS)
 
-votes-review: ## List extracted votes that failed a validation check
-	@$(VOTES) list --status needs_review $(ARGS)
+votes-candidates: ## Agenda items that may contain a vote, newest first
+	@$(PROCESS) candidates $(ARGS)
 
-explain-item: ## Show what is stored for one item: ITEM="<page URL or content id>"
-	@$(VOTES) explain "$(ITEM)"
+votes-extract: ## Extract votes from candidate items; LIMIT=5 to try a few
+	$(VOTES) extract $(VOTE_BACKEND) $(ARGS)
+
+votes-dry: ## Dry run: how many calls votes extract would make; nothing sent
+	$(VOTES) extract --dry-run $(VOTE_BACKEND) $(ARGS)
+
+votes-review: ## Extracted votes that failed a validation check
+	@$(VOTES) list --status needs_review $(ARGS)
 
 votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatGPT)
 	$(VOTES) check $(VOTE_BACKEND)
+
+votes-explain: ## Everything stored for one item: ITEM="<page URL or content id>"
+	@$(VOTES) explain "$(ITEM)"
+
+##@ Database
+
+db:
+	@$(MAKE) --no-print-directory help HELP_GROUP=db
 
 db-up: ## Start a local Postgres in Docker (Desktop, Colima, ...) on :54322 and migrate
 	@$(LOCAL_DB) docker-up
@@ -161,18 +237,13 @@ db-up-native: ## Same without Docker: Postgres from Homebrew (brew install postg
 db-down: ## Stop the local Postgres (Docker or native; the data is kept)
 	@$(LOCAL_DB) down
 
-_db-ready:
-	@VAHTI_DATABASE_URL=$(LOCAL_DB_URL) $(DBCLI) migrate
-	@echo "Local Postgres is up. Use it with:"
-	@echo "  export VAHTI_DATABASE_URL=$(LOCAL_DB_URL)"
-
 db-migrate: ## Apply supabase/migrations to VAHTI_DATABASE_URL (local or Supabase)
 	$(DBCLI) migrate
 
-db-import: ## One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (target must be empty)
+db-import: ## One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (must be empty)
 	$(DBCLI) import $(DATA_DIR)/vahti.sqlite $(ARGS)
 
-db-import-replace: ## As db-import, but empties the target's Vahti tables first
+db-import-replace: ## As db import, but empties the target's Vahti tables first
 	$(DBCLI) import --replace $(DATA_DIR)/vahti.sqlite $(ARGS)
 
 db-psql: ## Open psql on VAHTI_DATABASE_URL
@@ -180,6 +251,11 @@ db-psql: ## Open psql on VAHTI_DATABASE_URL
 
 db-site-role: ## Create the site build's read-only login; prints its connection string
 	$(DBCLI) site-role $(ARGS)
+
+##@ Site
+
+site:
+	@$(MAKE) --no-print-directory help HELP_GROUP=site
 
 site-setup: ## Install the site's npm dependencies from package-lock.json
 	npm --prefix site ci
@@ -206,6 +282,24 @@ site-publish: ## Rebuild and deploy the live site in GitHub Actions (after a dat
 	gh workflow run deploy.yml --ref master
 	@echo "Started; follow it with: gh run watch"
 
+##@ Development
+
+setup: ## Install Python and dependencies from uv.lock
+	$(UV) sync
+
+test: ## Run the offline test suite
+	$(UV) run pytest -q
+
+lint: ## Check style and common bugs (ruff)
+	$(UV) run ruff check .
+	$(UV) run ruff format --check .
+
+format: ## Fix formatting and auto-fixable lint findings
+	$(UV) run ruff format .
+	$(UV) run ruff check --fix .
+
+check: lint test ## Lint and test, as CI does
+
 clean: ## Remove caches and build leftovers (keeps data)
 	rm -rf .pytest_cache .ruff_cache build *.egg-info site/dist
 	find . -path ./.venv -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
@@ -213,6 +307,52 @@ clean: ## Remove caches and build leftovers (keeps data)
 clean-data: ## Delete DATA_DIR (downloaded files and index); asks first
 	@printf "Delete %s? [y/N] " "$(DATA_DIR)"; read ans; [ "$$ans" = y ] && rm -rf "$(DATA_DIR)" || echo "Kept."
 
+# --- internal helpers --------------------------------------------------------------
+
 _contact:
 	@if [ -z "$$VAHTI_CONTACT" ]; then \
-	  echo "Set VAHTI_CONTACT=you@example.org first (it goes in the User-Agent)."; exit 1; fi
+	  echo "Set VAHTI_CONTACT=you@example.org first, in .env or your shell (it goes in the User-Agent)."; exit 1; fi
+
+_db-ready:
+	@VAHTI_DATABASE_URL=$(LOCAL_DB_URL) $(DBCLI) migrate
+	@echo "Local Postgres is up. Use it with:"
+	@echo "  export VAHTI_DATABASE_URL=$(LOCAL_DB_URL)"
+	@echo "  (or put VAHTI_DATABASE_URL=$(LOCAL_DB_URL) in .env; make init does that)"
+
+# Says where the pipeline writes, and warns when that is only the local file.
+_where:
+	@$(UV) run --quiet python -c "from pathlib import Path; from pipeline import db; \
+	  print('Database:', db.describe(Path('$(DATA_DIR)'))); \
+	  db.database_url() or print('  (VAHTI_DATABASE_URL is not set: this stays on this machine, not in Supabase.)')"
+
+# --- older names, kept working ---------------------------------------------------
+# The single-source ones keep their old default source.
+
+backfill: _contact
+	$(BACKFILL) $(ARGS) $(or $(SOURCE),$(DEFAULT_SOURCE))
+backfill-one: _contact
+	$(BACKFILL) --limit 1 $(ARGS) $(or $(SOURCE),$(DEFAULT_SOURCE))
+backfill-all: _contact
+	$(BACKFILL) --all-years $(ARGS) $(or $(SOURCE),$(DEFAULT_SOURCE))
+backfill-sources: collect
+backfill-counties: collect-counties
+luvn: _contact
+	$(BACKFILL) $(ARGS) luvn-aluevaltuusto
+luvn-one: _contact
+	$(BACKFILL) --limit 1 $(ARGS) luvn-aluevaltuusto
+eduskunta: _contact
+	$(BACKFILL) $(ARGS) eduskunta-taysistunto
+eduskunta-one: _contact
+	$(BACKFILL) --limit 1 $(ARGS) eduskunta-taysistunto
+smoke-all: _contact
+	$(SMOKE) --kind all $(ARGS)
+extract: process-text
+extract-ocr: process-ocr
+split: process-split
+filter: process-filter
+candidates: votes-candidates
+extract-votes: votes-extract
+extract-votes-dry: votes-dry
+explain-item: votes-explain
+
+endif

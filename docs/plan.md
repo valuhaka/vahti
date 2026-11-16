@@ -17,13 +17,14 @@ Last updated: 16 November 2026 (county councils).
 | – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
 | 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
 | – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
-| – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `make db-up`, SQLite import | In review |
+| – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `make db up`, SQLite import | In review |
 | 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
 | – | Hosting: site on Cloudflare (Workers static assets), data on Supabase, deploy from GitHub Actions | In review; accounts and secrets still to set up ([docs/deploy.md](deploy.md)) |
-| 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke-counties` on a real machine |
+| 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke counties` on a real machine |
+| – | Make commands grouped (`make site dev`), `make doctor`, `make init` and `make pipeline` (collect, process and extract votes in one idempotent run) | In review |
 
 ## Decisions so far
 
@@ -38,10 +39,10 @@ These differ from, or narrow down, the target design in the stack doc.
   and the runbook in [deploy.md](deploy.md).
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
-  `make backfill` and the step 2 commands on their machine.
+  `make collect` and the step 2 commands on their machine.
 - **The database is Postgres, built for Supabase** (decided 16 November
   2026). `VAHTI_DATABASE_URL=postgresql://...` points the pipeline and the
-  site at it: the local one from `make db-up`, or the Supabase project.
+  site at it: the local one from `make db up`, or the Supabase project.
   Without it, both fall back to the SQLite file `data/vahti.sqlite`, which
   the offline tests use. See "Database" below.
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
@@ -96,10 +97,10 @@ These differ from, or narrow down, the target design in the stack doc.
 ## Database: Postgres for Supabase (in review)
 
 - **Schema**: `supabase/migrations/<timestamp>_<name>.sql`, the Supabase CLI
-  layout. `make db-migrate` (`vahti-db migrate`, `pipeline/db.py`) applies
+  layout. `make db migrate` (`vahti-db migrate`, `pipeline/db.py`) applies
   the files not yet run and records them in
   `supabase_migrations.schema_migrations`, the table the CLI uses, so
-  `supabase db push` and `make db-migrate` agree. Every pipeline command
+  `supabase db push` and `make db migrate` agree. Every pipeline command
   that connects to Postgres applies pending migrations first. A schema
   change is a new migration file plus the same change to the SQLite schema
   in `raw_store.py`; `tests/test_postgres.py` fails if the two differ.
@@ -119,22 +120,22 @@ These differ from, or narrow down, the target design in the stack doc.
   sorting § numbers like `12a`, joining page texts) are helpers there. NUL
   characters from PDFs are dropped, since Postgres text cannot hold them.
   Prepared statements are off, for Supabase's transaction pooler.
-- **Local development**: `make db-up` starts `postgres:17` in Docker on
+- **Local development**: `make db up` starts `postgres:17` in Docker on
   port 54322 (user and password `postgres`, the same as `supabase start`)
   and applies the migrations; `export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres`.
   `npx supabase start` works too (`supabase/config.toml`). With Colima,
-  `make db-up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
+  `make db up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
   then the docker context, then the known Colima/OrbStack/Rancher paths)
-  and says `colima start` when it is down. `make db-up-native` needs no
+  and says `colima start` when it is down. `make db up native` needs no
   Docker: it runs a cluster in `data/postgres` from Homebrew's
   `postgresql@17` on the same port and URL.
-- **Import**: `make db-import` copies `data/vahti.sqlite` into an empty
+- **Import**: `make db import` copies `data/vahti.sqlite` into an empty
   database, keeping ids, and moves the identity sequences past them
-  (`make db-import-replace` empties the tables first). The uploaded file
+  (`make db import replace` empties the tables first). The uploaded file
   of 16 November (12 meetings, 1,095 documents, 6,378 text pages, 200
   items, 9 votes, 711 ballots) imports in under a second; `make status`,
-  `make votes`, `make split filter`, `make extract-votes BACKEND=rules`
-  and `make site-build` then ran against Postgres with the same results.
+  `make votes`, `make process split && make process filter`, `make votes extract BACKEND=rules`
+  and `make site build` then ran against Postgres with the same results.
 - **SQLite stays as a fallback** for offline tests and quick local runs.
   It can go once nothing depends on it.
 - **Tests**: `tests/test_postgres.py` runs when `VAHTI_TEST_DATABASE_URL`
@@ -144,7 +145,7 @@ These differ from, or narrow down, the target design in the stack doc.
 To connect the Supabase project: in the dashboard, Connect, copy the
 session pooler connection string (port 5432; IPv4), then
 `export VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'`,
-`make db-migrate` and `make db-import`. The site build can use the same
+`make db migrate` and `make db import`. The site build can use the same
 URL, or a read-only role.
 
 ## Step 1: adapter and raw store (done)
@@ -152,7 +153,7 @@ URL, or a read-only role.
 CloudNC adapter (`pipeline/adapters/cloudnc.py`), polite HTTP client
 (robots.txt, 1 request/second, contact in the User-Agent), sha256-keyed raw
 store and the SQLite index (`organisation`, `body`, `meeting`, `document`,
-`run_log`). `make backfill` collects the meeting page, the whole-minutes PDF,
+`run_log`). `make collect` collects the meeting page, the whole-minutes PDF,
 every § page and every attachment. See the README for running it.
 
 ## Step 2: text extraction, item splitting, vote filter (done)
@@ -160,14 +161,14 @@ every § page and every attachment. See the README for running it.
 Runs offline on what step 1 collected. `make process` does all three stages;
 each also has its own target. All stages are safe to re-run.
 
-1. **Extract** (`pipeline/extract_text.py`, `make extract`). Reads the queue
+1. **Extract** (`pipeline/extract_text.py`, `make process text`). Reads the queue
    (`document.extracted_at IS NULL`) and writes `document_text` (one row per
    page) and `extraction` (status per document: `ok`, `empty`, `needs_ocr`,
    `unsupported`, `error`). HTML becomes one line per block with table cells
    tab-separated, minus navigation and the list of the meeting's other
    items. PDFs use the pymupdf text layer page by page. DOCX and TXT are read
    too; images and spreadsheets are `unsupported` for now.
-   Scanned PDFs are marked `needs_ocr`; `make extract-ocr` retries them with
+   Scanned PDFs are marked `needs_ocr`; `make process ocr` retries them with
    a local Tesseract (`fin` and `swe` language data) if one is installed.
 2. **Split** (`pipeline/split_items.py`, `make split`). One `agenda_item`
    per § and meeting. CloudNC already publishes each § as its own page, so
@@ -187,11 +188,11 @@ each also has its own target. All stages are safe to re-run.
    (hallintosääntö, which describes voting at length) and budget tables,
    and 11 of 13 candidates were hundreds of pages long. Matched terms
    (digits shown as N) and attachment ids are stored with the item.
-   `make candidates` lists the flagged items.
+   `make votes candidates` lists the flagged items.
 
 What to check on the first real run:
 
-- `make status` and `make candidates`: how many items are flagged per
+- `make status` and `make votes candidates`: how many items are flagged per
   meeting. If the count is near zero, the item-page text cut or the filter
   is wrong; if it is near every item, the filter is too loose.
 - How many documents end up `needs_ocr`. Vote lists that are signed scans
@@ -206,7 +207,7 @@ The site lists every meeting with its agenda-item and possible-vote counts,
 and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
 `/en/`) with each § linked to its source page and minutes PDF page. Possible
 votes are labelled as unchecked keyword matches. Run `make process` then
-`make site-dev` to see real data.
+`make site dev` to see real data.
 
 ### Site view of votes (in review)
 
@@ -230,7 +231,7 @@ with a "to check" mark and the failed checks.
 
 **LUVN** (Länsi-Uudenmaan hyvinvointialue) publishes on a Dynasty 10
 "tietopalvelu" site, `luhva-d10julk.oncloudos.com`, not CloudNC. The new
-adapter (`pipeline/adapters/dynasty.py`, `make luvn`) reads the body page
+adapter (`pipeline/adapters/dynasty.py`, `make collect SOURCE=luvn-aluevaltuusto`) reads the body page
 (`DREQUEST.PHP?page=meetings&id=3`, the Finnish-language Aluevaltuusto), each
 meeting page (whole PDF at `/kokous/<id>.PDF` and the item list), each item
 page and its attachments (`/kokous/<id>-<n>-<attachment>.PDF`). It skips the
@@ -240,7 +241,7 @@ are decoded by their declared charset, since Dynasty sites may not be UTF-8.
 The site lists the council's Swedish publications separately
 (Välfärdsområdesfullmäktige, body id 11); only the Finnish body is collected.
 
-**Eduskunta** (`pipeline/eduskunta.py`, `make eduskunta`) uses the open data
+**Eduskunta** (`pipeline/eduskunta.py`, `make collect SOURCE=eduskunta-taysistunto`) uses the open data
 API: `SaliDBAanestys` (one row per vote and language; `KieliId` 1 = Finnish,
 2 = Swedish) and `SaliDBAanestysEdustaja` (one row per member and vote).
 Each plenary session is a `meeting` linked to its minutes (PTK n/yyyy vp),
@@ -260,11 +261,11 @@ session start time instead.
 
 What to check on the first real run:
 
-- `make luvn-one`: that the meeting has item and attachment documents. The
+- `make collect one SOURCE=luvn-aluevaltuusto`: that the meeting has item and attachment documents. The
   fixtures are hand-written from a description of the live pages; if the
   § numbers come out as item order numbers, or the item text is cut, save a
   real body, meeting and item page into `tests/fixtures/dynasty/`.
-- `make eduskunta-one`, then `make status`: one vote with 199 ballots and
+- `make collect one SOURCE=eduskunta-taysistunto`, then `make status`: one vote with 199 ballots and
   status `valid`. If the API caps `perPage` below 100, set a smaller
   `per_page`. `Tyhjää` is the assumed spelling of a blank vote; an unknown
   spelling is logged and the vote becomes `needs_review`.
@@ -278,7 +279,7 @@ Not done yet: Swedish vote titles are kept in the raw JSON but not in
 
 ## Step 3a: automated vote extraction (in review)
 
-`make extract-votes` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
+`make votes extract` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
 every item with `vote_candidate = 1`, joins the item text with the text of the
 attachments that matched the filter, and sends one prompt per item to a
 backend (`pipeline/llm_backends.py`).
@@ -295,7 +296,7 @@ backend (`pipeline/llm_backends.py`).
 - **Codex invocation.** `codex exec --ephemeral --skip-git-repo-check
   --sandbox read-only --cd <empty temp dir> --output-schema <file>
   --output-last-message <file> -` with the prompt on stdin. Checked against
-  codex-cli 0.169.0's `--help`. `make votes-check` runs `codex login status`.
+  codex-cli 0.169.0's `--help`. `make votes check` runs `codex login status`.
 - **No double billing.** Every reply that parses is cached in `llm_cache`,
   keyed by backend, model, prompt version, schema and prompt. An item is
   skipped when its input hash and prompt version are unchanged; `--redo
@@ -308,7 +309,7 @@ backend (`pipeline/llm_backends.py`).
   votes are combined. The first version skipped anything over 60,000
   characters as `too_long`; changing the prompt version to `votes-v2`
   queues those items again automatically.
-- **Dry run.** `make extract-votes-dry` counts calls, cache hits and prompt
+- **Dry run.** `make votes dry` counts calls, cache hits and prompt
   size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
 - **Provenance.** `vote_extraction` records, per item, the input hash, the
   documents sent, backend, model, prompt version and cache key; each
@@ -321,8 +322,8 @@ backend (`pipeline/llm_backends.py`).
 What to check on the first real run:
 
 - `make filter` first, so the stricter filter decides the candidates, then
-  `make extract-votes LIMIT=5`, `make votes` and
-  `make votes-review`: are the counts and quotes right against the source
+  `make votes extract LIMIT=5`, `make votes` and
+  `make votes review`: are the counts and quotes right against the source
   links? How long is one call, and how much of the Codex allowance did five
   use?
 - If many replies are `invalid_output`, look at `vote_extraction.error`; the
@@ -432,11 +433,11 @@ Kainuu meeting list was seen directly.
 - **`enabled: false`** keeps a county in the registry without an adapter;
   `note` says what is missing. The backfill skips it and refuses it by
   name, and the smoke test reports it as TODO.
-- **Smoke test**: `make smoke-counties` (`vahti-smoke`, `pipeline/smoke.py`)
+- **Smoke test**: `make smoke counties` (`vahti-smoke`, `pipeline/smoke.py`)
   lists each council's meetings and fetches the newest meeting's page and
   three documents, writing nothing. It prints one row per county (OK,
   EMPTY, FAIL with the error, TODO) and exits 1 if any failed.
-  `make backfill-counties` then collects every enabled county.
+  `make collect counties` then collects every enabled county.
 
 Things to check on the first run:
 
@@ -448,7 +449,7 @@ Things to check on the first run:
   are saved into `tests/fixtures/tweb/`.
 - Whether these hosts' robots.txt allow Vahti's User-Agent. The research
   tool was refused on most of them, which may be its own policy rather than
-  the sites'; `make smoke-counties` shows `RobotsDisallowed` if a site
+  the sites'; `make smoke counties` shows `RobotsDisallowed` if a site
   disallows us.
 
 Next: M-Files adapter for Etelä-Karjala and finding Päijät-Häme's
@@ -468,15 +469,15 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
   string stays a GitHub secret and the build is the same `npm run build`
   as locally. `.github/workflows/deploy.yml` runs on site changes to
   `master`, after a successful pipeline run, daily at 04:40 UTC, and by
-  hand (`make site-publish` = `gh workflow run deploy.yml`). Without its
-  three secrets it skips with a notice. `make site-deploy` builds and
+  hand (`make site publish` = `gh workflow run deploy.yml`). Without its
+  three secrets it skips with a notice. `make site deploy` builds and
   deploys from the person's machine instead.
 - **Strict build for publishing**: `VAHTI_REQUIRE_DATA=1` makes the build
   fail when the database is unreachable or has no meetings, instead of
   writing the empty state that local development wants.
 - **Read-only role**: migration `20261116210000_site_reader.sql` adds the
   `vahti_reader` role (no login) with SELECT and an RLS policy on the
-  published tables only. `make db-site-role` (`vahti-db site-role`) creates
+  published tables only. `make db site role` (`vahti-db site-role`) creates
   the login `vahti_site` as its member with a generated password and
   prints the connection string, with the Supabase pooler's
   `vahti_site.<ref>` user name. A table added to the published set later

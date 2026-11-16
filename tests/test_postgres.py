@@ -1,7 +1,7 @@
 """Postgres (Supabase) support.
 
 The placeholder tests always run. The rest need a Postgres server: set
-VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `make db-up` prints)
+VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `make db up` prints)
 and each test gets a fresh database that is dropped afterwards. Without it
 they are skipped, so the offline suite still needs no server.
 """
