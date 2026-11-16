@@ -10,6 +10,7 @@ import {
   listAgendaItems,
   listMeetings,
   listRecentVotes,
+  listRegions,
   openDatabase,
   parseTarget,
 } from '../src/db/index.ts';
@@ -114,6 +115,10 @@ describe('sqlite store', () => {
     assert.equal(meeting?.items, 3);
     assert.equal(meeting?.vote_candidates, 1);
     assert.equal(meeting?.listed_status, 'minutes');
+    assert.equal(meeting?.organisation_slug, 'pirha');
+    assert.deepEqual(await listRegions(db), [
+      { slug: 'pirha', name_fi: 'Pirkanmaan hyvinvointialue', name_sv: null, kind: 'county' },
+    ]);
     assert.equal((await getMeeting(db, 1))?.body_fi, 'Aluevaltuusto');
     assert.equal(await getMeeting(db, 99), null);
 

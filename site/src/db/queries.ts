@@ -3,7 +3,7 @@
  * share, with `?` placeholders.
  */
 import type { SqlClient } from './client.ts';
-import type { AgendaItem, MeetingSummary, Overview, VoteSummary } from './types.ts';
+import type { AgendaItem, MeetingSummary, Overview, Region, VoteSummary } from './types.ts';
 
 /** What each overview number counts. Missing tables count as 0. */
 const OVERVIEW_COUNTS: Record<keyof Overview, { table: string; where?: string }> = {
@@ -37,8 +37,22 @@ export async function getOverview(db: SqlClient): Promise<Overview> {
   return overview;
 }
 
+/**
+ * Every organisation (municipality or wellbeing county), by Finnish name.
+ * These are the site's regions: one page and one drop-down entry each.
+ */
+export async function listRegions(db: SqlClient): Promise<Region[]> {
+  if (!(await db.hasTable('organisation'))) return [];
+  return db.all<Region>(
+    `SELECT o.slug, o.name_fi, o.name_sv, o.kind
+       FROM organisation o
+      ORDER BY o.name_fi`,
+  );
+}
+
 const MEETING_COLUMNS = `m.id,
             m.held_on,
+            o.slug AS organisation_slug,
             o.name_fi AS organisation_fi,
             o.name_sv AS organisation_sv,
             b.name_fi AS body_fi,
@@ -138,6 +152,7 @@ export async function listRecentVotes(db: SqlClient, limit = 20): Promise<VoteSu
   return db.all<VoteSummary>(
     `SELECT v.id,
             m.held_on,
+            o.slug AS organisation_slug,
             o.name_fi AS organisation_fi,
             o.name_sv AS organisation_sv,
             b.name_fi AS body_fi,

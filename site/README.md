@@ -24,6 +24,7 @@ dist/
   index.html          Finnish
   sv/index.html       Swedish
   en/index.html       English
+  {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
   meetings/{id}/      one page per meeting (and under sv/, en/)
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
@@ -95,7 +96,8 @@ the Postgres driver rewrites the placeholders.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | Every collected meeting with its number of agenda items and possible votes; published votes (from step 5); counts of what is collected |
+| `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items and possible votes), then every collected meeting with its number of agenda items and possible votes, then published votes (from step 5) |
+| `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`; the region drop-down in the hero links these |
 | `/meetings/{id}/` | The meeting's agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, the item text, and a "possible vote" flag with the matched keywords |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
@@ -107,6 +109,16 @@ possible votes" on a meeting page is a small progressive enhancement
 The latest-votes table shows rows with `vote.status = 'valid'`. The `vote`
 table arrives with build step 5, so until then it says no results are
 published.
+
+## Regions
+
+Each row of `organisation` is a region: it gets a page at its `slug` and an
+entry in the drop-down, so a new municipality or county appears once the
+pipeline has collected it, with no site change. "All regions" (the home
+page) is added to the drop-down once there is more than one. The drop-down
+opens the chosen page with a few lines of `src/client/region-select.ts`;
+without JavaScript the same choices are shown as links. The build stops if
+a slug clashes with another path (`meetings`, `assets`, `sv`, `en`, `fi`).
 
 ## Style
 

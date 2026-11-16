@@ -21,6 +21,19 @@ export function meetingFile(locale: Locale, id: number): string {
   return `${locale === 'fi' ? '' : `${locale}/`}meetings/${id}/index.html`;
 }
 
+/** URL path of a region page, e.g. /pirha/ or /sv/pirha/. */
+export function regionPath(locale: Locale, slug: string): string {
+  return `${localePath(locale)}${slug}/`;
+}
+
+/** Where a region page goes, relative to dist/. */
+export function regionFile(locale: Locale, slug: string): string {
+  return `${locale === 'fi' ? '' : `${locale}/`}${slug}/index.html`;
+}
+
+/** Path segments other pages use; a region slug must not be one of these. */
+export const RESERVED_SEGMENTS: readonly string[] = ['assets', 'meetings', ...LOCALES];
+
 interface LayoutProps {
   locale: Locale;
   title: string;

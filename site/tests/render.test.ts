@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaItem, MeetingSummary, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../src/db/index.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
@@ -8,6 +8,7 @@ import { renderMeeting } from '../src/render/meeting.ts';
 const vote: VoteSummary = {
   id: 1,
   held_on: '2025-11-03',
+  organisation_slug: 'pirha',
   organisation_fi: 'Pirkanmaan hyvinvointialue',
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
@@ -19,6 +20,13 @@ const vote: VoteSummary = {
   stated_blank: 2,
   stated_absent: 2,
   source_url: 'https://example.org/m/1?a=1&b=2',
+};
+
+const pirha: Region = {
+  slug: 'pirha',
+  name_fi: 'Pirkanmaan hyvinvointialue',
+  name_sv: 'Birkalands välfärdsområde',
+  kind: 'county',
 };
 
 const overview = { organisations: 1, bodies: 1, meetings: 1, documents: 0, agendaItems: 0, voteCandidates: 0 };
@@ -36,20 +44,20 @@ describe('html', () => {
 
 describe('renderHome', () => {
   it('sets the language and marks the current locale', () => {
-    const page = renderHome('sv', { overview, votes: [], meetings: [] });
+    const page = renderHome('sv', { overview, votes: [], meetings: [], regions: [] });
     assert.match(page, /<html lang="sv-FI">/);
     assert.match(page, /href="\/sv\/"[^>]*aria-current="page">Svenska/);
     assert.match(page, /Inga omröstningsresultat har publicerats ännu\./);
   });
 
   it('shows the no-database message when the store is unreachable', () => {
-    const page = renderHome('en', { overview: null, votes: [], meetings: [] });
+    const page = renderHome('en', { overview: null, votes: [], meetings: [], regions: [] });
     assert.match(page, /Could not connect to the database/);
     assert.doesNotMatch(page, /stats-heading/);
   });
 
   it('renders votes escaped, with localised names and the sort script', () => {
-    const page = renderHome('sv', { overview, votes: [vote], meetings: [] });
+    const page = renderHome('sv', { overview, votes: [vote], meetings: [], regions: [] });
     assert.match(page, /Talousarvio &lt;2026&gt;/);
     assert.match(page, /href="https:\/\/example.org\/m\/1\?a=1&amp;b=2"/);
     assert.match(page, /Välfärdsområdesfullmäktige/);
@@ -60,6 +68,7 @@ describe('renderHome', () => {
 const meeting: MeetingSummary = {
   id: 7,
   held_on: '2025-11-03',
+  organisation_slug: 'pirha',
   organisation_fi: 'Pirkanmaan hyvinvointialue',
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
@@ -99,7 +108,7 @@ const items: AgendaItem[] = [
 
 describe('meetings', () => {
   it('lists meetings on the home page with links to their pages', () => {
-    const page = renderHome('sv', { overview, votes: [], meetings: [meeting] });
+    const page = renderHome('sv', { overview, votes: [], meetings: [meeting], regions: [pirha] });
     assert.match(page, /href="\/sv\/meetings\/7\/"/);
     assert.match(page, /Ojusterat protokoll/);
     assert.match(page, /<td class="num" data-sort="1">1<\/td>/);
@@ -130,9 +139,45 @@ describe('meetings', () => {
 
 describe('layout', () => {
   it('has the theme toggle, hidden until the script shows it, with labels in the page language', () => {
-    const page = renderHome('sv', { overview: null, votes: [], meetings: [] });
+    const page = renderHome('sv', { overview: null, votes: [], meetings: [], regions: [] });
     assert.match(page, /<button type="button" id="theme-toggle" class="icon-btn abs-right" hidden data-to-dark="Mörkt läge" data-to-light="Ljust läge">/);
     assert.match(page, /<script type="module" src="\/assets\/theme.js">/);
     assert.match(page, /classList.add\('night-mode'\)/);
+  });
+});
+
+describe('hero and regions', () => {
+  const other: MeetingSummary = { ...meeting, id: 8, organisation_slug: 'tampere', items: 5, vote_candidates: 4 };
+  const tampere: Region = { slug: 'tampere', name_fi: 'Tampere', name_sv: 'Tammerfors', kind: 'municipality' };
+
+  it('puts the hero with figures above the tables', () => {
+    const page = renderHome('fi', { overview, votes: [], meetings: [meeting], regions: [pirha] });
+    assert.ok(page.indexOf('class="hero"') < page.indexOf('id="meetings"'));
+    assert.match(page, /<dt>Kokoukset<\/dt><dd>1<\/dd>/);
+    assert.match(page, /<dt>Mahdolliset äänestykset<\/dt><dd>1<\/dd>/);
+  });
+
+  it('offers only the one region, selected, while there is one', () => {
+    const page = renderHome('sv', { overview, votes: [], meetings: [meeting], regions: [pirha] });
+    assert.match(page, /<label for="region">Område<\/label>/);
+    assert.match(page, /<option value="\/sv\/pirha\/" selected>Birkalands välfärdsområde<\/option>/);
+    assert.doesNotMatch(page, /Alla områden/);
+    assert.match(page, /region-select\.js/);
+  });
+
+  it('adds "all regions" once there are more, and filters a region page', () => {
+    const data = { overview, votes: [], meetings: [meeting, other], regions: [pirha, tampere] };
+    const home = renderHome('fi', data);
+    assert.match(home, /<option value="\/" selected>Kaikki alueet<\/option>/);
+    assert.match(home, /<dt>Kokoukset<\/dt><dd>2<\/dd>/);
+
+    const page = renderHome('fi', data, tampere);
+    assert.match(page, /<option value="\/tampere\/" selected>Tampere<\/option>/);
+    assert.match(page, /<dt>Kokoukset<\/dt><dd>1<\/dd>/);
+    assert.match(page, /<dt>Mahdolliset äänestykset<\/dt><dd>4<\/dd>/);
+    assert.match(page, /href="\/meetings\/8\/"/);
+    assert.doesNotMatch(page, /href="\/meetings\/7\/"/);
+    // The language switcher stays on the region.
+    assert.match(page, /href="\/sv\/tampere\/" lang="sv"/);
   });
 });
