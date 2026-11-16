@@ -1,0 +1,218 @@
+"""Adapter for CloudNC (Dynasty) publication sites, e.g. pirha.cloudnc.fi.
+
+Site structure (checked on pirha.cloudnc.fi, November 2026):
+
+- Body page ``/fi-FI/Toimielimet/<Body>``: every meeting of every year on one
+  page, under headings like "Pöytäkirjat 2025". Each meeting is a link
+  ``/fi-FI/Toimielimet/<Body>/Kokous_<D><M><YYYY>`` with text like
+  "Kokous 3.11.2025 Pöytäkirja" or "... Pöytäkirja (tarkastamaton)".
+- Meeting page: a download link for the whole minutes PDF
+  (``/download/noname/{GUID}/<id>``, link text "Lataa"), the attendee list,
+  and the agenda items (§) as links ``/fi-FI/content/<itemId>/<meetingId>``.
+- Item page: the item text (Perustelut, Ehdotus, Päätös, Kokouskäsittely ...)
+  and attachment links ``/download/noname/{GUID}/<id>``.
+
+The parser matches on URL patterns and link text only, never on CSS classes,
+because the markup was not inspected in detail. If the site changes layout,
+the tests in tests/test_cloudnc.py show what is expected.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import re
+from collections import deque
+from typing import Callable, Iterator
+from urllib.parse import urljoin, urlsplit
+
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+
+from ..http import PoliteClient
+from .base import DocumentRef, FetchedDocument, Meeting, Source
+
+log = logging.getLogger(__name__)
+
+MEETING_HREF = re.compile(r"/Toimielimet/[^/]+/Kokous_\d+/?$", re.IGNORECASE)
+ITEM_HREF = re.compile(r"/content/(\d+)/(\d+)/?$")
+DOWNLOAD_HREF = re.compile(r"/download/", re.IGNORECASE)
+DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
+SECTION_RE = re.compile(r"§\s*(\d+[a-z]?)", re.IGNORECASE)
+
+
+def _text(node) -> str:
+    return " ".join(node.text(separator=" ").split())
+
+
+def _parse_date(text: str) -> dt.date | None:
+    m = DATE_RE.search(text)
+    if not m:
+        return None
+    day, month, year = (int(g) for g in m.groups())
+    try:
+        return dt.date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _status_from_label(text: str) -> str:
+    low = text.lower()
+    if "pöytäkirja" in low:
+        return "minutes_unchecked" if "tarkastamaton" in low else "minutes"
+    if "esityslista" in low:
+        return "agenda"
+    return "unknown"
+
+
+_STATUS_RANK = {"minutes": 3, "minutes_unchecked": 2, "agenda": 1, "unknown": 0}
+
+
+def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
+    """Return the meetings linked from a body page, newest first as listed."""
+    tree = HTMLParser(html)
+    found: dict[str, Meeting] = {}
+    order: list[str] = []
+    for a in tree.css("a[href]"):
+        href = a.attributes.get("href") or ""
+        url = urljoin(page_url, href)
+        if not MEETING_HREF.search(urlsplit(url).path):
+            continue
+        label = _text(a)
+        held_on = _parse_date(label)
+        if held_on is None:
+            log.warning("No date in meeting link %r (%s)", label, url)
+            continue
+        meeting = Meeting(
+            source=source,
+            held_on=held_on,
+            source_url=url,
+            status=_status_from_label(label),
+            title=label,
+        )
+        prev = found.get(url)
+        if prev is None:
+            order.append(url)
+            found[url] = meeting
+        elif _STATUS_RANK[meeting.status] > _STATUS_RANK[prev.status]:
+            found[url] = meeting
+    return [found[u] for u in order]
+
+
+def parse_item_links(html: str, page_url: str) -> list[DocumentRef]:
+    """Agenda-item (§) links on a meeting or item page, in page order."""
+    tree = HTMLParser(html)
+    refs: dict[str, DocumentRef] = {}
+    for a in tree.css("a[href]"):
+        url = urljoin(page_url, a.attributes.get("href") or "")
+        if not ITEM_HREF.search(urlsplit(url).path):
+            continue
+        label = _text(a)
+        sec = SECTION_RE.search(label)
+        if url not in refs:
+            refs[url] = DocumentRef(
+                kind="item",
+                source_url=url,
+                title=label,
+                section_no=sec.group(1) if sec else None,
+            )
+    return list(refs.values())
+
+
+def parse_download_links(html: str, page_url: str, kind: str) -> list[DocumentRef]:
+    tree = HTMLParser(html)
+    refs: dict[str, DocumentRef] = {}
+    for a in tree.css("a[href]"):
+        url = urljoin(page_url, a.attributes.get("href") or "")
+        if not DOWNLOAD_HREF.search(urlsplit(url).path):
+            continue
+        if url not in refs:
+            refs[url] = DocumentRef(kind=kind, source_url=url, title=_text(a))
+    return list(refs.values())
+
+
+def _filename(content_disposition: str | None) -> str | None:
+    if not content_disposition:
+        return None
+    m = re.search(r"filename\*=(?:UTF-8'')?\"?([^\";]+)", content_disposition, re.I)
+    if not m:
+        m = re.search(r'filename="?([^";]+)', content_disposition, re.I)
+    return m.group(1).strip() if m else None
+
+
+class CloudNCAdapter:
+    platform = "cloudnc"
+
+    def __init__(self, client: PoliteClient) -> None:
+        self.client = client
+
+    def body_url(self, source: Source) -> str:
+        return urljoin(source.base_url.rstrip("/") + "/", source.body_path.lstrip("/"))
+
+    def list_meetings(self, source: Source) -> Iterator[Meeting]:
+        url = self.body_url(source)
+        resp = self.client.get(url)
+        for meeting in parse_body_page(resp.text, str(resp.url), source):
+            if source.since and meeting.held_on < source.since:
+                continue
+            yield meeting
+
+    def _get(self, ref: DocumentRef) -> FetchedDocument:
+        resp = self.client.get(ref.source_url)
+        return FetchedDocument(
+            ref=ref,
+            content=resp.content,
+            content_type=resp.headers.get("content-type", "").split(";")[0].strip(),
+            filename=_filename(resp.headers.get("content-disposition")),
+        )
+
+    def fetch_documents(
+        self,
+        meeting: Meeting,
+        skip: Callable[[str], bool] = lambda url: False,
+    ) -> Iterator[FetchedDocument]:
+        """Yield the meeting page, the whole-minutes file, every § page and
+        every attachment of the meeting.
+
+        ``skip(url)`` lets the caller avoid re-downloading binary files it
+        already has. HTML pages are always fetched because they are how
+        attachments are discovered.
+        """
+        page = self._get(DocumentRef(kind="meeting_page", source_url=meeting.source_url,
+                                     title=meeting.title))
+        yield page
+        html = page.content.decode("utf-8", errors="replace")
+
+        main_kind = "agenda" if meeting.status == "agenda" else "minutes"
+        seen_downloads: set[str] = set()
+        for ref in parse_download_links(html, meeting.source_url, main_kind):
+            seen_downloads.add(ref.source_url)
+            if not skip(ref.source_url):
+                yield self._get(ref)
+
+        # Walk the § list. Item pages repeat the meeting's § list, so any
+        # item the meeting page shows inline (not as a link) is still found.
+        meeting_ids = {m.group(2) for r in parse_item_links(html, meeting.source_url)
+                       if (m := ITEM_HREF.search(urlsplit(r.source_url).path))}
+        queue = deque(parse_item_links(html, meeting.source_url))
+        seen_items = {r.source_url for r in queue}
+        while queue:
+            ref = queue.popleft()
+            item = self._get(ref)
+            yield item
+            item_html = item.content.decode("utf-8", errors="replace")
+            for nxt in parse_item_links(item_html, ref.source_url):
+                m = ITEM_HREF.search(urlsplit(nxt.source_url).path)
+                if nxt.source_url in seen_items:
+                    continue
+                if meeting_ids and m and m.group(2) not in meeting_ids:
+                    continue  # links to other meetings' items
+                seen_items.add(nxt.source_url)
+                queue.append(nxt)
+            for att in parse_download_links(item_html, ref.source_url, "attachment"):
+                if att.source_url in seen_downloads:
+                    continue
+                seen_downloads.add(att.source_url)
+                att = DocumentRef(kind="attachment", source_url=att.source_url,
+                                  title=att.title, section_no=ref.section_no)
+                if not skip(att.source_url):
+                    yield self._get(att)

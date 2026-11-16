@@ -1,0 +1,18 @@
+# One row per body to collect. Adding a body on a known platform is a new
+# row here, not code (vahti-stack.md, section 3).
+#
+# since: earliest meeting date to collect. The MVP covers the current council
+# term only; the wellbeing-county councils elected in April 2025 started on
+# 1 June 2025. Override with --since on the command line.
+
+sources:
+  - id: pirha-aluevaltuusto
+    org: pirha
+    org_name_fi: Pirkanmaan hyvinvointialue
+    org_kind: county
+    platform: cloudnc
+    base_url: https://pirha.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
