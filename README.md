@@ -259,8 +259,9 @@ connection string (dashboard, Connect) and run `make db-migrate` and, once,
 stops the local one; its data stays in the `vahti-db` Docker volume (or in
 `data/postgres` for the native one).
 
-`make db-up` works with Docker Desktop, Colima, OrbStack and the like. Make
-does not read `~/.zshrc`, so if `docker info` fails it tries the active
+`make db-up` works with Docker Desktop, Colima, OrbStack and the like. If
+`docker info` fails with the current `DOCKER_HOST` (or none, as in a shell
+or editor that did not load `~/.zshrc`), it tries the active
 `docker context` and the usual sockets (`~/.colima/default/docker.sock`
 and others) by itself. If none answers it says so; with Colima, run
 `colima start` first. Without Docker, `brew install postgresql@17` and

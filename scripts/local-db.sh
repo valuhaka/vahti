@@ -24,8 +24,8 @@ say() { printf '%s\n' "$*" >&2; }
 
 # Make `docker` reach a daemon. Keeps a working DOCKER_HOST; otherwise tries
 # the active docker context, then the usual Colima, OrbStack, Rancher and
-# Podman sockets. Make runs recipes in /bin/sh, which does not read
-# ~/.zshrc, so DOCKER_HOST set only there would otherwise be missed.
+# Podman sockets, for shells or editors that did not load the DOCKER_HOST
+# from ~/.zshrc.
 find_docker() {
   if ! command -v docker >/dev/null 2>&1; then
     say "docker is not installed. Install Docker (e.g. 'brew install colima docker'),"
