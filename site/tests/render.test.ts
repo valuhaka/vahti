@@ -127,3 +127,12 @@ describe('meetings', () => {
     assert.doesNotMatch(page, /item-filter/);
   });
 });
+
+describe('layout', () => {
+  it('has the theme toggle, hidden until the script shows it, with labels in the page language', () => {
+    const page = renderHome('sv', { overview: null, votes: [], meetings: [] });
+    assert.match(page, /<button type="button" id="theme-toggle" class="icon-btn abs-right" hidden data-to-dark="Mörkt läge" data-to-light="Ljust läge">/);
+    assert.match(page, /<script type="module" src="\/assets\/theme.js">/);
+    assert.match(page, /classList.add\('night-mode'\)/);
+  });
+});

@@ -112,7 +112,7 @@ export function renderHome(locale: Locale, data: HomeData): string {
 
   const body = html`<h1>${t.home.title}</h1>
 <p class="lede">${t.home.intro}</p>
-<section aria-labelledby="meetings-heading">
+<section id="meetings" aria-labelledby="meetings-heading">
 <h2 id="meetings-heading">${t.meetings.heading}</h2>
 <p>${t.meetings.intro}</p>
 ${meetings}
