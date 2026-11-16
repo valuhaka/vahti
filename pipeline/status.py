@@ -1,0 +1,50 @@
+"""Print a short summary of a Vahti index: python -m pipeline.status data/vahti.sqlite"""
+
+from __future__ import annotations
+
+import sqlite3
+import sys
+from pathlib import Path
+
+
+def summary(db_path: Path) -> str:
+    if not db_path.exists():
+        return f"No index at {db_path}. Run `make backfill` first."
+    db = sqlite3.connect(db_path)
+    out: list[str] = []
+    rows = db.execute(
+        "SELECT o.slug, b.name_fi, count(m.id), min(m.held_on), max(m.held_on),"
+        " sum(m.collected_status IS NOT NULL)"
+        " FROM body b JOIN organisation o ON o.id = b.organisation_id"
+        " LEFT JOIN meeting m ON m.body_id = b.id GROUP BY b.id ORDER BY o.slug, b.name_fi"
+    ).fetchall()
+    out.append("Bodies:")
+    for slug, body, n, first, last, done in rows:
+        out.append(f"  {slug} / {body}: {n} meetings ({first} .. {last}), {done} collected")
+    kinds = db.execute(
+        "SELECT kind, count(*), sum(extracted_at IS NULL) FROM document GROUP BY kind ORDER BY kind"
+    ).fetchall()
+    out.append("Documents (total, waiting for extraction):")
+    for kind, n, pending in kinds:
+        out.append(f"  {kind:<13} {n:>6} {pending:>6}")
+    runs = db.execute(
+        "SELECT started_at, source, parsed, fetched, failed, error"
+        " FROM run_log ORDER BY id DESC LIMIT 5"
+    ).fetchall()
+    out.append("Last runs (meetings, new documents, failed):")
+    for started, source, parsed, fetched, failed, error in runs:
+        line = f"  {started} {source}: {parsed}, {fetched}, {failed}"
+        if error:
+            line += f"  error: {error[:120]}"
+        out.append(line)
+    db.close()
+    return "\n".join(out)
+
+
+def main() -> None:
+    path = Path(sys.argv[1] if len(sys.argv) > 1 else "data/vahti.sqlite")
+    print(summary(path))
+
+
+if __name__ == "__main__":
+    main()

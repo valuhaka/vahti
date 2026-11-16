@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS run_log (
 
 
 def _now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
 class Index:
@@ -164,8 +164,7 @@ class Index:
             " ON CONFLICT(slug) DO UPDATE SET name_fi=excluded.name_fi,"
             " platform=excluded.platform, base_url=excluded.base_url"
             " RETURNING id",
-            (source.org, source.org_name_fi, source.org_kind, source.platform,
-             source.base_url),
+            (source.org, source.org_name_fi, source.org_kind, source.platform, source.base_url),
         )
         org_id = cur.fetchone()[0]
         cur = self.db.execute(
@@ -199,20 +198,32 @@ class Index:
         self.db.commit()
 
     def has_url(self, meeting_id: int, source_url: str) -> bool:
-        return self.db.execute(
-            "SELECT 1 FROM document WHERE meeting_id = ? AND source_url = ? LIMIT 1",
-            (meeting_id, source_url),
-        ).fetchone() is not None
+        return (
+            self.db.execute(
+                "SELECT 1 FROM document WHERE meeting_id = ? AND source_url = ? LIMIT 1",
+                (meeting_id, source_url),
+            ).fetchone()
+            is not None
+        )
 
-    def add_document(self, meeting_id: int, doc: FetchedDocument, key: str,
-                     sha: str) -> bool:
+    def add_document(self, meeting_id: int, doc: FetchedDocument, key: str, sha: str) -> bool:
         cur = self.db.execute(
             "INSERT INTO document (meeting_id, kind, source_url, title, section_no,"
             " content_type, filename, r2_key, sha256, fetched_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(meeting_id, source_url, sha256) DO NOTHING",
-            (meeting_id, doc.ref.kind, doc.ref.source_url, doc.ref.title,
-             doc.ref.section_no, doc.content_type, doc.filename, key, sha, _now()),
+            (
+                meeting_id,
+                doc.ref.kind,
+                doc.ref.source_url,
+                doc.ref.title,
+                doc.ref.section_no,
+                doc.content_type,
+                doc.filename,
+                key,
+                sha,
+                _now(),
+            ),
         )
         self.db.commit()
         return cur.rowcount > 0
@@ -226,11 +237,11 @@ class Index:
         self.db.commit()
         return run_id
 
-    def finish_run(self, run_id: int, fetched: int, parsed: int, failed: int,
-                   error: str | None) -> None:
+    def finish_run(
+        self, run_id: int, fetched: int, parsed: int, failed: int, error: str | None
+    ) -> None:
         self.db.execute(
-            "UPDATE run_log SET finished_at=?, fetched=?, parsed=?, failed=?, error=?"
-            " WHERE id=?",
+            "UPDATE run_log SET finished_at=?, fetched=?, parsed=?, failed=?, error=? WHERE id=?",
             (_now(), fetched, parsed, failed, error, run_id),
         )
         self.db.commit()
