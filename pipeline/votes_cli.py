@@ -15,6 +15,7 @@ import logging
 import sys
 from pathlib import Path
 
+from . import db as dbmod
 from . import extract_votes, filter_votes
 from .explain import explain
 from .llm_backends import BACKENDS, make_backend
@@ -161,11 +162,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.cmd == "check":
         return _check(args)
-    db_path = args.data_dir / "vahti.sqlite"
-    if not db_path.exists():
-        print(f"No index at {db_path}. Run `make backfill` first.", file=sys.stderr)
+    if not dbmod.exists(args.data_dir):
+        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make backfill` first.",
+              file=sys.stderr)  # fmt: skip
         return 1
-    index = Index(db_path)
+    index = Index.open(args.data_dir)
     try:
         extract_votes.ensure_schema(index.db)
         if args.cmd == "extract":

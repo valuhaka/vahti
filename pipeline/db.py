@@ -1,0 +1,294 @@
+"""Database connections: Postgres (Supabase) or a local SQLite file.
+
+Every stage of the pipeline reads and writes one database. ``connect``
+picks it:
+
+- ``VAHTI_DATABASE_URL=postgresql://...`` (or ``postgres://``): Postgres,
+  for example a Supabase project or the local one from ``make db-up``. The
+  schema is the SQL files in ``supabase/migrations/``, applied on connect
+  when they have not been (``apply_migrations``) and recorded in
+  ``supabase_migrations.schema_migrations``, the table the Supabase CLI
+  uses, so ``supabase db push`` and this module agree on what has run.
+- Otherwise: the SQLite file ``<data dir>/vahti.sqlite``, with the schema
+  in ``raw_store.SCHEMA``. This is what the offline tests use, and it still
+  works for local runs without a database server.
+
+Both connections look like ``sqlite3.Connection``: ``execute`` with ``?``
+placeholders, ``executemany``, ``executescript``, ``commit``, and rows that
+can be read by position or by column name. SQL is written once in the
+subset both engines accept; the few differences go through the helpers at
+the bottom (``tables``, ``columns``, ``section_number``, ``joined_lines``).
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+from collections.abc import Iterable, Iterator, Sequence
+from pathlib import Path
+from typing import Any, Protocol
+
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "supabase" / "migrations"
+ENV = "VAHTI_DATABASE_URL"
+
+
+class Row(Protocol):
+    def __getitem__(self, key: int | str) -> Any: ...
+    def keys(self) -> list[str]: ...
+
+
+class Connection(Protocol):
+    dialect: str
+
+    def execute(self, sql: str, params: Sequence[Any] = ...) -> Any: ...
+    def executemany(self, sql: str, rows: Iterable[Sequence[Any]]) -> Any: ...
+    def executescript(self, script: str) -> Any: ...
+    def commit(self) -> None: ...
+    def rollback(self) -> None: ...
+    def close(self) -> None: ...
+
+
+def is_postgres_url(value: str | None) -> bool:
+    return bool(value) and re.match(r"^postgres(ql)?://", value.strip(), re.I) is not None
+
+
+def database_url() -> str | None:
+    """The Postgres URL from the environment, or None for SQLite."""
+    value = os.environ.get(ENV, "").strip()
+    return value if is_postgres_url(value) else None
+
+
+def describe(data_dir: Path) -> str:
+    """Where ``connect`` will go, for messages. Hides the password."""
+    url = database_url()
+    if url:
+        return re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", url)
+    return str(Path(data_dir) / "vahti.sqlite")
+
+
+# --- SQLite -------------------------------------------------------------------
+
+
+class SqliteConnection(sqlite3.Connection):
+    dialect = "sqlite"
+
+
+def connect_sqlite(path: Path) -> SqliteConnection:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, factory=SqliteConnection)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    return db
+
+
+# --- Postgres -----------------------------------------------------------------
+
+
+class PgRow(tuple):
+    """A row readable by position and by column name, like ``sqlite3.Row``."""
+
+    _names: tuple[str, ...] = ()
+
+    def __getitem__(self, key):  # type: ignore[override]
+        if isinstance(key, str):
+            try:
+                return tuple.__getitem__(self, self._names.index(key))
+            except ValueError:
+                raise IndexError(f"no such column: {key}") from None
+        return tuple.__getitem__(self, key)
+
+    def keys(self) -> list[str]:
+        return list(self._names)
+
+
+def _row_factory(cursor):
+    names = tuple(d.name for d in cursor.description or ())
+    cls = type("Row", (PgRow,), {"_names": names, "__slots__": ()})
+    return lambda values: cls(values)
+
+
+_TOKEN = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|--[^\n]*|\?|%")
+
+
+def to_pyformat(sql: str) -> str:
+    """``?`` placeholders to psycopg's ``%s``, and a literal ``%`` to ``%%``.
+    Quoted strings and comments are left alone."""
+
+    def sub(m: re.Match) -> str:
+        tok = m.group(0)
+        if tok == "?":
+            return "%s"
+        if tok == "%":
+            return "%%"
+        return tok
+
+    return _TOKEN.sub(sub, sql)
+
+
+def _clean(params: Sequence[Any]) -> tuple:
+    """Postgres text cannot hold NUL, which PDF text sometimes has; SQLite
+    keeps it. Drop it so both stores accept the same rows."""
+    return tuple(p.replace("\x00", "") if isinstance(p, str) else p for p in params)
+
+
+class PgCursor:
+    def __init__(self, cur) -> None:
+        self._cur = cur
+
+    @property
+    def rowcount(self) -> int:
+        return self._cur.rowcount
+
+    def fetchone(self):
+        return self._cur.fetchone() if self._cur.description else None
+
+    def fetchall(self):
+        return self._cur.fetchall() if self._cur.description else []
+
+    def __iter__(self) -> Iterator:
+        return iter(self.fetchall())
+
+
+class PgConnection:
+    """psycopg connection with the sqlite3-style surface the pipeline uses."""
+
+    dialect = "postgres"
+
+    def __init__(self, url: str) -> None:
+        import psycopg
+
+        # prepare_threshold=None: Supabase's transaction pooler (port 6543)
+        # does not support prepared statements.
+        self._conn = psycopg.connect(url, row_factory=_row_factory, prepare_threshold=None)
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> PgCursor:
+        cur = self._conn.cursor()
+        cur.execute(to_pyformat(sql), _clean(params))
+        return PgCursor(cur)
+
+    def executemany(self, sql: str, rows: Iterable[Sequence[Any]]) -> PgCursor:
+        cur = self._conn.cursor()
+        cur.executemany(to_pyformat(sql), [_clean(r) for r in rows])
+        return PgCursor(cur)
+
+    def executescript(self, script: str) -> None:
+        # Without parameters psycopg sends the text as is, several statements at once.
+        self._conn.execute(script)
+        self._conn.commit()
+
+    def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
+        """Bulk insert with COPY; returns the number of rows."""
+        n = 0
+        cols = ", ".join(columns)
+        with self._conn.cursor().copy(f"COPY {table} ({cols}) FROM STDIN") as copy:
+            for row in rows:
+                copy.write_row(_clean(row))
+                n += 1
+        return n
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def connect_postgres(url: str, *, migrate: bool = True) -> PgConnection:
+    db = PgConnection(url)
+    if migrate:
+        apply_migrations(db)
+    return db
+
+
+def migration_files(directory: Path = MIGRATIONS_DIR) -> list[Path]:
+    """``<version>_<name>.sql`` files in version order, as the Supabase CLI reads them."""
+    return sorted(p for p in directory.glob("*.sql") if re.match(r"^\d+_", p.name))
+
+
+def apply_migrations(db: PgConnection, directory: Path = MIGRATIONS_DIR) -> list[str]:
+    """Run the migrations not yet recorded; return their versions."""
+    db.executescript(
+        "CREATE SCHEMA IF NOT EXISTS supabase_migrations;"
+        " CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations"
+        " (version text NOT NULL PRIMARY KEY, statements text[], name text);"
+    )
+    done = {r[0] for r in db.execute("SELECT version FROM supabase_migrations.schema_migrations")}
+    applied = []
+    for path in migration_files(directory):
+        version, _, name = path.stem.partition("_")
+        if version in done:
+            continue
+        sql = path.read_text()
+        try:
+            db._conn.execute(sql)
+            db.execute(
+                "INSERT INTO supabase_migrations.schema_migrations (version, statements, name)"
+                " VALUES (?, ?, ?)",
+                (version, [sql], name),
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        applied.append(version)
+    return applied
+
+
+# --- choosing one ---------------------------------------------------------------
+
+
+def connect(data_dir: Path, *, migrate: bool = True) -> Connection:
+    """Postgres when VAHTI_DATABASE_URL is a Postgres URL, else
+    ``<data_dir>/vahti.sqlite``."""
+    url = database_url()
+    if url:
+        return connect_postgres(url, migrate=migrate)
+    return connect_sqlite(Path(data_dir) / "vahti.sqlite")
+
+
+def exists(data_dir: Path) -> bool:
+    """Whether there is a database to open (Postgres always counts)."""
+    return database_url() is not None or (Path(data_dir) / "vahti.sqlite").exists()
+
+
+# --- dialect helpers --------------------------------------------------------------
+
+
+def tables(db: Connection) -> set[str]:
+    if db.dialect == "postgres":
+        sql = "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+    else:
+        sql = "SELECT name FROM sqlite_master WHERE type = 'table'"
+    return {r[0] for r in db.execute(sql)}
+
+
+def columns(db: Connection, table: str) -> set[str]:
+    if db.dialect == "postgres":
+        rows = db.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = current_schema() AND table_name = ?",
+            (table,),
+        )
+        return {r[0] for r in rows}
+    return {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+
+
+def section_number(db: Connection, column: str) -> str:
+    """SQL for the leading number of a § like '12a', for sorting.
+
+    SQLite's CAST reads the leading digits; Postgres raises on '12a'."""
+    if db.dialect == "postgres":
+        return f"CAST(NULLIF(substring({column} from '^[0-9]+'), '') AS INTEGER)"
+    return f"CAST({column} AS INTEGER)"
+
+
+def joined_lines(db: Connection, column: str, order_by: str) -> str:
+    """Aggregate SQL joining ``column`` with newlines in ``order_by`` order."""
+    if db.dialect == "postgres":
+        return f"string_agg({column}, chr(10) ORDER BY {order_by})"
+    # SQLite keeps the order of the rows fed to the aggregate.
+    return f"group_concat({column}, char(10))"

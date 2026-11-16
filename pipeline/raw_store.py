@@ -7,12 +7,15 @@ Files are immutable and keyed by sha256: ``raw/{org}/{sha256}.{ext}``
 an ``R2RawStore`` with the same ``put``/``exists`` interface can be dropped in
 later without touching the adapters.
 
-``Index`` is the SQLite database every stage reads and writes
-(``data/vahti.sqlite``): the scraper's tables (organisation, body, meeting,
-document, run_log), the build step 2 tables (document_text, extraction,
-agenda_item) and the shared ``vote``/``ballot`` tables. Columns follow the
-schema in vahti-stack.md, section 4. ``document.extracted_at`` stays NULL:
-that is the queue the extraction step reads.
+``Index`` wraps the database every stage reads and writes: Postgres
+(Supabase) when ``VAHTI_DATABASE_URL`` is set, else ``data/vahti.sqlite``
+(see ``pipeline/db.py``). It holds the scraper's tables (organisation, body,
+meeting, document, run_log), the build step 2 tables (document_text,
+extraction, agenda_item) and the shared ``vote``/``ballot`` tables. Columns
+follow vahti-stack.md, section 4. ``SCHEMA`` below is the SQLite form; the
+Postgres form is ``supabase/migrations/``, and tests/test_postgres.py checks
+they match. ``document.extracted_at`` stays NULL: that is the queue the
+extraction step reads.
 """
 
 from __future__ import annotations
@@ -20,9 +23,9 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import mimetypes
-import sqlite3
 from pathlib import Path
 
+from . import db as dbmod
 from .adapters.base import FetchedDocument, Meeting, Source
 
 _EXT_BY_TYPE = {
@@ -231,23 +234,35 @@ def _now() -> str:
 _ADDED_COLUMNS = (("vote", "problems", "TEXT"),)
 
 
-def migrate(db: sqlite3.Connection) -> None:
-    """Bring an index written by an older version up to ``SCHEMA``."""
+def migrate(db: dbmod.Connection) -> None:
+    """Bring a SQLite index written by an older version up to ``SCHEMA``.
+    Postgres changes go in a new file under ``supabase/migrations/``."""
+    if db.dialect != "sqlite":
+        return
     for table, column, definition in _ADDED_COLUMNS:
-        have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        have = dbmod.columns(db, table)
         if have and column not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     db.commit()
 
 
 class Index:
-    def __init__(self, path: Path) -> None:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.executescript(SCHEMA)
-        migrate(self.db)
+    """The pipeline's database. ``Index(path)`` opens a SQLite file;
+    ``Index.open(data_dir)`` follows ``VAHTI_DATABASE_URL`` (pipeline/db.py)."""
+
+    def __init__(self, path: Path | None = None, *, db: dbmod.Connection | None = None) -> None:
+        if db is None:
+            if path is None:
+                raise TypeError("Index needs a SQLite path or a connection")
+            db = dbmod.connect_sqlite(path)
+        self.db = db
+        if db.dialect == "sqlite":
+            db.executescript(SCHEMA)
+            migrate(db)
+
+    @classmethod
+    def open(cls, data_dir: Path) -> Index:
+        return cls(db=dbmod.connect(data_dir))
 
     def close(self) -> None:
         self.db.close()
@@ -281,7 +296,7 @@ class Index:
         self.db.commit()
         return body_id
 
-    def upsert_meeting(self, body_id: int, meeting: Meeting) -> sqlite3.Row:
+    def upsert_meeting(self, body_id: int, meeting: Meeting) -> dbmod.Row:
         self.db.execute(
             "INSERT INTO meeting (body_id, held_on, source_url, listed_status)"
             " VALUES (?, ?, ?, ?)"

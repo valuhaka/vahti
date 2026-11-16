@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import sqlite3
 from dataclasses import dataclass, field
+
+from .db import Connection
 
 CHOICES = ("yes", "no", "blank", "absent")
 
@@ -104,7 +105,7 @@ def _now() -> str:
 
 
 def save_vote(
-    db: sqlite3.Connection,
+    db: Connection,
     agenda_item_id: int,
     vote: Vote,
     *,
@@ -174,7 +175,7 @@ def save_vote(
 
 
 def save_votes(
-    db: sqlite3.Connection,
+    db: Connection,
     agenda_item_id: int,
     votes: list[Vote],
     *,

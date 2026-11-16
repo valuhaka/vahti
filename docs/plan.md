@@ -17,7 +17,7 @@ Last updated: 16 November 2026.
 | – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
 | 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
 | – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
-| – | Move the store to Postgres (Supabase): schema, migrations, pipeline on `DATABASE_URL`, SQLite import | Proposed, waiting for a go-ahead |
+| – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `make db-up`, SQLite import | In review |
 | 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
@@ -28,18 +28,17 @@ Last updated: 16 November 2026.
 
 These differ from, or narrow down, the target design in the stack doc.
 
-- **Local first.** Everything runs on the person's own machine against one
-  SQLite file, `data/vahti.sqlite`, with raw files under `data/raw/`. The
-  VPS, Cloudflare R2 and Supabase in the stack doc are for later; nothing
-  paid or hosted is set up yet, and none will be without asking first.
+- **Local first.** Everything runs on the person's own machine, with raw
+  files under `data/raw/`. The VPS and Cloudflare R2 in the stack doc are
+  for later; nothing paid or hosted is set up without asking first.
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
   `make backfill` and the step 2 commands on their machine.
-- **Postgres is the target store** (Supabase is Postgres). Until the move,
-  the pipeline writes SQLite and the site reads either (`VAHTI_DATABASE_URL`).
-  The schema follows the stack doc so the move is a copy; additions are
-  recorded in `pipeline/raw_store.py` (`SCHEMA`). Site queries stay in the
-  SQL both engines accept.
+- **The database is Postgres, built for Supabase** (decided 16 November
+  2026). `VAHTI_DATABASE_URL=postgresql://...` points the pipeline and the
+  site at it: the local one from `make db-up`, or the Supabase project.
+  Without it, both fall back to the SQLite file `data/vahti.sqlite`, which
+  the offline tests use. See "Database" below.
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
   Makefile. Every new command gets a Make target.
 - **Site: plain HTML, CSS and TypeScript with npm.** No framework, no bundler
@@ -85,6 +84,60 @@ These differ from, or narrow down, the target design in the stack doc.
   the old tables.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
+
+## Database: Postgres for Supabase (in review)
+
+- **Schema**: `supabase/migrations/<timestamp>_<name>.sql`, the Supabase CLI
+  layout. `make db-migrate` (`vahti-db migrate`, `pipeline/db.py`) applies
+  the files not yet run and records them in
+  `supabase_migrations.schema_migrations`, the table the CLI uses, so
+  `supabase db push` and `make db-migrate` agree. Every pipeline command
+  that connects to Postgres applies pending migrations first. A schema
+  change is a new migration file plus the same change to the SQLite schema
+  in `raw_store.py`; `tests/test_postgres.py` fails if the two differ.
+- **Types** stay as in SQLite where code depends on them: dates and times
+  are ISO text, JSON lists are text, flags are 0/1, ids are `integer`
+  identities (postgres.js reads `bigint` as a string). Converting to `date`,
+  `timestamptz` and `jsonb` is a later migration once both stores are no
+  longer needed.
+- **Supabase API**: row level security is on for every table. The
+  published tables (organisation, body, meeting, document, agenda_item,
+  vote, ballot) have a read-only policy for `anon` and `authenticated`;
+  working tables (text, cache, logs) none. The pipeline and the site build
+  connect as a database role, not through the API.
+- **Pipeline**: `pipeline/db.py` gives Postgres (psycopg 3) the same
+  surface as `sqlite3` (`?` placeholders, rows by name or position), so
+  each SQL statement is written once. The few differences (table lists,
+  sorting § numbers like `12a`, joining page texts) are helpers there. NUL
+  characters from PDFs are dropped, since Postgres text cannot hold them.
+  Prepared statements are off, for Supabase's transaction pooler.
+- **Local development**: `make db-up` starts `postgres:17` in Docker on
+  port 54322 (user and password `postgres`, the same as `supabase start`)
+  and applies the migrations; `export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres`.
+  `npx supabase start` works too (`supabase/config.toml`). With Colima,
+  `make db-up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
+  then the docker context, then the known Colima/OrbStack/Rancher paths)
+  and says `colima start` when it is down. `make db-up-native` needs no
+  Docker: it runs a cluster in `data/postgres` from Homebrew's
+  `postgresql@17` on the same port and URL.
+- **Import**: `make db-import` copies `data/vahti.sqlite` into an empty
+  database, keeping ids, and moves the identity sequences past them
+  (`make db-import-replace` empties the tables first). The uploaded file
+  of 16 November (12 meetings, 1,095 documents, 6,378 text pages, 200
+  items, 9 votes, 711 ballots) imports in under a second; `make status`,
+  `make votes`, `make split filter`, `make extract-votes BACKEND=rules`
+  and `make site-build` then ran against Postgres with the same results.
+- **SQLite stays as a fallback** for offline tests and quick local runs.
+  It can go once nothing depends on it.
+- **Tests**: `tests/test_postgres.py` runs when `VAHTI_TEST_DATABASE_URL`
+  is set (CI starts a `postgres:17` service): schema parity, steps 2 and 3
+  on Postgres giving the same rows as on SQLite, import, NUL handling.
+
+To connect the Supabase project: in the dashboard, Connect, copy the
+session pooler connection string (port 5432; IPv4), then
+`export VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'`,
+`make db-migrate` and `make db-import`. The site build can use the same
+URL, or a read-only role.
 
 ## Step 1: adapter and raw store (done)
 
@@ -345,7 +398,7 @@ Extraction implications for step 3 and 5:
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
 - **5. Schema, roster, loading.** `party`, `person`, `term`, `seat`, `vote`,
   `ballot`, `correction`; seed `seat` from Ministry of Justice election
-  results; link ballots to people. Move the store to Postgres (Supabase).
+  results; link ballots to people.
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
 - **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies

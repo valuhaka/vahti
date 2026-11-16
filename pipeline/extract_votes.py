@@ -59,11 +59,12 @@ import hashlib
 import json
 import logging
 import re
-import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import db as dbmod
+from .db import Connection, Row
 from .filter_votes import vote_spans
 from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
 from .raw_store import SCHEMA as RAW_SCHEMA
@@ -150,8 +151,11 @@ TEXT>>>
 """
 
 
-def ensure_schema(db: sqlite3.Connection) -> None:
-    """Step 3 tables, on top of ``raw_store.SCHEMA`` (which has ``vote``)."""
+def ensure_schema(db: Connection) -> None:
+    """Step 3 tables, on top of ``raw_store.SCHEMA`` (which has ``vote``).
+    On Postgres they come with the migrations, so there is nothing to do."""
+    if db.dialect != "sqlite":
+        return
     db.executescript(RAW_SCHEMA)
     migrate(db)
     db.executescript(SCHEMA)
@@ -159,10 +163,10 @@ def ensure_schema(db: sqlite3.Connection) -> None:
     _move_legacy_votes(db)
 
 
-def _move_legacy_votes(db: sqlite3.Connection) -> None:
+def _move_legacy_votes(db: Connection) -> None:
     """Copy ``extracted_vote``/``extracted_ballot`` (written by the first
     version of this step) into ``vote``/``ballot``, then drop them."""
-    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    tables = dbmod.tables(db)
     if "extracted_vote" not in tables:
         return
     old = db.execute(
@@ -331,9 +335,7 @@ def _pack(segments: list[tuple[str, list[str]]], max_chars: int) -> list[str]:
     return chunks
 
 
-def build_input(
-    db: sqlite3.Connection, item: sqlite3.Row, max_chars: int = DEFAULT_MAX_CHARS
-) -> ItemInput:
+def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -> ItemInput:
     segments: list[tuple[str, list[str]]] = [("", excerpt(current_handling(item["text"])))]
     doc_ids = [item["document_id"]]
     for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
@@ -401,7 +403,7 @@ class VoteStats:
 
 
 def queue(
-    db: sqlite3.Connection,
+    db: Connection,
     *,
     redo: Iterable[str] = (),
     force: bool = False,
@@ -420,7 +422,7 @@ def queue(
         " JOIN body b ON b.id = m.body_id"
         " LEFT JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
         " WHERE ai.vote_candidate = 1"
-        " ORDER BY m.held_on, CAST(ai.section_no AS INTEGER), ai.id"
+        f" ORDER BY m.held_on, {dbmod.section_number(db, 'ai.section_no')}, ai.id"
     ).fetchall()
     out: list[ItemInput] = []
     for row in rows:
@@ -441,11 +443,12 @@ def queue(
     return out
 
 
-def skipped_report(db: sqlite3.Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
+def skipped_report(db: Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
     """Why candidates were not queued: one line for an empty run."""
     ensure_schema(db)
     n_items, n_cand = db.execute(
-        "SELECT count(*), coalesce(sum(vote_candidate = 1), 0) FROM agenda_item"
+        "SELECT count(*), coalesce(sum(CASE WHEN vote_candidate = 1 THEN 1 ELSE 0 END), 0)"
+        " FROM agenda_item"
     ).fetchone()
     if not n_items:
         return "no agenda items: run `make process` first"
@@ -466,13 +469,13 @@ def skipped_report(db: sqlite3.Connection, max_chars: int = DEFAULT_MAX_CHARS) -
     )
 
 
-def _cached(db: sqlite3.Connection, key: str) -> str | None:
+def _cached(db: Connection, key: str) -> str | None:
     row = db.execute("SELECT response FROM llm_cache WHERE key = ?", (key,)).fetchone()
     return row[0] if row else None
 
 
 def _record(
-    db: sqlite3.Connection,
+    db: Connection,
     inp: ItemInput,
     backend: Backend,
     status: str,
@@ -541,14 +544,18 @@ def _record(
 
 def _store_reply(db, backend: Backend, key: str, prompt: str, raw: str, seconds: float) -> None:
     db.execute(
-        "INSERT OR REPLACE INTO llm_cache (key, backend, prompt_version, prompt_sha256,"
-        " response, duration_s, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO llm_cache (key, backend, prompt_version, prompt_sha256,"
+        " response, duration_s, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(key) DO UPDATE SET backend=excluded.backend,"
+        " prompt_version=excluded.prompt_version, prompt_sha256=excluded.prompt_sha256,"
+        " response=excluded.response, duration_s=excluded.duration_s,"
+        " created_at=excluded.created_at",
         (key, backend.cache_id, PROMPT_VERSION, _sha(prompt), raw, seconds, _now()),
     )
 
 
 def run(
-    db: sqlite3.Connection,
+    db: Connection,
     backend: Backend,
     *,
     redo: Iterable[str] = (),
@@ -649,7 +656,7 @@ def run(
     return stats
 
 
-def list_votes(db: sqlite3.Connection, status: str | None = None, limit: int | None = None):
+def list_votes(db: Connection, status: str | None = None, limit: int | None = None):
     ensure_schema(db)
     sql = (
         "SELECT m.held_on, ai.section_no, v.seq, v.question, v.stated_yes, v.stated_no,"
@@ -664,7 +671,7 @@ def list_votes(db: sqlite3.Connection, status: str | None = None, limit: int | N
     if status:
         sql += " AND v.status = ?"
         params.append(status)
-    sql += " ORDER BY m.held_on DESC, CAST(ai.section_no AS INTEGER), v.seq"
+    sql += f" ORDER BY m.held_on DESC, {dbmod.section_number(db, 'ai.section_no')}, v.seq"
     if limit:
         sql += f" LIMIT {int(limit)}"
     out = []

@@ -5,6 +5,10 @@
 # Build step 3 targets (extract-votes, votes) send vote-candidate items to an
 # agent CLI; BACKEND=codex by default, BACKEND=rules needs no model.
 # The site (site/) is TypeScript managed with npm; its targets start with site-.
+#
+# Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
+# else DATA_DIR/vahti.sqlite. Every pipeline target and the site follow it.
+# `make db-up` starts a local Postgres and prints the URL to export.
 
 SOURCE   ?= pirha-aluevaltuusto
 DATA_DIR ?= data
@@ -19,6 +23,15 @@ BACKFILL := $(UV) run vahti-backfill --data-dir $(DATA_DIR)
 PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
 VOTES    := $(UV) run vahti-votes --data-dir $(DATA_DIR)
 VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
+DBCLI    := $(UV) run vahti-db
+
+# Local Postgres for development: the same port and credentials as
+# `supabase start`, so either one works with LOCAL_DB_URL.
+DB_CONTAINER ?= vahti-db
+DB_IMAGE     ?= postgres:17
+LOCAL_DB_URL := postgresql://postgres:postgres@localhost:54322/postgres
+LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
+  NATIVE_DIR=$(DATA_DIR)/postgres bash scripts/local-db.sh
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
@@ -26,7 +39,8 @@ VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
         sources status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
         extract-votes extract-votes-dry votes votes-review votes-check explain-item \
-        site-setup site-dev site-build site-preview site-check
+        site-setup site-dev site-build site-preview site-check \
+        db-up db-up-native db-down _db-ready db-migrate db-import db-import-replace db-psql
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
 # (for example to a Postgres URL).
@@ -83,7 +97,7 @@ sources: ## List configured sources
 	@$(UV) run python -c "from pipeline.backfill import load_sources; \
 	  [print(f'{k:<24} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}') for k, s in load_sources().items()]"
 
-status: ## Summarise what is in DATA_DIR/vahti.sqlite
+status: ## Summarise what is in the database (VAHTI_DATABASE_URL or DATA_DIR/vahti.sqlite)
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite
 
 process: ## Step 2: extract text, split into § items, flag votes (offline)
@@ -121,6 +135,34 @@ explain-item: ## Show what is stored for one item: ITEM="<page URL or content id
 
 votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatGPT)
 	$(VOTES) check $(VOTE_BACKEND)
+
+db-up: ## Start a local Postgres in Docker (Desktop, Colima, ...) on :54322 and migrate
+	@$(LOCAL_DB) docker-up
+	@$(MAKE) --no-print-directory _db-ready
+
+db-up-native: ## Same without Docker: Postgres from Homebrew (brew install postgresql@17)
+	@$(LOCAL_DB) native-up
+	@$(MAKE) --no-print-directory _db-ready
+
+db-down: ## Stop the local Postgres (Docker or native; the data is kept)
+	@$(LOCAL_DB) down
+
+_db-ready:
+	@VAHTI_DATABASE_URL=$(LOCAL_DB_URL) $(DBCLI) migrate
+	@echo "Local Postgres is up. Use it with:"
+	@echo "  export VAHTI_DATABASE_URL=$(LOCAL_DB_URL)"
+
+db-migrate: ## Apply supabase/migrations to VAHTI_DATABASE_URL (local or Supabase)
+	$(DBCLI) migrate
+
+db-import: ## One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (target must be empty)
+	$(DBCLI) import $(DATA_DIR)/vahti.sqlite $(ARGS)
+
+db-import-replace: ## As db-import, but empties the target's Vahti tables first
+	$(DBCLI) import --replace $(DATA_DIR)/vahti.sqlite $(ARGS)
+
+db-psql: ## Open psql on VAHTI_DATABASE_URL
+	psql "$$VAHTI_DATABASE_URL"
 
 site-setup: ## Install the site's npm dependencies from package-lock.json
 	npm --prefix site ci

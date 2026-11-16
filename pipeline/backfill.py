@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         p.error("set a contact email with --contact or VAHTI_CONTACT")
 
     store = LocalRawStore(args.data_dir)
-    index = Index(args.data_dir / "vahti.sqlite")
+    index = Index.open(args.data_dir)
     failed = 0
     with PoliteClient(args.contact) as client:
         for sid in wanted:

@@ -10,6 +10,7 @@ import logging
 import sys
 from pathlib import Path
 
+from . import db as dbmod
 from . import extract_text, filter_votes, split_items
 from .raw_store import Index
 
@@ -43,7 +44,7 @@ def candidates(db, limit: int | None = None) -> list[str]:
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
         " JOIN document d ON d.id = ai.document_id"
         " WHERE ai.vote_candidate = 1"
-        " ORDER BY m.held_on DESC, CAST(ai.section_no AS INTEGER)"
+        f" ORDER BY m.held_on DESC, {dbmod.section_number(db, 'ai.section_no')}"
     )
     if limit:
         sql += f" LIMIT {int(limit)}"
@@ -86,11 +87,11 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(levelname)s %(name)s: %(message)s",
     )
-    db_path = args.data_dir / "vahti.sqlite"
-    if not db_path.exists():
-        print(f"No index at {db_path}. Run `make backfill` first.", file=sys.stderr)
+    if not dbmod.exists(args.data_dir):
+        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make backfill` first.",
+              file=sys.stderr)  # fmt: skip
         return 1
-    index = Index(db_path)
+    index = Index.open(args.data_dir)
     try:
         if args.cmd in ("extract", "all"):
             _extract(index, args)
