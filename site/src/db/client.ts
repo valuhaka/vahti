@@ -21,6 +21,8 @@ export interface SqlClient {
   all<T>(sql: string, params?: readonly SqlParam[]): Promise<T[]>;
   /** Whether a table exists, so queries can skip tables the pipeline has not created yet. */
   hasTable(name: string): Promise<boolean>;
+  /** Whether a table has a column, for columns added after a table first shipped. */
+  hasColumn(table: string, column: string): Promise<boolean>;
   close(): Promise<void>;
 }
 

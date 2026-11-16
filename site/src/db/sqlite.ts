@@ -19,6 +19,10 @@ export function openSqlite(path: string): SqlClient {
         .get(name);
       return row !== undefined;
     },
+    async hasColumn(table: string, column: string) {
+      const row = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column);
+      return row !== undefined;
+    },
     async close() {
       db.close();
     },

@@ -12,10 +12,13 @@ Last updated: 16 November 2026.
 |---|---|---|
 | 1 | Adapter + raw store for one platform; backfill one county council | Done (PRs 1, 3) |
 | – | Site skeleton: fi/sv/en landing page reading the same database | Done (PRs 4, 5) |
-| – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | In review |
+| – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | Done |
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
-| – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | In review |
-| 3 | Hand-label 100 votes; local inference server; benchmark models; measure accuracy and vote density | Next |
+| – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
+| 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
+| – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
+| – | Move the store to Postgres (Supabase): schema, migrations, pipeline on `DATABASE_URL`, SQLite import | Proposed, waiting for a go-ahead |
+| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
@@ -32,8 +35,11 @@ These differ from, or narrow down, the target design in the stack doc.
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
   `make backfill` and the step 2 commands on their machine.
-- **Schema follows the stack doc** so that moving to Postgres in step 5 is a
-  copy. Additions are recorded in `pipeline/raw_store.py` (`SCHEMA`).
+- **Postgres is the target store** (Supabase is Postgres). Until the move,
+  the pipeline writes SQLite and the site reads either (`VAHTI_DATABASE_URL`).
+  The schema follows the stack doc so the move is a copy; additions are
+  recorded in `pipeline/raw_store.py` (`SCHEMA`). Site queries stay in the
+  SQL both engines accept.
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
   Makefile. Every new command gets a Make target.
 - **Site: plain HTML, CSS and TypeScript with npm.** No framework, no bundler
@@ -62,6 +68,21 @@ These differ from, or narrow down, the target design in the stack doc.
   browser link colours, system colours for light and dark mode.
 - **Branch names put the head noun first**: `claude/<noun>-<qualifier>`,
   e.g. `claude/extraction-step2`, `claude/site-items`.
+- **Vote extraction runs through an agent CLI, not an API key.** The default
+  backend is `codex exec` signed in with ChatGPT, so it uses the plan's Codex
+  usage. API-key variables are removed from the CLI's environment and an
+  API-key login is refused unless `--allow-api-key` is passed. Backends are
+  pluggable (`codex`, `claude`, any `command`, and a no-model `rules`
+  baseline); a local OpenAI-compatible server can be added as one more.
+- **Step 3 writes the shared `vote` and `ballot` tables.** Every vote found
+  is saved with `extracted_by` = the backend, `status` `valid` or
+  `needs_review`, and the failed checks in `vote.problems`; a re-run replaces
+  the item's extracted votes but never rows with `extracted_by = 'source'`.
+  Per-item provenance (input hash, model, prompt version, cache key) stays in
+  `vote_extraction`. The first version of step 3 had its own
+  `extracted_vote`/`extracted_ballot` tables; opening such a database with
+  any `vahti-votes` command (`make votes`) moves those rows over and drops
+  the old tables.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
 
@@ -96,10 +117,16 @@ each also has its own target. All stages are safe to re-run.
    "39 § mukaan". Rows are upserted, so ids stay stable.
 3. **Filter** (`pipeline/filter_votes.py`, `make filter`). Sets
    `agenda_item.vote_candidate` when the item text or one of its attachments
-   matches `äänest…`, `äänin`, `omröst…`, `röstade`, `röster`, or `JAA` / `EI`
-   in capitals. Tuned for recall: a false positive costs one LLM call, a
-   miss loses a vote. Matched terms and attachment ids are stored with the
-   item. `make candidates` lists the flagged items.
+   has wording that records a vote actually held: "äänestyksessä annettiin",
+   "suoritetussa äänestyksessä", "äänestettiin", "jaa-ääniä", "äänin 52-27",
+   "JAA 52", "omröstningen verkställdes", "med 52 röster mot 27", or a
+   roll call of at least three lines ending in JAA / EI / TYHJÄ / POISSA.
+   The first version matched any form of "äänest…" and a bare capital EI;
+   on the real Pirha data that flagged the rules of procedure
+   (hallintosääntö, which describes voting at length) and budget tables,
+   and 11 of 13 candidates were hundreds of pages long. Matched terms
+   (digits shown as N) and attachment ids are stored with the item.
+   `make candidates` lists the flagged items.
 
 What to check on the first real run:
 
@@ -120,7 +147,25 @@ and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
 votes are labelled as unchecked keyword matches. Run `make process` then
 `make site-dev` to see real data.
 
-## Multiple sources: LUVN and Eduskunta (in review)
+### Site view of votes (in review)
+
+The site reads `vote` and `ballot`, so step 3 votes and Eduskunta votes show
+the same way. Rejected votes are left out; `needs_review` votes are shown
+with a "to check" mark and the failed checks.
+
+- **Home, level and region pages**: a votes count in the hero, a votes
+  column in the meetings table, and the 30 latest votes (date, body, §,
+  question, yes/no/blank/absent) linking to the vote on its meeting page.
+- **Meeting page**: a list of the meeting's votes with their counts at the
+  top, and under each § a block per vote: what yes and no meant, the counts,
+  the result, the quote from the minutes, and the named ballots grouped by
+  choice. Counts are as stated in the minutes; a count the minutes omit is
+  tallied from the ballots, or shown as a dash if there are none.
+- Tested against the database uploaded on 16 November 2026 (12 Pirha
+  meetings, 9 votes in two meetings, 711 ballots) after `make votes` moved
+  its `extracted_vote` rows into `vote`.
+
+## Multiple sources: LUVN and Eduskunta (done)
 
 **LUVN** (Länsi-Uudenmaan hyvinvointialue) publishes on a Dynasty 10
 "tietopalvelu" site, `luhva-d10julk.oncloudos.com`, not CloudNC. The new
@@ -170,21 +215,97 @@ Not done yet: Swedish vote titles are kept in the raw JSON but not in
 `yes_means`/`no_means` are empty because the vote table doesn't state them
 (they are in the minutes text).
 
-## Step 3: labelling and model benchmark (next)
+## Step 3a: automated vote extraction (in review)
+
+`make extract-votes` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
+every item with `vote_candidate = 1`, joins the item text with the text of the
+attachments that matched the filter, and sends one prompt per item to a
+backend (`pipeline/llm_backends.py`).
+
+- **Contract.** `pipeline/config/vote_output.schema.json`: `{"votes": [...]}`,
+  each vote in the shape of stack doc section 5. The same file is given to the
+  CLI (`codex exec --output-schema`, `claude -p --json-schema`) and used to
+  validate the reply, so the two cannot drift.
+- **Checks** (`pipeline/vote_schema.py`), on every vote: ballots tally to the
+  stated counts (rule 1); `source_quote` occurs verbatim in the input,
+  ignoring whitespace (rule 3); each name appears once per vote, a stand-in
+  for the roster match (rule 2) until step 5. A failure sets the vote to
+  `needs_review` with the reasons.
+- **Codex invocation.** `codex exec --ephemeral --skip-git-repo-check
+  --sandbox read-only --cd <empty temp dir> --output-schema <file>
+  --output-last-message <file> -` with the prompt on stdin. Checked against
+  codex-cli 0.169.0's `--help`. `make votes-check` runs `codex login status`.
+- **No double billing.** Every reply that parses is cached in `llm_cache`,
+  keyed by backend, model, prompt version, schema and prompt. An item is
+  skipped when its input hash and prompt version are unchanged; `--redo
+  STATUS` or `--force` re-run it, and the cache still answers if nothing
+  changed. Bad replies and errors are not cached.
+- **Long items are cut, not skipped.** A document over 8,000 characters is
+  reduced to its opening lines plus about 2,500 characters before and 3,000
+  after each vote match, with `[…]` for the gaps. If that is still over
+  40,000 characters (`--max-chars`) it goes out as several prompts and the
+  votes are combined. The first version skipped anything over 60,000
+  characters as `too_long`; changing the prompt version to `votes-v2`
+  queues those items again automatically.
+- **Dry run.** `make extract-votes-dry` counts calls, cache hits and prompt
+  size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
+- **Provenance.** `vote_extraction` records, per item, the input hash, the
+  documents sent, backend, model, prompt version and cache key; each
+  `vote` row carries the backend in `extracted_by`,
+  and links to the item, whose `document_id` is the source page.
+- **Tested offline** with the step 2 fixtures, the `rules` backend and
+  stand-in `codex` and `claude` executables. Not yet run against the real
+  Codex CLI.
+
+What to check on the first real run:
+
+- `make filter` first, so the stricter filter decides the candidates, then
+  `make extract-votes LIMIT=5`, `make votes` and
+  `make votes-review`: are the counts and quotes right against the source
+  links? How long is one call, and how much of the Codex allowance did five
+  use?
+- If many replies are `invalid_output`, look at `vote_extraction.error`; the
+  reply is kept there.
+- Whether reasoning effort can be lowered without losing accuracy
+  (`ARGS="--backend-arg=-c --backend-arg=model_reasoning_effort=low"`).
+
+### First real run (16 November 2026)
+
+On the Pirha backfill (12 meetings, 200 items) nothing reached Codex. Three
+bugs, found with the database the person uploaded:
+
+- **Item text was the wrong part of the page.** CloudNC prints the heading
+  as "§" and "33" on separate lines, so `item_body` missed it and cut from
+  the "Käsitellyt asiat" list of the meeting's other items at the foot of the
+  page, which repeats "§ 33 …". Many items were just that list, which is
+  also what the site showed. Fixed: the heading may span lines, and the
+  list is cut off. Re-run `make split` (or `make process`).
+- **The filter flagged the wrong items** (see step 2). With the item text
+  fixed, 30 of 200 items are candidates, 29 of them with CloudNC's
+  "Äänestystulokset" block.
+- **Board votes.** A council item page starts with the board's earlier
+  handling ("Aikaisempi käsittely"), often with its own vote. That part is
+  now left out of the prompt (`current_handling`), and the prompt names
+  the body and date.
+
+Also fixed: item links with a `#fragment` were collected as separate items
+(440 of 682 item downloads). The extra rows already stored are ignored by
+the splitter; new backfills fetch each page once.
+
+With these fixes the `rules` backend alone reads 42 votes in 25 items, all
+with ballots that tally to the stated counts and a verbatim quote. Codex
+adds the question and what yes and no meant. A Codex dry run is 30 calls,
+about 200,000 prompt characters (about 50,000 tokens).
+
+## Step 3b: labelling and benchmark (next)
 
 - Export the flagged items to `eval/` as JSONL (item text plus vote-list
-  attachment text) and hand-label about 100 votes in the output contract of
-  stack doc section 5.
-- Run an OpenAI-compatible local server on the GPU machine (llama.cpp or
-  vLLM) and benchmark two or three open-weights models on the labelled set,
-  with schema-constrained JSON output.
-- Implement the three validation rules from stack doc section 5. Rule 2
-  (roster check) needs the roster; until step 5 it can only check that names
-  repeat consistently across a meeting.
-- Measure: validation pass rate per model, and votes per representative per
-  year from the candidate counts.
-- Using a frontier API for labelling or escalation costs money (budget doc:
-  5 to 15 € one-time); ask before setting it up.
+  attachment text) and hand-label about 100 votes in the output contract.
+- Compare backends on the labelled set: Codex, the `rules` baseline, and if
+  wanted a local open-weights model behind an OpenAI-compatible server
+  (llama.cpp or vLLM) added as a backend.
+- Measure validation pass rate and accuracy per backend, and votes per
+  representative per year from the candidate counts.
 
 ### Representative page (mock-up)
 
@@ -201,15 +322,15 @@ in `site/src/db/types.ts` (`Person`, `PersonSeat`, `PersonLink`,
 | Email, homepage 1, homepage 2, … | today `person.email`, `person.website` (one each) | replace with `person_link (person_id, kind, url, label, source, checked_on)`, kind `email` or `website`, so a person can have several and each says where it came from |
 | Roles table: body, role, constituency, term | `seat` joined with `body`, `organisation`, `term`, `party` | `seat.role` codes: `member`, `chair`, `vice_chair`, `deputy`, `minister`, `prime_minister`; add `seat.constituency` (Eduskunta electoral district) |
 | Level of each seat | `organisation.kind` | `parliament` added alongside `county` and `municipality`. Government roles are shown but have no votes; `organisation.kind = 'government'` maps to no level |
-| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `extracted_vote` already has `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
-| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes, from `extracted_ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
+| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `vote` rows already have `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
+| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes; today `ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
 | Outcome of the vote | stated counts, else tallied ballots | derived; store as `vote.outcome` (`yes`, `no`, `tie`) when loading so the site does not recompute it |
 | Party majority, "against party" filter | most common non-absent choice among ballots whose seat has the same party on that date | derived at load time into `ballot.party_majority`, since it needs the seat valid on `meeting.held_on` |
 | Attendance | non-absent ballots / ballots | derived; needs a ballot row (choice `absent`) for every seat holder in every vote, so the roster must cover deputies who stood in |
 
 Extraction implications for step 3 and 5:
 
-- `extracted_ballot.name` must keep the name exactly as written; the roster
+- `ballot.name` must keep the name exactly as written; the roster
   match turns it into `person_id`, and deputies (varajäsen) who stand in must
   be in the roster too.
 - Eduskunta votes come with MP names and parliamentary group, not from
@@ -224,8 +345,7 @@ Extraction implications for step 3 and 5:
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
 - **5. Schema, roster, loading.** `party`, `person`, `term`, `seat`, `vote`,
   `ballot`, `correction`; seed `seat` from Ministry of Justice election
-  results; load validated votes. Decide then whether to move from SQLite to
-  Postgres (Supabase), which is a paid service at launch.
+  results; link ballots to people. Move the store to Postgres (Supabase).
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
 - **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies
@@ -237,7 +357,8 @@ Extraction implications for step 3 and 5:
 - Legal check on keeping named votes after the source minutes' personal data
   is taken offline.
 - Exact format of the Ministry of Justice election results used to seed `seat`.
-- Local model choice, after step 3. If no local model passes, fall back to a
-  hosted model for all extraction (a paid service; ask first).
+- Whether Codex on the ChatGPT plan has enough allowance for a full backfill,
+  or whether part of it should run on a local model. Metered API use is a
+  paid service; ask first.
 - Where scheduled collection runs once it leaves the person's machine
   (GitHub Actions cron or a small VPS).

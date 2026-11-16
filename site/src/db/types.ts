@@ -9,10 +9,21 @@ export interface Overview {
   agendaItems: number;
   /** Items the step 2 keyword filter flagged as possibly containing a vote. */
   voteCandidates: number;
+  /** Votes found (step 3 or a structured source), rejected ones left out. */
+  votes: number;
 }
 
+/** 'valid' passed every check; 'needs_review' failed one and is shown marked. */
+export type VoteStatus = 'valid' | 'needs_review';
+
+/**
+ * One vote (`vote` joined with its item, meeting, body and organisation),
+ * with its ballots tallied. Votes with status 'rejected' are left out.
+ */
 export interface VoteSummary {
   id: number;
+  meeting_id: number;
+  agenda_item_id: number;
   held_on: string;
   /** organisation.slug: which region the row belongs to. */
   organisation_slug: string;
@@ -21,12 +32,41 @@ export interface VoteSummary {
   body_fi: string;
   body_sv: string | null;
   section_no: string | null;
+  item_title: string | null;
+  /** Order of the vote within its item, from 1. */
+  seq: number;
   question: string;
-  stated_yes: number;
-  stated_no: number;
-  stated_blank: number;
-  stated_absent: number;
+  yes_means: string | null;
+  no_means: string | null;
+  /** Counts as the source states them; null = not stated. */
+  stated_yes: number | null;
+  stated_no: number | null;
+  stated_blank: number | null;
+  stated_absent: number | null;
+  /** Named ballots, and how many of them are each choice. */
+  ballots: number;
+  tally: Record<Choice, number>;
+  /** What the site shows: the stated count, else the ballot tally when there are ballots. */
+  counts: Record<Choice, number | null>;
+  /** Which side got more votes, from `counts`; null when yes or no is unknown. */
+  outcome: 'yes' | 'no' | 'tie' | null;
+  status: VoteStatus;
+  /** Checks the vote failed (codes from the pipeline); empty when valid. */
+  problems: string[];
+  /** 'source' for structured imports (Eduskunta), else the extraction backend. */
+  extracted_by: string;
+  source_quote: string | null;
+  /** The vote's own page, else the item page or minutes the item came from. */
   source_url: string;
+  source_page: number | null;
+}
+
+/** One named ballot of a vote, in the order of the source. */
+export interface VoteBallot {
+  vote_id: number;
+  name: string;
+  party: string | null;
+  choice: Choice;
 }
 
 /** A meeting with its step 2 counts, for the meeting list. */
@@ -44,6 +84,8 @@ export interface MeetingSummary {
   listed_status: string | null;
   items: number;
   vote_candidates: number;
+  /** Votes recorded for the meeting, rejected ones left out. */
+  votes: number;
 }
 
 /** One agenda item (§) of a meeting, as split in build step 2. */

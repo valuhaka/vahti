@@ -3,6 +3,10 @@ import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.
 import { html, raw, type SafeHtml } from './html.ts';
 import { LEVELS, levelOf, type Level } from '../levels.ts';
 import { layout, levelPath, localePath, meetingPath, regionPath } from './layout.ts';
+import { CHOICES, countText, reviewBadge } from './vote.ts';
+
+/** How many of the latest votes a home, level or region page lists. */
+export const RECENT_VOTES = 30;
 
 /** What the landing page needs; `null` overview means no database was reachable. */
 export interface HomeData {
@@ -118,6 +122,7 @@ function hero(
   meetings: readonly MeetingSummary[],
   scope: Scope,
   levelRegions: readonly Region[],
+  votes: number,
 ): SafeHtml {
   const t = getDictionary(locale);
   const level = scopeLevel(scope);
@@ -126,6 +131,7 @@ function hero(
     [t.stats.meetings, meetings.length],
     [t.stats.agendaItems, meetings.reduce((n, m) => n + m.items, 0)],
     [t.stats.voteCandidates, meetings.reduce((n, m) => n + m.vote_candidates, 0)],
+    [t.stats.votes, votes],
   ];
   const title = scope.kind === 'level' ? t.levels[scope.level].name : t.home.title;
   return html`<section class="hero" aria-labelledby="hero-heading">
@@ -155,6 +161,7 @@ function meetingsTable(meetings: readonly MeetingSummary[], locale: Locale): Saf
 <th scope="col" data-type="text">${t.body}</th>
 <th scope="col" class="num" data-type="number">${t.items}</th>
 <th scope="col" class="num" data-type="number">${t.candidates}</th>
+<th scope="col" class="num" data-type="number">${t.votes}</th>
 </tr>
 </thead>
 <tbody>
@@ -165,7 +172,7 @@ ${meetings.map(
     { name_fi: m.organisation_fi, name_sv: m.organisation_sv },
     locale,
   )}${m.listed_status && m.listed_status !== 'minutes' && html` <span class="muted">(${statusLabel(m.listed_status, locale)})</span>`}</td>
-${num(m.items)}${num(m.vote_candidates)}
+${num(m.items)}${num(m.vote_candidates)}${num(m.votes)}
 </tr>
 `,
 )}</tbody>
@@ -175,7 +182,8 @@ ${num(m.items)}${num(m.vote_candidates)}
 
 function votesTable(votes: readonly VoteSummary[], locale: Locale): SafeHtml {
   const t = getDictionary(locale).votes;
-  const num = (n: number) => html`<td class="num" data-sort="${n}">${formatNumber(n, locale)}</td>`;
+  const num = (n: number | null) =>
+    html`<td class="num" data-sort="${n ?? -1}">${countText(n, locale)}</td>`;
   return html`<div class="scroll">
 <table class="sortable">
 <thead>
@@ -183,22 +191,18 @@ function votesTable(votes: readonly VoteSummary[], locale: Locale): SafeHtml {
 <th scope="col" data-type="text">${t.date}</th>
 <th scope="col" data-type="text">${t.body}</th>
 <th scope="col" data-type="text">${t.question}</th>
-<th scope="col" class="num" data-type="number">${t.yes}</th>
-<th scope="col" class="num" data-type="number">${t.no}</th>
-<th scope="col" class="num" data-type="number">${t.blank}</th>
-<th scope="col" class="num" data-type="number">${t.absent}</th>
-</tr>
+${CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>\n`)}</tr>
 </thead>
 <tbody>
 ${votes.map(
   (v) => html`<tr>
-<td data-sort="${v.held_on}">${formatDate(v.held_on, locale)}</td>
+<td data-sort="${v.held_on}"><a href="${meetingPath(locale, v.meeting_id)}">${formatDate(v.held_on, locale)}</a></td>
 <td>${localisedName({ name_fi: v.body_fi, name_sv: v.body_sv }, locale)}<br><span class="muted">${localisedName(
     { name_fi: v.organisation_fi, name_sv: v.organisation_sv },
     locale,
   )}</span></td>
-<td>${v.section_no ? `§ ${v.section_no} ` : ''}${v.question} <a href="${v.source_url}" rel="external">${t.source}</a></td>
-${num(v.stated_yes)}${num(v.stated_no)}${num(v.stated_blank)}${num(v.stated_absent)}
+<td><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}">${v.section_no ? `§ ${v.section_no} ` : ''}${v.question}</a>${reviewBadge(v, locale)} <a href="${v.source_url}" rel="external" class="muted">${t.source}</a></td>
+${CHOICES.map((c) => num(v.counts[c]))}
 </tr>
 `,
 )}</tbody>
@@ -231,24 +235,25 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope = ALL): 
     ? html`<p class="muted">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="muted">${t.votes.empty}</p>`
-      : votesTable(voteRows, locale);
+      : html`<p>${t.votes.intro}</p>
+${votesTable(voteRows.slice(0, RECENT_VOTES), locale)}`;
 
   const meetings =
     meetingRows.length === 0
       ? html`<p class="muted">${data.overview ? t.meetings.empty : t.votes.noDatabase}</p>`
       : meetingsTable(meetingRows, locale);
 
-  const body = html`${hero(locale, data, meetingRows, scope, levelRegions)}
+  const body = html`${hero(locale, data, meetingRows, scope, levelRegions, voteRows.length)}
 ${
   !emptyLevel &&
-  html`<section id="meetings" aria-labelledby="meetings-heading">
+  html`<section id="votes" aria-labelledby="votes-heading">
+<h2 id="votes-heading">${t.votes.heading}</h2>
+${votes}
+</section>
+<section id="meetings" aria-labelledby="meetings-heading">
 <h2 id="meetings-heading">${t.meetings.heading}</h2>
 <p>${t.meetings.intro}</p>
 ${meetings}
-</section>
-<section aria-labelledby="votes-heading">
-<h2 id="votes-heading">${t.votes.heading}</h2>
-${votes}
 </section>`
 }`;
 

@@ -11,6 +11,7 @@ Choices are normalised to 'yes' | 'no' | 'blank' | 'absent'.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sqlite3
 from dataclasses import dataclass, field
 
@@ -109,25 +110,29 @@ def save_vote(
     *,
     extracted_by: str,
     status: str | None = None,
+    problems: list[str] | None = None,
 ) -> tuple[int, str]:
     """Insert or replace one vote (keyed by item and ``seq``) and its ballots.
 
-    ``status`` defaults to 'valid' when ``check`` finds nothing, else
-    'needs_review'. Returns (vote id, status). Does not commit.
+    ``problems`` defaults to what ``check`` finds, and ``status`` to 'valid'
+    when there are none, else 'needs_review'. Returns (vote id, status).
+    Does not commit.
     """
+    if problems is None:
+        problems = check(vote)
     if status is None:
-        status = "needs_review" if check(vote) else "valid"
+        status = "needs_review" if problems else "valid"
     now = _now()
     vote_id = db.execute(
         "INSERT INTO vote (agenda_item_id, seq, question, yes_means, no_means, stated_yes,"
-        " stated_no, stated_blank, stated_absent, stated_total, status, extracted_by,"
+        " stated_no, stated_blank, stated_absent, stated_total, status, problems, extracted_by,"
         " source_url, source_page, source_quote, external_id, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(agenda_item_id, seq) DO UPDATE SET question=excluded.question,"
         " yes_means=excluded.yes_means, no_means=excluded.no_means,"
         " stated_yes=excluded.stated_yes, stated_no=excluded.stated_no,"
         " stated_blank=excluded.stated_blank, stated_absent=excluded.stated_absent,"
-        " stated_total=excluded.stated_total, status=excluded.status,"
+        " stated_total=excluded.stated_total, status=excluded.status, problems=excluded.problems,"
         " extracted_by=excluded.extracted_by, source_url=excluded.source_url,"
         " source_page=excluded.source_page, source_quote=excluded.source_quote,"
         " external_id=excluded.external_id, updated_at=excluded.updated_at"
@@ -144,6 +149,7 @@ def save_vote(
             vote.stated_absent,
             vote.stated_total,
             status,
+            json.dumps(problems, ensure_ascii=False),
             extracted_by,
             vote.source_url,
             vote.source_page,

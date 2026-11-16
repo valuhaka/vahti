@@ -1,5 +1,14 @@
 export { openDatabase, parseTarget, type SqlClient } from './client.ts';
-export { getMeeting, getOverview, listAgendaItems, listMeetings, listRecentVotes, listRegions } from './queries.ts';
+export {
+  getMeeting,
+  getOverview,
+  listAgendaItems,
+  listBallots,
+  listMeetings,
+  listRegions,
+  listVotes,
+  outcomeOf,
+} from './queries.ts';
 export type {
   AgendaItem,
   Choice,
@@ -11,5 +20,7 @@ export type {
   PersonSeat,
   Region,
   SeatRole,
+  VoteBallot,
+  VoteStatus,
   VoteSummary,
 } from './types.ts';

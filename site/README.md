@@ -85,7 +85,7 @@ no English names, so English shows the Finnish name.
 ```
 client.ts    SqlClient interface; openDatabase() picks a driver from VAHTI_DATABASE_URL
 sqlite.ts    node:sqlite, read-only
-postgres.ts  postgres.js, for Supabase later
+postgres.ts  postgres.js, for Supabase
 queries.ts   every query the site runs
 types.ts     row types
 ```
@@ -93,17 +93,18 @@ types.ts     row types
 `VAHTI_DATABASE_URL` is either a SQLite path (optionally `sqlite:`-prefixed)
 or a `postgres://` URL. Unset, it is `../data/vahti.sqlite`, where the
 backfill writes. Queries use `?` placeholders and SQL both engines accept;
-the Postgres driver rewrites the placeholders.
+the Postgres driver rewrites the placeholders. Tables the pipeline has not
+created yet are skipped, so the site builds at every stage.
 
 ## Pages
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items and possible votes), then every collected meeting with its number of agenda items and possible votes, then published votes (from step 5) |
+| `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items, possible votes and votes), then the 30 latest votes with their yes/no/blank/absent counts, each linking to the vote on its meeting page, then every collected meeting with its number of agenda items, possible votes and votes |
 | `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | The same page for one level (Eduskunta, Sote-alueet, Kunnat); a level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`; the region drop-down in the hero links these |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
-| `/meetings/{id}/` | The meeting's agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, the item text, and a "possible vote" flag with the matched keywords |
+| `/meetings/{id}/` | The meeting's votes with their counts, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, named ballots by choice; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
 Before that has run, the meetings are listed with zero items. Possible votes

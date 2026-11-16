@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vahti vote extraction output",
+  "description": "Every vote recorded in one agenda item (vahti-stack.md section 5). Strict-mode compatible: every property is required and nullable values use a null type.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["votes"],
+  "properties": {
+    "votes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "yes_means", "no_means", "stated_counts", "ballots", "source_quote"],
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "What was voted on, in the language of the minutes."
+          },
+          "yes_means": {
+            "type": ["string", "null"],
+            "description": "The proposal a JAA / yes vote supported, or null if the minutes do not say."
+          },
+          "no_means": {
+            "type": ["string", "null"],
+            "description": "The proposal an EI / no vote supported, or null if the minutes do not say."
+          },
+          "stated_counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["yes", "no", "blank", "absent"],
+            "properties": {
+              "yes": {"type": ["integer", "null"]},
+              "no": {"type": ["integer", "null"]},
+              "blank": {"type": ["integer", "null"]},
+              "absent": {"type": ["integer", "null"]}
+            }
+          },
+          "ballots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "choice"],
+              "properties": {
+                "name": {"type": "string"},
+                "choice": {"type": "string", "enum": ["yes", "no", "blank", "absent"]}
+              }
+            }
+          },
+          "source_quote": {
+            "type": "string",
+            "description": "One sentence copied verbatim from the text that states the result."
+          }
+        }
+      }
+    }
+  }
+}

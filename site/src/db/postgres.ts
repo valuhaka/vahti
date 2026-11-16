@@ -28,6 +28,11 @@ export async function openPostgres(url: string): Promise<SqlClient> {
       const rows = await sql`SELECT to_regclass(${name}) IS NOT NULL AS present`;
       return Boolean(rows[0]?.present);
     },
+    async hasColumn(table: string, column: string) {
+      const rows = await sql`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = ${table} AND column_name = ${column}) AS present`;
+      return Boolean(rows[0]?.present);
+    },
     async close() {
       await sql.end({ timeout: 5 });
     },

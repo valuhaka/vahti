@@ -24,7 +24,7 @@ import logging
 import re
 from collections import deque
 from collections.abc import Callable, Iterator
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
@@ -103,12 +103,14 @@ def parse_item_links(html: str, page_url: str) -> list[DocumentRef]:
     tree = HTMLParser(html)
     refs: dict[str, DocumentRef] = {}
     for a in tree.css("a[href]"):
-        url = urljoin(page_url, a.attributes.get("href") or "")
+        # "#ContentStart" and "#<earlier handling>" anchors point into the same
+        # page; without the fragment they are the same item, fetched once.
+        url = urldefrag(urljoin(page_url, a.attributes.get("href") or "")).url
         if not ITEM_HREF.search(urlsplit(url).path):
             continue
         label = _text(a)
         sec = SECTION_RE.search(label)
-        if url not in refs:
+        if url not in refs or (sec and refs[url].section_no is None):
             refs[url] = DocumentRef(
                 kind="item",
                 source_url=url,

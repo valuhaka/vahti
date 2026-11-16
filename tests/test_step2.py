@@ -147,16 +147,59 @@ def test_item_body_starts_at_heading():
     assert item_body("no heading here", "105") == "no heading here"
 
 
+# Real CloudNC item page text (shortened): the heading is split over two
+# lines, and the page ends with the list of the meeting's other items, which
+# repeats "§ 33 ...". The first version cut from that list instead.
+REAL_ITEM_PAGE = """Hyppää sisältöön
+Etusivu
+>
+Kokous 23.3.2026
+Aluevaltuusto, kokous 23.3.2026
+Pöytäkirja on tarkastettu
+§
+33
+Vastaus valtuustoaloitteeseen - kansainvälisen rekrytoinnin vastuullisuuden varmistamisesta
+404/2025
+Päätös
+Aluevaltuusto päätti palauttaa asian valmisteluun.
+Muutoksenhaku
+Oikaisuvaatimusta ei saa tehdä päätöksestä (Laki hyvinvointialueesta 141 §).
+Käsitellyt asiat
+§ 32 Vastaus valtuustoaloitteeseen - Coxa Oy
+§ 33 Vastaus valtuustoaloitteeseen - kansainvälisen rekrytoinnin vastuullisuuden varmistamisesta
+§ 34 Vastaus valtuustoaloitteeseen - Ikäihmisten palveluiden saatavuus
+§ 35 Aluevaltuutettujen aloitteet"""
+
+
+def test_item_body_on_real_cloudnc_page():
+    body = item_body(REAL_ITEM_PAGE, "33")
+    assert body.startswith("§ 33 Vastaus valtuustoaloitteeseen - kansainvälisen")
+    assert "palauttaa asian valmisteluun" in body
+    assert "Käsitellyt asiat" not in body and "§ 34" not in body
+    # Without the list heading, a trailing run of § lines is still dropped.
+    no_head = REAL_ITEM_PAGE.replace("Käsitellyt asiat\n", "")
+    assert "§ 34" not in item_body(no_head, "33")
+
+
 @pytest.mark.parametrize(
     ("text", "terms"),
     [
-        ("Asiasta äänestettiin. JAA 52, EI 27.", ["äänestettiin", "jaa", "ei"]),
-        ("Äänestys toimitettiin nimenhuutoäänestyksenä.", ["äänestys", "äänestyksenä"]),
-        ("hyväksyi äänin 50-29", ["äänin"]),
-        ("Fullmäktige röstade. Med 50 röster mot 29.", ["röstade", "röster"]),
-        ("Omröstning verkställdes.", ["omröstning"]),
-        ("Hyväksyttiin yksimielisesti. Ei muutoksia.", []),  # lower-case 'ei' is not a vote
+        ("Asiasta äänestettiin. JAA 52, EI 27.", ["äänestettiin", "jaa N"]),
+        ("Äänestys toimitettiin nimenhuutoäänestyksenä.", ["äänestys toimitettiin"]),
+        ("hyväksyi äänin 50-29", ["äänin N-N"]),
+        ("Fullmäktige röstade. Med 50 röster mot 29.", ["röstade", "med N röster mot N"]),
+        ("Omröstningen verkställdes.", ["omröstningen verkställdes"]),
+        (
+            "Suoritetussa äänestyksessä annettiin 50 jaa-ääntä ja 29 ei-ääntä.",
+            ["suoritetussa äänestyksessä", "jaa-ääntä", "ei-ääntä"],
+        ),
+        ("A Matti JAA\nB Liisa\tEI\nC Pekka TYHJÄ", ["jaa/ei-luettelo"]),
+        ("Hyväksyttiin yksimielisesti. Ei muutoksia.", []),
         ("Valtuusto merkitsi tiedoksi.", []),
+        # Rules of procedure talk about voting without recording a vote.
+        ("Puheenjohtajan on tehtävä äänestysesitys. Äänestys toimitetaan nimenhuutona.", []),
+        ("Toteutunut\tEI\nSuunniteltu\tJAA", []),  # a table cell, not a roll call
+        ("Vaihtoehto EI ole käytössä.", []),
     ],
 )
 def test_vote_terms(text, terms):
@@ -190,7 +233,7 @@ def store(tmp_path):
         add("item", f"{BASE}/fi-FI/content/{item_id}/14583",
             (FIX / f"item_{item_id}.html").read_bytes(), "html", title, no)  # fmt: skip
     # § 105 has no vote in its own text, but its attachment is a vote list.
-    vote_list = make_docx(["Äänestysluettelo", "Virtanen JAA"])
+    vote_list = make_docx(["Äänestysluettelo", "Virtanen JAA", "Korhonen EI", "Nieminen JAA"])
     add("attachment", f"{BASE}/download/noname/att/2", vote_list, "docx", "Äänestys.docx", "105")
     add(
         "attachment", f"{BASE}/download/noname/att/3", make_pdf(["", ""]), "pdf", "Skannattu", "104"
@@ -240,9 +283,9 @@ def test_full_step(store):
         )
     }
     assert set(flagged) == {"104", "105", "106"}
-    assert flagged["104"][0] == ["äänestettävä", "jaa", "ei"]
-    assert flagged["105"][0] == ["äänestysluettelo", "jaa"] and len(flagged["105"][1]) == 1
-    assert flagged["106"][0] == ["äänin"]
+    assert flagged["104"][0] == ["jaa N"]
+    assert flagged["105"][0] == ["jaa/ei-luettelo"] and len(flagged["105"][1]) == 1
+    assert flagged["106"][0] == ["äänin N-N"]
 
     lines = candidates(db)
     assert len(lines) == 3 and "§ 104" in lines[0] and "p.3" in lines[0]

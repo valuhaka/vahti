@@ -7,14 +7,12 @@ Files are immutable and keyed by sha256: ``raw/{org}/{sha256}.{ext}``
 an ``R2RawStore`` with the same ``put``/``exists`` interface can be dropped in
 later without touching the adapters.
 
-``Index`` is a local SQLite stand-in for the Postgres tables the scraper
-writes (organisation, body, meeting, document, run_log). Columns follow the
-schema in vahti-stack.md, section 4, so loading into Postgres in step 5 is a
-straight copy. ``document.extracted_at`` stays NULL: that is the queue the
-extraction machine reads.
-
-The same file also holds the build step 2 tables (document_text, extraction,
-agenda_item), so every stage reads and writes one SQLite file.
+``Index`` is the SQLite database every stage reads and writes
+(``data/vahti.sqlite``): the scraper's tables (organisation, body, meeting,
+document, run_log), the build step 2 tables (document_text, extraction,
+agenda_item) and the shared ``vote``/``ballot`` tables. Columns follow the
+schema in vahti-stack.md, section 4. ``document.extracted_at`` stays NULL:
+that is the queue the extraction step reads.
 """
 
 from __future__ import annotations
@@ -188,6 +186,7 @@ CREATE TABLE IF NOT EXISTS vote (
   stated_absent INTEGER,
   stated_total INTEGER,
   status TEXT NOT NULL,            -- 'valid' | 'needs_review' | 'rejected'
+  problems TEXT,                   -- JSON list of failed checks; NULL or '[]' = none
   -- 'source' (structured data), 'local' | 'frontier' | 'human', or a backend name
   extracted_by TEXT NOT NULL,
   source_url TEXT,                 -- the vote's own page, when the source has one
@@ -226,6 +225,21 @@ def _now() -> str:
     return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
 
+# Columns added after a table first shipped: (table, column, definition).
+# ``CREATE TABLE IF NOT EXISTS`` leaves an older table as it was, so these are
+# added on open.
+_ADDED_COLUMNS = (("vote", "problems", "TEXT"),)
+
+
+def migrate(db: sqlite3.Connection) -> None:
+    """Bring an index written by an older version up to ``SCHEMA``."""
+    for table, column, definition in _ADDED_COLUMNS:
+        have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        if have and column not in have:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    db.commit()
+
+
 class Index:
     def __init__(self, path: Path) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -233,6 +247,7 @@ class Index:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
+        migrate(self.db)
 
     def close(self) -> None:
         self.db.close()

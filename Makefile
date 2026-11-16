@@ -2,21 +2,30 @@
 # Python is managed with uv; every target goes through `uv run`.
 # Build step 2 targets (process, extract, split, filter, candidates) work on
 # DATA_DIR only and need no network.
+# Build step 3 targets (extract-votes, votes) send vote-candidate items to an
+# agent CLI; BACKEND=codex by default, BACKEND=rules needs no model.
 # The site (site/) is TypeScript managed with npm; its targets start with site-.
 
 SOURCE   ?= pirha-aluevaltuusto
 DATA_DIR ?= data
 ARGS     ?=
+# ARG= (a common typo) and LIMIT=N are folded into ARGS.
+override ARGS += $(ARG) $(if $(LIMIT),--limit $(LIMIT))
+BACKEND  ?= codex
+MODEL    ?=
 
 UV := uv
 BACKFILL := $(UV) run vahti-backfill --data-dir $(DATA_DIR)
 PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
+VOTES    := $(UV) run vahti-votes --data-dir $(DATA_DIR)
+VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
         backfill-sources luvn luvn-one eduskunta eduskunta-one \
         sources status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
+        extract-votes extract-votes-dry votes votes-review votes-check explain-item \
         site-setup site-dev site-build site-preview site-check
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
@@ -25,7 +34,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 	@echo
 	@echo "  Variables: SOURCE=$(SOURCE) DATA_DIR=$(DATA_DIR) ARGS=\"$(ARGS)\""
 	@echo "  The backfill needs VAHTI_CONTACT=you@example.org in the environment."
@@ -94,6 +103,24 @@ filter: ## Re-run the vote keyword filter over all agenda items
 
 candidates: ## List agenda items that may contain a vote, newest first
 	@$(PROCESS) candidates $(ARGS)
+
+extract-votes: ## Step 3: votes from candidate items via BACKEND (codex); ARGS="--limit 5"
+	$(VOTES) extract $(VOTE_BACKEND) $(ARGS)
+
+extract-votes-dry: ## Step 3 dry run: how many calls extract-votes would make, nothing sent
+	$(VOTES) extract --dry-run $(VOTE_BACKEND) $(ARGS)
+
+votes: ## List extracted votes, newest first
+	@$(VOTES) list $(ARGS)
+
+votes-review: ## List extracted votes that failed a validation check
+	@$(VOTES) list --status needs_review $(ARGS)
+
+explain-item: ## Show what is stored for one item: ITEM="<page URL or content id>"
+	@$(VOTES) explain "$(ITEM)"
+
+votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatGPT)
+	$(VOTES) check $(VOTE_BACKEND)
 
 site-setup: ## Install the site's npm dependencies from package-lock.json
 	npm --prefix site ci
