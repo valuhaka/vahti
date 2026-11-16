@@ -114,7 +114,12 @@ These differ from, or narrow down, the target design in the stack doc.
 - **Local development**: `make db-up` starts `postgres:17` in Docker on
   port 54322 (user and password `postgres`, the same as `supabase start`)
   and applies the migrations; `export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres`.
-  `npx supabase start` works too (`supabase/config.toml`).
+  `npx supabase start` works too (`supabase/config.toml`). With Colima,
+  `make db-up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
+  then the docker context, then the known Colima/OrbStack/Rancher paths)
+  and says `colima start` when it is down. `make db-up-native` needs no
+  Docker: it runs a cluster in `data/postgres` from Homebrew's
+  `postgresql@17` on the same port and URL.
 - **Import**: `make db-import` copies `data/vahti.sqlite` into an empty
   database, keeping ids, and moves the identity sequences past them
   (`make db-import-replace` empties the tables first). The uploaded file

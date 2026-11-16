@@ -246,6 +246,7 @@ schema is in `supabase/migrations/`, ready for a Supabase project.
 
 ```sh
 make db-up                      # local Postgres 17 in Docker on :54322, migrated
+                                # (or: make db-up-native, no Docker)
 export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
 make db-import                  # one-off: copy data/vahti.sqlite into it
 make status                     # every target now reads and writes Postgres
@@ -255,7 +256,16 @@ make site-dev
 For the Supabase project, set `VAHTI_DATABASE_URL` to its session pooler
 connection string (dashboard, Connect) and run `make db-migrate` and, once,
 `make db-import`. `make db-psql` opens psql on the database. `make db-down`
-stops the local one; its data stays in the `vahti-db` Docker volume.
+stops the local one; its data stays in the `vahti-db` Docker volume (or in
+`data/postgres` for the native one).
+
+`make db-up` works with Docker Desktop, Colima, OrbStack and the like. Make
+does not read `~/.zshrc`, so if `docker info` fails it tries the active
+`docker context` and the usual sockets (`~/.colima/default/docker.sock`
+and others) by itself. If none answers it says so; with Colima, run
+`colima start` first. Without Docker, `brew install postgresql@17` and
+`make db-up-native` run the same database from Homebrew's binaries, on the
+same port and URL, with its files in `data/postgres`.
 
 ## Tooling
 

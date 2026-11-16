@@ -30,6 +30,8 @@ DBCLI    := $(UV) run vahti-db
 DB_CONTAINER ?= vahti-db
 DB_IMAGE     ?= postgres:17
 LOCAL_DB_URL := postgresql://postgres:postgres@localhost:54322/postgres
+LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
+  NATIVE_DIR=$(DATA_DIR)/postgres bash scripts/local-db.sh
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
@@ -38,7 +40,7 @@ LOCAL_DB_URL := postgresql://postgres:postgres@localhost:54322/postgres
         process extract extract-ocr split filter candidates \
         extract-votes extract-votes-dry votes votes-review votes-check explain-item \
         site-setup site-dev site-build site-preview site-check \
-        db-up db-down db-migrate db-import db-import-replace db-psql
+        db-up db-up-native db-down _db-ready db-migrate db-import db-import-replace db-psql
 
 # The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
 # (for example to a Postgres URL).
@@ -134,17 +136,21 @@ explain-item: ## Show what is stored for one item: ITEM="<page URL or content id
 votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatGPT)
 	$(VOTES) check $(VOTE_BACKEND)
 
-db-up: ## Start a local Postgres in Docker on :54322 and apply the migrations
-	@docker start $(DB_CONTAINER) >/dev/null 2>&1 || docker run -d --name $(DB_CONTAINER) \
-	  -p 54322:5432 -e POSTGRES_PASSWORD=postgres -v $(DB_CONTAINER):/var/lib/postgresql/data \
-	  $(DB_IMAGE) >/dev/null
-	@until docker exec $(DB_CONTAINER) pg_isready -U postgres -q 2>/dev/null; do sleep 1; done
+db-up: ## Start a local Postgres in Docker (Desktop, Colima, ...) on :54322 and migrate
+	@$(LOCAL_DB) docker-up
+	@$(MAKE) --no-print-directory _db-ready
+
+db-up-native: ## Same without Docker: Postgres from Homebrew (brew install postgresql@17)
+	@$(LOCAL_DB) native-up
+	@$(MAKE) --no-print-directory _db-ready
+
+db-down: ## Stop the local Postgres (Docker or native; the data is kept)
+	@$(LOCAL_DB) down
+
+_db-ready:
 	@VAHTI_DATABASE_URL=$(LOCAL_DB_URL) $(DBCLI) migrate
 	@echo "Local Postgres is up. Use it with:"
 	@echo "  export VAHTI_DATABASE_URL=$(LOCAL_DB_URL)"
-
-db-down: ## Stop the local Postgres (the data stays in the Docker volume)
-	docker stop $(DB_CONTAINER)
 
 db-migrate: ## Apply supabase/migrations to VAHTI_DATABASE_URL (local or Supabase)
 	$(DBCLI) migrate
