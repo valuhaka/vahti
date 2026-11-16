@@ -93,6 +93,10 @@ make candidates     # the flagged items, newest first, with source links
 Run it again after each backfill; it only extracts new documents. Without make:
 `uv run vahti-process all` (or `extract`, `split`, `filter`, `candidates`).
 
+To browse the result, `make site-setup` once, then `make site-dev` and open
+http://localhost:4321: the front page lists the meetings, and each meeting has
+a page with its agenda items, links to the sources and the possible votes.
+
 Scanned PDFs (no text layer) are marked `needs_ocr`. To read them, install
 Tesseract with the Finnish and Swedish language data (e.g.
 `sudo apt install tesseract-ocr tesseract-ocr-fin tesseract-ocr-swe` or

@@ -1,78 +1,77 @@
+/*
+ * Plain-document style, after luka.ainias.net: a page that reads like
+ * unstyled HTML. Serif text in the browser's default face, the browser's own
+ * link colours, no boxes or brand colour. The system colour keywords
+ * (Canvas, CanvasText, LinkText ...) follow the reader's light or dark
+ * setting the same way an unstyled page does.
+ */
+
 :root {
-  --bg: #ffffff;
-  --fg: #1a1a1a;
-  --muted: #5c5c5c;
-  --line: #e2e2e2;
-  --accent: #1f5fa8;
   color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141414;
-    --fg: #ececec;
-    --muted: #a3a3a3;
-    --line: #2e2e2e;
-    --accent: #8ab8ec;
-  }
-}
-
-* {
-  box-sizing: border-box;
+  --bg: Canvas;
+  --fg: CanvasText;
+  --muted: GrayText;
+  --link: LinkText;
+  --visited: VisitedText;
+  --line: color-mix(in srgb, CanvasText 25%, Canvas);
+  --mark: color-mix(in srgb, Mark 35%, Canvas);
 }
 
 body {
   margin: 0 auto;
-  max-width: 52rem;
-  padding: 0 1rem;
+  max-width: 46em;
+  padding: 0.5em 16px 2em;
   background: var(--bg);
   color: var(--fg);
-  font: 16px/1.55 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: serif;
+  line-height: 1.4;
 }
 
 a {
-  color: var(--accent);
+  color: var(--link);
+}
+
+a:visited {
+  color: var(--visited);
 }
 
 header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.25rem 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0.5em 0;
 }
 
 .brand {
-  color: var(--fg);
-  font-weight: 600;
-  text-decoration: none;
+  color: inherit;
+  font-weight: bold;
 }
 
 .languages {
-  display: flex;
-  gap: 0.75rem;
-  margin: 0;
+  display: inline;
+  margin: 0 0 0 1em;
   padding: 0;
   list-style: none;
-  font-size: 0.9rem;
+}
+
+.languages li {
+  display: inline;
+}
+
+.languages li + li::before {
+  content: ' · ';
 }
 
 .languages a[aria-current='page'] {
   color: inherit;
-  font-weight: 600;
   text-decoration: none;
 }
 
-main {
-  padding: 2rem 0;
+header nav {
+  display: inline;
 }
 
 footer {
-  padding: 1.5rem 0 2.5rem;
-  border-top: 1px solid var(--line);
+  margin-top: 3em;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: 0.9em;
 }
 
 .skip {
@@ -81,23 +80,18 @@ footer {
 }
 
 .skip:focus {
-  left: 1rem;
-  top: 0.5rem;
+  left: 1em;
+  top: 0.5em;
+  background: var(--bg);
 }
 
 h1 {
-  font-size: 1.75rem;
-  margin: 0 0 0.5rem;
+  margin: 0.67em 0;
 }
 
-h2 {
-  font-size: 1.15rem;
-  margin: 2.25rem 0 0.75rem;
-}
-
-.lede {
-  max-width: 40rem;
-  color: var(--muted);
+h3 {
+  margin: 0;
+  font-size: 1em;
 }
 
 .muted {
@@ -109,23 +103,18 @@ h2 {
 }
 
 table {
-  width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
 }
 
 th,
 td {
-  padding: 0.5rem 0.6rem 0.5rem 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0.2em 1em 0.2em 0;
   text-align: left;
   vertical-align: top;
 }
 
-th {
-  font-weight: 600;
-  font-size: 0.85rem;
-  color: var(--muted);
+thead th {
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 
@@ -154,19 +143,65 @@ th[aria-sort='descending'] button::after {
 }
 
 .stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 1rem;
   margin: 0;
 }
 
-.stats dt {
-  color: var(--muted);
-  font-size: 0.85rem;
+.stats div {
+  display: flex;
+  gap: 0.5em;
+}
+
+.stats dt::after {
+  content: ':';
 }
 
 .stats dd {
   margin: 0;
-  font-size: 1.4rem;
-  font-variant-numeric: tabular-nums;
+}
+
+/* Meeting page */
+
+.items {
+  padding-left: 0;
+  list-style: none;
+}
+
+.items > li {
+  margin: 0 0 1.25em;
+}
+
+.items > li.candidate {
+  border-left: 3px solid var(--fg);
+  padding-left: 0.6em;
+  margin-left: calc(-0.6em - 3px);
+}
+
+.flag,
+.links {
+  margin: 0.2em 0;
+}
+
+.flag strong {
+  background: var(--mark);
+}
+
+details summary {
+  cursor: pointer;
+}
+
+.item-text {
+  margin: 0.5em 0 0;
+  white-space: pre-line;
+  font-size: 0.95em;
+}
+
+@media (max-width: 40em) {
+  .items > li.candidate {
+    margin-left: 0;
+  }
+
+  .languages {
+    display: block;
+    margin: 0.25em 0 0;
+  }
 }

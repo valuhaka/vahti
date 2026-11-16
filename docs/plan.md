@@ -12,6 +12,7 @@ Last updated: 16 November 2026.
 |---|---|---|
 | 1 | Adapter + raw store for one platform; backfill one county council | Done (PRs 1, 3) |
 | – | Site skeleton: fi/sv/en landing page reading the same database | Done (PRs 4, 5) |
+| – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | In review |
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
 | 3 | Hand-label 100 votes; local inference server; benchmark models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
@@ -41,6 +42,10 @@ These differ from, or narrow down, the target design in the stack doc.
   `/en/`), with sv and en as dictionaries keyed like fi.
 - **First source: Pirkanmaa wellbeing-county council**
   (`pirha-aluevaltuusto`, CloudNC), current term from 1 June 2025.
+- **Site style: plain document**, after luka.ainias.net: default serif face,
+  browser link colours, system colours for light and dark mode.
+- **Branch names put the head noun first**: `claude/<noun>-<qualifier>`,
+  e.g. `claude/extraction-step2`, `claude/site-items`.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
 
@@ -90,6 +95,14 @@ What to check on the first real run:
 - The fixtures are hand-written, not saved pages. If CloudNC's real markup
   puts the item text somewhere the extractor drops, save one real item page
   into `tests/fixtures/cloudnc/` and adjust.
+
+### Site view of step 2
+
+The site lists every meeting with its agenda-item and possible-vote counts,
+and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
+`/en/`) with each § linked to its source page and minutes PDF page. Possible
+votes are labelled as unchecked keyword matches. Run `make process` then
+`make site-dev` to see real data.
 
 ## Step 3: labelling and model benchmark (next)
 
