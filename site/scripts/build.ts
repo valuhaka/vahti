@@ -10,11 +10,18 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgendaItem } from '../src/db/index.ts';
-import { getOverview, listAgendaItems, listMeetings, listRecentVotes, openDatabase } from '../src/db/index.ts';
+import {
+  getOverview,
+  listAgendaItems,
+  listMeetings,
+  listRecentVotes,
+  listRegions,
+  openDatabase,
+} from '../src/db/index.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { renderHome } from '../src/render/home.ts';
-import { localeFile, meetingFile } from '../src/render/layout.ts';
+import { RESERVED_SEGMENTS, localeFile, meetingFile, regionFile } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
@@ -27,12 +34,18 @@ interface SiteData extends HomeData {
 
 async function loadData(): Promise<SiteData> {
   const db = await openDatabase();
-  if (!db) return { overview: null, votes: [], meetings: [], items: new Map() };
+  if (!db) return { overview: null, votes: [], meetings: [], regions: [], items: new Map() };
   try {
     const meetings = await listMeetings(db);
     const items = new Map<number, AgendaItem[]>();
     for (const m of meetings) items.set(m.id, await listAgendaItems(db, m.id));
-    return { overview: await getOverview(db), votes: await listRecentVotes(db), meetings, items };
+    const regions = await listRegions(db);
+    for (const r of regions) {
+      if (!/^[a-z0-9-]+$/.test(r.slug) || RESERVED_SEGMENTS.includes(r.slug)) {
+        throw new Error(`organisation slug "${r.slug}" cannot be a URL segment for its region page`);
+      }
+    }
+    return { overview: await getOverview(db), votes: await listRecentVotes(db), meetings, regions, items };
   } finally {
     await db.close();
   }
@@ -55,6 +68,10 @@ export async function build(): Promise<void> {
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderHome(locale, data));
     pages += 1;
+    for (const region of data.regions) {
+      await write(regionFile(locale, region.slug), renderHome(locale, data, region));
+      pages += 1;
+    }
     for (const meeting of data.meetings) {
       const items = data.items.get(meeting.id) ?? [];
       await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items }));
@@ -65,7 +82,7 @@ export async function build(): Promise<void> {
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);
   const source = data.overview
-    ? `${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes`
+    ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes`
     : 'no database';
   console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms -> ${DIST}`);
 }

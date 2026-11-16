@@ -14,6 +14,8 @@ export interface Overview {
 export interface VoteSummary {
   id: number;
   held_on: string;
+  /** organisation.slug: which region the row belongs to. */
+  organisation_slug: string;
   organisation_fi: string;
   organisation_sv: string | null;
   body_fi: string;
@@ -31,6 +33,8 @@ export interface VoteSummary {
 export interface MeetingSummary {
   id: number;
   held_on: string;
+  /** organisation.slug: which region the row belongs to. */
+  organisation_slug: string;
   organisation_fi: string;
   organisation_sv: string | null;
   body_fi: string;
@@ -58,4 +62,14 @@ export interface AgendaItem {
   vote_candidate: number | null;
   /** Matched terms, decoded from the JSON column. */
   vote_terms: string[];
+}
+
+/** A region in the drop-down: one organisation (municipality or wellbeing county). */
+export interface Region {
+  /** organisation.slug, also the region page's URL segment, e.g. "pirha". */
+  slug: string;
+  name_fi: string;
+  name_sv: string | null;
+  /** 'municipality' | 'county' */
+  kind: string;
 }

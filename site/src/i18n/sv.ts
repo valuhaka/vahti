@@ -16,17 +16,18 @@ export const sv: Dictionary = {
     toDark: 'Mörkt läge',
     toLight: 'Ljust läge',
   },
+  region: {
+    label: 'Område',
+    all: 'Alla områden',
+  },
   home: {
     title: 'Omröstningsresultat',
     intro:
       'Vahti samlar omröstningarna i kommunernas och välfärdsområdenas protokoll och visar hur varje ledamot röstade. Varje resultat länkar till det ursprungliga protokollet.',
   },
   stats: {
-    heading: 'Material',
-    organisations: 'Organisationer',
-    bodies: 'Organ',
+    heading: 'Siffror',
     meetings: 'Sammanträden',
-    documents: 'Dokument',
     agendaItems: 'Ärenden (§)',
     voteCandidates: 'Möjliga omröstningar',
   },
