@@ -35,8 +35,8 @@ LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
-        backfill-sources luvn luvn-one eduskunta eduskunta-one \
-        sources status clean clean-data _contact \
+        backfill-sources backfill-counties luvn luvn-one eduskunta eduskunta-one \
+        sources smoke-counties smoke-all smoke status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
         extract-votes extract-votes-dry votes votes-review votes-check explain-item \
         site-setup site-dev site-build site-preview site-check \
@@ -81,6 +81,9 @@ backfill-all: _contact ## Collect every meeting SOURCE lists, all years
 backfill-sources: _contact ## Collect every configured source (all regions)
 	$(BACKFILL) $(ARGS)
 
+backfill-counties: _contact ## Collect every wellbeing-county council that has an adapter
+	$(BACKFILL) --kind county $(ARGS)
+
 luvn: _contact ## Collect the LUVN county council (Länsi-Uusimaa, Dynasty)
 	$(BACKFILL) $(ARGS) luvn-aluevaltuusto
 
@@ -95,7 +98,16 @@ eduskunta-one: _contact ## Import a single Eduskunta vote, as a smoke test
 
 sources: ## List configured sources
 	@$(UV) run python -c "from pipeline.backfill import load_sources; \
-	  [print(f'{k:<24} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}') for k, s in load_sources().items()]"
+	  [print(f'{k:<28} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}' + ('' if s.enabled else '  (not collected yet)')) for k, s in load_sources().items()]"
+
+smoke-counties: _contact ## Live check: newest meeting of every county council; table of which fail
+	$(UV) run vahti-smoke --kind county $(ARGS)
+
+smoke-all: _contact ## Live check of every configured document source
+	$(UV) run vahti-smoke --kind all $(ARGS)
+
+smoke: _contact ## Live check of one source: make smoke SOURCE=varha-aluevaltuusto
+	$(UV) run vahti-smoke $(ARGS) $(SOURCE)
 
 status: ## Summarise what is in the database (VAHTI_DATABASE_URL or DATA_DIR/vahti.sqlite)
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite

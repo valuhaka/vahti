@@ -14,6 +14,7 @@ sources ("regions"):
 |---|---|---|
 | `pirha-aluevaltuusto` | Pirkanmaan hyvinvointialue, aluevaltuusto | CloudNC documents, then step 2 |
 | `luvn-aluevaltuusto` | Länsi-Uudenmaan hyvinvointialue (LUVN), aluevaltuusto | Dynasty 10 documents, then step 2 |
+| `<county>-aluevaltuusto` | The other 19 wellbeing-county councils (`make sources`) | CloudNC, Dynasty 10 or Tweb documents; Päijät-Häme and Etelä-Karjala listed but not collected yet |
 | `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
 ## Run the backfill on your own machine
@@ -38,6 +39,15 @@ For the other regions:
 make luvn-one && make luvn         # LUVN council documents, then `make process`
 make eduskunta-one && make eduskunta   # Eduskunta votes since April 2023
 make backfill-sources              # every configured source in one go
+```
+
+All 21 wellbeing-county councils are in `pipeline/config/sources.yaml`.
+Check which ones the adapters can read before a full run:
+
+```sh
+make smoke-counties                # newest meeting of each council, a table of OK/FAIL
+make smoke SOURCE=varha-aluevaltuusto   # one council, with the error in full
+make backfill-counties             # then collect every council that passed
 ```
 
 Without make (e.g. on Windows), the same thing is
@@ -221,6 +231,9 @@ Run `make` to list them.
 | `make backfill-sources` | Every configured source |
 | `make luvn` / `make luvn-one` | LUVN council, all of the current term or one meeting |
 | `make eduskunta` / `make eduskunta-one` | Eduskunta plenary votes, all of the current term or one vote |
+| `make backfill-counties` | Every wellbeing-county council with an adapter |
+| `make smoke-counties` | Live check: list each council's meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
+| `make smoke SOURCE=...` / `make smoke-all` | The same for one source, or for every source |
 | `make sources` | List configured sources |
 | `make status` | Meetings, documents, extraction and recent runs in the index |
 | `make process` | Step 2: extract, split and filter, offline |
@@ -283,6 +296,8 @@ pipeline/
   adapters/base.py      Source, Meeting, DocumentRef types; Adapter protocol
   adapters/cloudnc.py   CloudNC adapter (e.g. Pirha)
   adapters/dynasty.py   Dynasty 10 "tietopalvelu" adapter (e.g. LUVN)
+  adapters/tweb.py      Tweb (Triplan) adapter (e.g. Etelä-Pohjanmaa); unverified
+  smoke.py              vahti-smoke: live check of each source, no writes
   eduskunta.py          Eduskunta open data import (votes, no documents)
   votes.py              vote and ballot records shared by every source
   http.py               robots.txt, 1 request/second per host, User-Agent
@@ -305,5 +320,6 @@ tests/                  offline tests with fixtures; test_postgres.py needs a se
 site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
 ```
 
-Adding another body on a CloudNC or Dynasty site is a new row in
-`pipeline/config/sources.yaml`.
+Adding another body on a CloudNC, Dynasty or Tweb site is a new row in
+`pipeline/config/sources.yaml`. If you don't know the body's id, leave it
+out and the adapter finds the body by name on the site's list of bodies.

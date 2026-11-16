@@ -1,0 +1,166 @@
+"""The wellbeing-county registry (pipeline/config/sources.yaml), body lookup
+by name on Dynasty and CloudNC, and the live smoke test (pipeline/smoke.py),
+offline against fixtures."""
+
+from pathlib import Path
+from unittest import mock
+from urllib.parse import unquote
+
+import httpx
+import pytest
+from test_sources import FakeDynasty, client_for
+
+from pipeline import smoke
+from pipeline.adapters import ADAPTERS, CloudNCAdapter, DynastyAdapter
+from pipeline.adapters.base import find_body
+from pipeline.adapters.cloudnc import parse_body_list as cloudnc_bodies
+from pipeline.adapters.dynasty import parse_body_list as dynasty_bodies
+from pipeline.backfill import load_sources
+
+FIX = Path(__file__).parent / "fixtures"
+
+# The 21 wellbeing services counties (hyvinvointialueet). Helsinki organises
+# these services itself and HUS's council is appointed, not elected, so
+# neither is an aluevaltuusto.
+COUNTIES = {
+    "itauusimaa", "keusote", "luvn", "vakehyva", "varha", "satasote", "omahame", "pirha",
+    "paijatha", "kymenhva", "eksote", "eloisa", "pshva", "siunsote", "hyvaks",
+    "hyvaep", "pohjanmaa", "soite", "pohde", "kainuu", "lapha",
+}  # fmt: skip
+
+
+def test_registry_has_every_county_council():
+    sources = load_sources()
+    councils = {
+        s.org: s for s in sources.values() if s.org_kind == "county" and s.body_kind == "council"
+    }
+    assert set(councils) == COUNTIES
+    for org, s in councils.items():
+        if s.enabled:
+            assert s.platform in ADAPTERS, org
+        else:
+            assert s.note, f"{org}: a disabled source says why"
+        # Siun sote's Dynasty site answers on plain http only.
+        assert s.base_url.startswith("https://" if org != "siunsote" else "http://"), org
+        assert s.org_name_fi.endswith("hyvinvointialue"), org
+        assert s.org_name_sv, org
+        assert s.since is not None and s.since.isoformat() == "2025-06-01", org
+    ids = list(sources)
+    assert all(sid.endswith("-aluevaltuusto") for sid in ids if sources[sid].org in COUNTIES)
+
+
+def test_disabled_sources_are_not_collected(capsys):
+    from pipeline import backfill
+
+    sources = load_sources()
+    disabled = [sid for sid, s in sources.items() if not s.enabled]
+    assert set(disabled) == {"paijatha-aluevaltuusto", "eksote-aluevaltuusto"}
+    with pytest.raises(SystemExit):
+        backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])
+    assert "M-Files" in capsys.readouterr().err
+    with client_for(lambda r: httpx.Response(500)) as client:
+        r = smoke.smoke_source("eksote-aluevaltuusto", sources["eksote-aluevaltuusto"], client)
+    assert r.status == "todo" and "M-Files" in r.detail
+
+
+def test_find_body_by_name():
+    html = (FIX / "dynasty" / "meeting_handlers.html").read_text("utf-8")
+    base = "https://kpshp-hva.oncloudos.com/cgi/DREQUEST.PHP?page=meeting_handlers"
+    bodies = dynasty_bodies(html, base)
+    assert len(bodies) == 5
+    # Exact match wins over a longer name.
+    assert find_body(bodies, ["Aluevaltuusto"]).endswith("id=3")
+    without_plain = [b for b in bodies if b[0] != "Aluevaltuusto"]
+    # "Keski-Pohjanmaan aluevaltuusto" matches by its last word.
+    assert find_body(without_plain, ["Aluevaltuusto"]).endswith("id=9314")
+    assert find_body(bodies, ["Välfärdsområdesfullmäktige"]) is not None
+    assert find_body(bodies, ["Kaupunginvaltuusto"]) is None
+
+
+def test_dynasty_resolves_body_without_id():
+    site = FakeDynasty()
+    site.pages["/cgi/DREQUEST.PHP?page=meeting_handlers"] = (
+        (FIX / "dynasty" / "meeting_handlers.html").read_bytes(),
+        "text/html",
+    )
+    luvn = load_sources()["luvn-aluevaltuusto"]
+    src = luvn.__class__(**{**luvn.__dict__, "body_path": "/cgi/DREQUEST.PHP"})
+    with client_for(site.handler) as client:
+        url = DynastyAdapter(client).body_url(src)
+        assert url.endswith("/cgi/DREQUEST.PHP?page=meetings&id=3")
+        meetings = list(DynastyAdapter(client).list_meetings(src))
+    assert meetings and meetings[0].held_on.year == 2026
+
+
+def test_dynasty_missing_body_names_the_bodies():
+    site = FakeDynasty()
+    site.pages["/cgi/DREQUEST.PHP?page=meeting_handlers"] = (
+        b'<a href="DREQUEST.PHP?page=meetings&amp;id=2">Aluehallitus</a>',
+        "text/html",
+    )
+    luvn = load_sources()["luvn-aluevaltuusto"]
+    src = luvn.__class__(**{**luvn.__dict__, "body_path": ""})
+    with client_for(site.handler) as client, pytest.raises(LookupError, match="Aluehallitus"):
+        DynastyAdapter(client).body_url(src)
+
+
+def test_cloudnc_resolves_body_without_path():
+    listing = (
+        '<ul><li><a href="/fi-FI/Toimielimet/Aluehallitus">Aluehallitus</a></li>'
+        '<li><a href="/fi-FI/Toimielimet/Aluevaltuusto_1">Aluevaltuusto</a></li></ul>'
+    )
+    assert cloudnc_bodies(listing, "https://x.cloudnc.fi/fi-FI/Toimielimet")[1] == (
+        "Aluevaltuusto",
+        "https://x.cloudnc.fi/fi-FI/Toimielimet/Aluevaltuusto_1",
+    )
+
+    def handler(request):
+        path = unquote(request.url.raw_path.decode())
+        if path == "/robots.txt":
+            return httpx.Response(404)
+        if path == "/fi-FI/Toimielimet":
+            return httpx.Response(200, text=listing, headers={"content-type": "text/html"})
+        return httpx.Response(404)
+
+    pirha = load_sources()["pirha-aluevaltuusto"]
+    src = pirha.__class__(**{**pirha.__dict__, "body_path": ""})
+    with client_for(handler) as client:
+        assert CloudNCAdapter(client).body_url(src).endswith("/Aluevaltuusto_1")
+
+
+def test_smoke_reports_ok_and_failures():
+    site = FakeDynasty()
+    sources = load_sources()
+    luvn = sources["luvn-aluevaltuusto"]
+    broken = luvn.__class__(
+        **{**luvn.__dict__, "body_path": "/cgi/DREQUEST.PHP?page=meetings&id=99"}
+    )
+    sources = {"luvn-aluevaltuusto": luvn, "broken-aluevaltuusto": broken,
+               "eduskunta-taysistunto": sources["eduskunta-taysistunto"]}  # fmt: skip
+    with client_for(site.handler) as client:
+        results = smoke.run(list(sources), sources, client, max_documents=2)
+    by_id = {r.source_id: r for r in results}
+    ok = by_id["luvn-aluevaltuusto"]
+    assert ok.status == "ok", ok.detail
+    assert ok.meetings >= 3 and ok.newest.startswith("2026-")
+    assert ok.documents == 2  # the newest meeting's page and its PDF
+    assert by_id["broken-aluevaltuusto"].status == "fail"
+    assert "404" in by_id["broken-aluevaltuusto"].detail
+    assert by_id["eduskunta-taysistunto"].status == "skipped"
+    table = smoke.format_table(results)
+    assert "FAIL" in table and "OK" in table
+
+
+def test_smoke_selects_counties_by_default():
+    sources = load_sources()
+    ids = smoke.select(sources, [], "county")
+    assert "eduskunta-taysistunto" not in ids
+    assert len(ids) == len(COUNTIES)
+
+
+def test_smoke_main_exit_status(capsys):
+    fake = [smoke.SmokeResult("a", "dynasty", "ok"), smoke.SmokeResult("b", "cloudnc", "fail")]
+    with mock.patch.object(smoke, "run", return_value=fake):
+        code = smoke.main(["--contact", "bot@example.org", "luvn-aluevaltuusto"])
+    assert code == 1
+    assert "Failed: b" in capsys.readouterr().out

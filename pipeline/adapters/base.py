@@ -40,6 +40,28 @@ def decode_html(content: bytes, declared: str | None = None) -> str:
         return content.decode("cp1252", errors="replace")
 
 
+def _norm_name(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def find_body(bodies: list[tuple[str, str]], names: list[str]) -> str | None:
+    """URL of the body whose name matches one of ``names``, trying in turn an
+    exact match, a prefix ("Aluevaltuusto 2025-2029") and a last word
+    ("Keski-Pohjanmaan aluevaltuusto"). Case and spacing are ignored."""
+    wanted = [_norm_name(n) for n in names if n]
+    tests = (
+        lambda name, want: name == want,
+        lambda name, want: name.startswith(want + " "),
+        lambda name, want: name.endswith(" " + want),
+    )
+    for test in tests:
+        for want in wanted:
+            for name, url in bodies:
+                if test(_norm_name(name), want):
+                    return url
+    return None
+
+
 @dataclass(frozen=True)
 class Source:
     """One body to collect, as configured in config/sources.yaml."""
@@ -56,6 +78,10 @@ class Source:
     since: dt.date | None = None  # earliest meeting to collect
     org_name_sv: str | None = None
     body_name_sv: str | None = None
+    # False for a body whose platform has no adapter yet; `note` says why.
+    # Disabled sources are listed but never collected.
+    enabled: bool = True
+    note: str = ""
 
 
 @dataclass(frozen=True)

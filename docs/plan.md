@@ -4,7 +4,7 @@ The build order from [vahti-stack.md](../vahti-stack.md), kept up to date as
 steps land. The stack doc describes the target design; this file says what is
 built, what was decided on the way, and what comes next.
 
-Last updated: 16 November 2026.
+Last updated: 16 November 2026 (county councils).
 
 ## Status
 
@@ -22,7 +22,7 @@ Last updated: 16 November 2026.
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
-| 7 | Add remaining MVP bodies via config | |
+| 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke-counties` on a real machine |
 
 ## Decisions so far
 
@@ -48,7 +48,10 @@ These differ from, or narrow down, the target design in the stack doc.
   `/en/`), with sv and en as dictionaries keyed like fi.
 - **First source: Pirkanmaa wellbeing-county council**
   (`pirha-aluevaltuusto`, CloudNC), current term from 1 June 2025.
-- **Regions so far: Pirha, LUVN and Eduskunta.** A region is an
+- **Regions: all 21 wellbeing-county councils and Eduskunta** (16 November
+  2026). Helsinki and HUS are left out: Helsinki is not a wellbeing county
+  (its city council is a municipality body) and HUS's council is appointed,
+  not elected. A region is an
   `organisation` row; its `slug` is the site URL segment and its `kind`
   (`county`, `municipality`, `parliament`) the site's grouping.
 - **Two kinds of source.** Document platforms (CloudNC, Dynasty) have an
@@ -393,6 +396,59 @@ Extraction implications for step 3 and 5:
 - A vote listed only by stated counts (no ballots) shows in no
   representative's list; the page counts only votes with ballots.
 
+## Wellbeing-county councils (in review)
+
+All 21 councils are rows in `pipeline/config/sources.yaml`, one per
+county, `since: 2025-06-01`. The site lists a county as soon as it has
+data. Platforms were found in November 2026 from search results and the
+counties' own sites; the sandbox cannot reach the publication sites, and
+the web reader used for research was refused on every Tweb, M-Files and
+most CloudNC hosts, so nothing below except the Dynasty body ids and the
+Kainuu meeting list was seen directly.
+
+| Platform | Counties | State |
+|---|---|---|
+| CloudNC | Itä-Uusimaa, Keski-Uusimaa, Vantaa-Kerava, Satakunta, Pirkanmaa, Pohjois-Pohjanmaa, Kainuu | Existing adapter; body path `/fi-FI/Toimielimet/Aluevaltuusto` on every site (Kainuu checked) |
+| Dynasty 10 | Länsi-Uusimaa, Kanta-Häme (id 9), Etelä-Savo (3), Pohjois-Savo (1), Pohjois-Karjala (550, under `/VateJulk/`, plain http), Keski-Suomi (7), Pohjanmaa (11), Keski-Pohjanmaa (9314) | Existing adapter; ids read from each site's body list |
+| Tweb (Triplan) | Varsinais-Suomi, Kymenlaakso, Etelä-Pohjanmaa, Lappi | New adapter `pipeline/adapters/tweb.py`, written from Tweb's URL scheme with hand-written fixtures. **Unverified** |
+| M-Files | Etelä-Karjala (mfiles.ekhva.fi) | `enabled: false`; no adapter |
+| Not found | Päijät-Häme | `enabled: false`; the county site does not say where minutes are |
+
+- **Body lookup by name.** A Dynasty `body_path` without `page=meetings&id=`,
+  an empty CloudNC `body_path` and any Tweb source without one make the
+  adapter find the body on the site's list of bodies by `body_name_fi`
+  (exact, then as a prefix, then as the last word, as in "Keski-Pohjanmaan
+  aluevaltuusto"). Explicit ids are still preferred, since a list can
+  change; the log prints the id found.
+- **Tweb** lists minutes (`pk_kokl_tweb.htm?+bid=N`) and agendas
+  (`epj_kokl_tweb.htm`) and keeps the minutes when a meeting has both, so
+  current agendas are collected until the minutes appear, as on the other
+  platforms. Item documents come from `ktproxy2.dll?...&docid=`.
+- **`enabled: false`** keeps a county in the registry without an adapter;
+  `note` says what is missing. The backfill skips it and refuses it by
+  name, and the smoke test reports it as TODO.
+- **Smoke test**: `make smoke-counties` (`vahti-smoke`, `pipeline/smoke.py`)
+  lists each council's meetings and fetches the newest meeting's page and
+  three documents, writing nothing. It prints one row per county (OK,
+  EMPTY, FAIL with the error, TODO) and exits 1 if any failed.
+  `make backfill-counties` then collects every enabled county.
+
+Things to check on the first run:
+
+- Itä-Uusimaa's CloudNC council page showed meetings only up to 11.3.2025;
+  if the smoke test says EMPTY, it has moved to another system.
+- Lappi moved to `lapinhva-julkaisu.triplancloud.fi` for 2026; its older
+  minutes are on `lapha-julkaisu.tweb.fi`. The row uses the new host.
+- The Tweb adapter will likely need its patterns adjusted once real pages
+  are saved into `tests/fixtures/tweb/`.
+- Whether these hosts' robots.txt allow Vahti's User-Agent. The research
+  tool was refused on most of them, which may be its own policy rather than
+  the sites'; `make smoke-counties` shows `RobotsDisallowed` if a site
+  disallows us.
+
+Next: M-Files adapter for Etelä-Karjala and finding Päijät-Häme's
+publication system, both once someone can look at the live pages.
+
 ## Steps 4 to 7
 
 - **4. Go/no-go.** Decide on vote density and accuracy from step 3.
@@ -401,9 +457,8 @@ Extraction implications for step 3 and 5:
   results; link ballots to people.
 - **6. Site.** The routes in stack doc section 6, built from the same
   database, plus the corrections form.
-- **7. More bodies.** New rows in `pipeline/config/sources.yaml` for bodies
-  on CloudNC or Dynasty, and a Tweb adapter if any chosen body publishes
-  there.
+- **7. More bodies.** New rows in `pipeline/config/sources.yaml`; the
+  county councils are in (see above). Municipal councils next.
 
 ## Open items
 
