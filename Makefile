@@ -14,6 +14,7 @@ PROCESS  := $(UV) run vahti-process --data-dir $(DATA_DIR)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
+        backfill-sources luvn luvn-one eduskunta eduskunta-one \
         sources status clean clean-data _contact \
         process extract extract-ocr split filter candidates \
         site-setup site-dev site-build site-preview site-check
@@ -54,8 +55,24 @@ backfill-one: _contact ## Collect a single meeting of SOURCE, as a smoke test
 backfill-all: _contact ## Collect every meeting SOURCE lists, all years
 	$(BACKFILL) --all-years $(ARGS) $(SOURCE)
 
+backfill-sources: _contact ## Collect every configured source (all regions)
+	$(BACKFILL) $(ARGS)
+
+luvn: _contact ## Collect the LUVN county council (Länsi-Uusimaa, Dynasty)
+	$(BACKFILL) $(ARGS) luvn-aluevaltuusto
+
+luvn-one: _contact ## Collect a single LUVN meeting, as a smoke test
+	$(BACKFILL) --limit 1 $(ARGS) luvn-aluevaltuusto
+
+eduskunta: _contact ## Import Eduskunta plenary votes from the open data API
+	$(BACKFILL) $(ARGS) eduskunta-taysistunto
+
+eduskunta-one: _contact ## Import a single Eduskunta vote, as a smoke test
+	$(BACKFILL) --limit 1 $(ARGS) eduskunta-taysistunto
+
 sources: ## List configured sources
-	@$(UV) run python -c "from pipeline.backfill import load_sources; [print(k) for k in load_sources()]"
+	@$(UV) run python -c "from pipeline.backfill import load_sources; \
+	  [print(f'{k:<24} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}') for k, s in load_sources().items()]"
 
 status: ## Summarise what is in DATA_DIR/vahti.sqlite
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite

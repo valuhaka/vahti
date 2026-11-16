@@ -1,13 +1,18 @@
 from .base import Adapter, DocumentRef, FetchedDocument, Meeting, Source
 from .cloudnc import CloudNCAdapter
+from .dynasty import DynastyAdapter
 
-ADAPTERS = {"cloudnc": CloudNCAdapter}
+# Document platforms: list meetings, download their files (step 1), then
+# extract text, split and filter (step 2). Structured sources that need no
+# documents, such as Eduskunta, are in pipeline.backfill.IMPORTERS.
+ADAPTERS = {"cloudnc": CloudNCAdapter, "dynasty": DynastyAdapter}
 
 __all__ = [
     "ADAPTERS",
     "Adapter",
     "CloudNCAdapter",
     "DocumentRef",
+    "DynastyAdapter",
     "FetchedDocument",
     "Meeting",
     "Source",

@@ -41,6 +41,18 @@ def summary(db_path: Path) -> str:
         ).fetchone()
         if n:
             out.append(f"Agenda items: {n}, of which {cand} may contain a vote")
+    if "vote" in tables:
+        rows = db.execute(
+            "SELECT o.slug, count(v.id), coalesce(sum(v.status = 'valid'), 0),"
+            " count(DISTINCT m.id)"
+            " FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+            " JOIN meeting m ON m.id = ai.meeting_id JOIN body b ON b.id = m.body_id"
+            " JOIN organisation o ON o.id = b.organisation_id GROUP BY o.slug ORDER BY o.slug"
+        ).fetchall()
+        if rows:
+            out.append("Votes:")
+            for slug, n, valid, meetings in rows:
+                out.append(f"  {slug}: {n} votes in {meetings} meetings, {valid} valid")
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"

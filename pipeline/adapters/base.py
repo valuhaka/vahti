@@ -8,9 +8,36 @@ section 3). Adding a body on a known platform is a config row, not code.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
+
+_META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_-]+)""", re.IGNORECASE)
+
+
+def decode_html(content: bytes, declared: str | None = None) -> str:
+    """Decode an HTML page whatever its charset.
+
+    CloudNC serves UTF-8; older Dynasty sites may serve ISO-8859-1 or
+    windows-1252. Order: BOM, the HTTP header's charset, a <meta> charset,
+    strict UTF-8, then windows-1252 (which never fails on Finnish text).
+    """
+    if content.startswith(b"\xef\xbb\xbf"):
+        return content[3:].decode("utf-8", errors="replace")
+    candidates = [declared] if declared else []
+    m = _META_CHARSET.search(content[:4096])
+    if m:
+        candidates.append(m.group(1).decode("ascii"))
+    for enc in candidates:
+        try:
+            return content.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        return content.decode("cp1252", errors="replace")
 
 
 @dataclass(frozen=True)
@@ -19,13 +46,16 @@ class Source:
 
     org: str  # short slug, used in raw store paths, e.g. "pirha"
     org_name_fi: str
-    org_kind: str  # 'municipality' | 'county'
-    platform: str  # 'cloudnc' | 'tweb'
+    org_kind: str  # 'municipality' | 'county' | 'parliament'
+    # 'cloudnc' | 'dynasty' (document adapters) | 'eduskunta' (structured import)
+    platform: str
     base_url: str  # e.g. "https://pirha.cloudnc.fi"
     body_name_fi: str
-    body_kind: str  # 'council' | 'board' | 'committee'
-    body_path: str  # platform-specific locator for the body
+    body_kind: str  # 'council' | 'board' | 'committee' | 'plenary'
+    body_path: str = ""  # platform-specific locator for the body
     since: dt.date | None = None  # earliest meeting to collect
+    org_name_sv: str | None = None
+    body_name_sv: str | None = None
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,10 @@
 Usage:
     python -m pipeline.backfill --contact you@example.org pirha-aluevaltuusto
 
+Each source names a platform in config/sources.yaml. Document platforms
+(CloudNC, Dynasty) go through an adapter and the raw store; structured
+sources (Eduskunta) go through an importer that writes votes directly.
+
 Running it again is safe: files are keyed by sha256 and never rewritten, and
 meetings whose final minutes were already collected are skipped. Unchecked
 minutes ("tarkastamaton") and agendas are fetched again on every run until the
@@ -23,12 +27,17 @@ from pathlib import Path
 import yaml
 
 from .adapters import ADAPTERS, Source
+from .eduskunta import EduskuntaImporter
 from .http import PoliteClient
 from .raw_store import Index, LocalRawStore, guess_ext
 
 log = logging.getLogger("vahti.backfill")
 
 FINAL_STATUS = "minutes"
+
+# Sources with structured data, imported without documents or an LLM.
+IMPORTERS = {"eduskunta": EduskuntaImporter}
+PLATFORMS = set(ADAPTERS) | set(IMPORTERS)
 
 
 def load_sources(path: Path | None = None) -> dict[str, Source]:
@@ -44,7 +53,13 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
         since = row.pop("since", None)
         if isinstance(since, str):
             since = dt.date.fromisoformat(since)
-        out[sid] = Source(since=since, **row)
+        source = Source(since=since, **row)
+        if source.platform not in PLATFORMS:
+            raise ValueError(
+                f"source {sid}: unknown platform {source.platform!r};"
+                f" known: {', '.join(sorted(PLATFORMS))}"
+            )
+        out[sid] = source
     return out
 
 
@@ -136,7 +151,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--all-years", action="store_true", help="ignore 'since' and collect every listed meeting"
     )
-    p.add_argument("--limit", type=int, help="process at most N meetings per source")
+    p.add_argument(
+        "--limit", type=int, help="process at most N meetings (or Eduskunta votes) per source"
+    )
     p.add_argument(
         "--refresh", action="store_true", help="re-download everything, even completed meetings"
     )
@@ -167,6 +184,18 @@ def main(argv: list[str] | None = None) -> int:
                 source = replace(source, since=None)
             elif args.since:
                 source = replace(source, since=args.since)
+            if source.platform in IMPORTERS:
+                importer = IMPORTERS[source.platform](client)
+                stats = importer.import_source(
+                    sid, source, store, index, refresh=args.refresh, limit=args.limit
+                )
+                failed += stats["failed"]
+                print(
+                    f"{sid}: {stats['votes']} votes imported in {stats['meetings']} sessions,"
+                    f" {stats['skipped']} already held, {stats['needs_review']} need review,"
+                    f" {stats['rejected']} annulled, {stats['failed']} failed"
+                )
+                continue
             adapter = ADAPTERS[source.platform](client)
             stats = backfill_source(
                 sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
