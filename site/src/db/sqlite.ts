@@ -10,7 +10,8 @@ export function openSqlite(path: string): SqlClient {
   return {
     engine: 'sqlite',
     async all<T>(sql: string, params: readonly SqlParam[] = []) {
-      return db.prepare(sql).all(...(params as SQLInputValue[])) as T[];
+      // node:sqlite returns null-prototype rows; copy them into plain objects.
+      return db.prepare(sql).all(...(params as SQLInputValue[])).map((row) => ({ ...row })) as T[];
     },
     async hasTable(name: string) {
       const row = db

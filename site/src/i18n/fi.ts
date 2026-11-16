@@ -19,17 +19,18 @@ export const fi = {
     toDark: 'Yötila',
     toLight: 'Päivätila',
   },
+  region: {
+    label: 'Alue',
+    all: 'Kaikki alueet',
+  },
   home: {
     title: 'Äänestystulokset',
     intro:
       'Vahti kokoaa kuntien ja hyvinvointialueiden pöytäkirjoista äänestykset ja sen, miten kukin valtuutettu äänesti. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
   },
   stats: {
-    heading: 'Aineisto',
-    organisations: 'Organisaatiot',
-    bodies: 'Toimielimet',
+    heading: 'Luvut',
     meetings: 'Kokoukset',
-    documents: 'Asiakirjat',
     agendaItems: 'Asiakohdat (§)',
     voteCandidates: 'Mahdolliset äänestykset',
   },

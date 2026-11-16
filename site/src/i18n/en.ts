@@ -16,17 +16,18 @@ export const en: Dictionary = {
     toDark: 'Night mode',
     toLight: 'Day mode',
   },
+  region: {
+    label: 'Region',
+    all: 'All regions',
+  },
   home: {
     title: 'Voting results',
     intro:
       'Vahti collects the votes recorded in municipal and wellbeing-county minutes and shows how each representative voted. Every result links to the original minutes.',
   },
   stats: {
-    heading: 'Data',
-    organisations: 'Organisations',
-    bodies: 'Bodies',
+    heading: 'Figures',
     meetings: 'Meetings',
-    documents: 'Documents',
     agendaItems: 'Agenda items (§)',
     voteCandidates: 'Possible votes',
   },
