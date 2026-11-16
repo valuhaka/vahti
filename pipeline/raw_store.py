@@ -1,0 +1,236 @@
+"""Raw file store and document queue.
+
+Files are immutable and keyed by sha256: ``raw/{org}/{sha256}.{ext}``
+(vahti-stack.md, section 2). A file that already exists is never rewritten.
+
+``LocalRawStore`` keeps files on disk. The production store is Cloudflare R2;
+an ``R2RawStore`` with the same ``put``/``exists`` interface can be dropped in
+later without touching the adapters.
+
+``Index`` is a local SQLite stand-in for the Postgres tables the scraper
+writes (organisation, body, meeting, document, run_log). Columns follow the
+schema in vahti-stack.md, section 4, so loading into Postgres in step 5 is a
+straight copy. ``document.extracted_at`` stays NULL: that is the queue the
+extraction machine reads.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import mimetypes
+import sqlite3
+from pathlib import Path
+
+from .adapters.base import FetchedDocument, Meeting, Source
+
+_EXT_BY_TYPE = {
+    "application/pdf": "pdf",
+    "text/html": "html",
+    "application/xhtml+xml": "html",
+    "application/msword": "doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.ms-excel": "xls",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/tiff": "tif",
+    "text/plain": "txt",
+}
+
+
+def guess_ext(content: bytes, content_type: str, filename: str | None) -> str:
+    if content.startswith(b"%PDF"):
+        return "pdf"
+    if filename and "." in filename:
+        ext = filename.rsplit(".", 1)[1].lower()
+        if ext.isalnum() and len(ext) <= 5:
+            return ext
+    if content_type in _EXT_BY_TYPE:
+        return _EXT_BY_TYPE[content_type]
+    guessed = mimetypes.guess_extension(content_type or "")
+    if guessed:
+        return guessed.lstrip(".")
+    head = content[:512].lstrip().lower()
+    if head.startswith(b"<!doctype html") or head.startswith(b"<html"):
+        return "html"
+    return "bin"
+
+
+class LocalRawStore:
+    def __init__(self, root: Path) -> None:
+        self.root = Path(root)
+
+    def key_for(self, org: str, sha256: str, ext: str) -> str:
+        return f"raw/{org}/{sha256}.{ext}"
+
+    def exists(self, key: str) -> bool:
+        return (self.root / key).exists()
+
+    def put(self, org: str, content: bytes, ext: str) -> tuple[str, str, bool]:
+        """Store ``content``; return (key, sha256, written)."""
+        sha = hashlib.sha256(content).hexdigest()
+        key = self.key_for(org, sha, ext)
+        path = self.root / key
+        if path.exists():
+            return key, sha, False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".part")
+        tmp.write_bytes(content)
+        tmp.replace(path)
+        return key, sha, True
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS organisation (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name_fi TEXT NOT NULL,
+  name_sv TEXT,
+  kind TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  base_url TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS body (
+  id INTEGER PRIMARY KEY,
+  organisation_id INTEGER NOT NULL REFERENCES organisation(id),
+  name_fi TEXT NOT NULL,
+  name_sv TEXT,
+  kind TEXT NOT NULL,
+  UNIQUE (organisation_id, name_fi)
+);
+CREATE TABLE IF NOT EXISTS meeting (
+  id INTEGER PRIMARY KEY,
+  body_id INTEGER NOT NULL REFERENCES body(id),
+  held_on TEXT NOT NULL,
+  source_url TEXT NOT NULL UNIQUE,
+  -- 'minutes' | 'minutes_unchecked' | 'agenda' as listed on the site
+  listed_status TEXT,
+  -- listed_status at the last complete collection; NULL = never completed
+  collected_status TEXT,
+  collected_at TEXT
+);
+CREATE TABLE IF NOT EXISTS document (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER NOT NULL REFERENCES meeting(id),
+  -- 'agenda' | 'minutes' | 'attachment' | 'item' | 'meeting_page'
+  kind TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  title TEXT,
+  section_no TEXT,
+  content_type TEXT,
+  filename TEXT,
+  r2_key TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  extracted_at TEXT,
+  UNIQUE (meeting_id, source_url, sha256)
+);
+CREATE INDEX IF NOT EXISTS document_queue ON document(extracted_at) WHERE extracted_at IS NULL;
+CREATE INDEX IF NOT EXISTS document_url ON document(source_url);
+CREATE TABLE IF NOT EXISTS run_log (
+  id INTEGER PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  source TEXT NOT NULL,
+  fetched INTEGER NOT NULL DEFAULT 0,
+  parsed INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  error TEXT
+);
+"""
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+class Index:
+    def __init__(self, path: Path) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.db.close()
+
+    def body_id(self, source: Source) -> int:
+        cur = self.db.execute(
+            "INSERT INTO organisation (slug, name_fi, kind, platform, base_url)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(slug) DO UPDATE SET name_fi=excluded.name_fi,"
+            " platform=excluded.platform, base_url=excluded.base_url"
+            " RETURNING id",
+            (source.org, source.org_name_fi, source.org_kind, source.platform,
+             source.base_url),
+        )
+        org_id = cur.fetchone()[0]
+        cur = self.db.execute(
+            "INSERT INTO body (organisation_id, name_fi, kind) VALUES (?, ?, ?)"
+            " ON CONFLICT(organisation_id, name_fi) DO UPDATE SET kind=excluded.kind"
+            " RETURNING id",
+            (org_id, source.body_name_fi, source.body_kind),
+        )
+        body_id = cur.fetchone()[0]
+        self.db.commit()
+        return body_id
+
+    def upsert_meeting(self, body_id: int, meeting: Meeting) -> sqlite3.Row:
+        self.db.execute(
+            "INSERT INTO meeting (body_id, held_on, source_url, listed_status)"
+            " VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(source_url) DO UPDATE SET listed_status=excluded.listed_status,"
+            " held_on=excluded.held_on",
+            (body_id, meeting.held_on.isoformat(), meeting.source_url, meeting.status),
+        )
+        self.db.commit()
+        return self.db.execute(
+            "SELECT * FROM meeting WHERE source_url = ?", (meeting.source_url,)
+        ).fetchone()
+
+    def mark_collected(self, meeting_id: int, status: str) -> None:
+        self.db.execute(
+            "UPDATE meeting SET collected_status = ?, collected_at = ? WHERE id = ?",
+            (status, _now(), meeting_id),
+        )
+        self.db.commit()
+
+    def has_url(self, meeting_id: int, source_url: str) -> bool:
+        return self.db.execute(
+            "SELECT 1 FROM document WHERE meeting_id = ? AND source_url = ? LIMIT 1",
+            (meeting_id, source_url),
+        ).fetchone() is not None
+
+    def add_document(self, meeting_id: int, doc: FetchedDocument, key: str,
+                     sha: str) -> bool:
+        cur = self.db.execute(
+            "INSERT INTO document (meeting_id, kind, source_url, title, section_no,"
+            " content_type, filename, r2_key, sha256, fetched_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(meeting_id, source_url, sha256) DO NOTHING",
+            (meeting_id, doc.ref.kind, doc.ref.source_url, doc.ref.title,
+             doc.ref.section_no, doc.content_type, doc.filename, key, sha, _now()),
+        )
+        self.db.commit()
+        return cur.rowcount > 0
+
+    def start_run(self, source: str) -> int:
+        cur = self.db.execute(
+            "INSERT INTO run_log (started_at, source) VALUES (?, ?) RETURNING id",
+            (_now(), source),
+        )
+        run_id = cur.fetchone()[0]
+        self.db.commit()
+        return run_id
+
+    def finish_run(self, run_id: int, fetched: int, parsed: int, failed: int,
+                   error: str | None) -> None:
+        self.db.execute(
+            "UPDATE run_log SET finished_at=?, fetched=?, parsed=?, failed=?, error=?"
+            " WHERE id=?",
+            (_now(), fetched, parsed, failed, error, run_id),
+        )
+        self.db.commit()

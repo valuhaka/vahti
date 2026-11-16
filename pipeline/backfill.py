@@ -1,0 +1,158 @@
+"""Collect meetings and documents for configured sources into the raw store.
+
+Usage:
+    python -m pipeline.backfill --contact you@example.org pirha-aluevaltuusto
+
+Running it again is safe: files are keyed by sha256 and never rewritten, and
+meetings whose final minutes were already collected are skipped. Unchecked
+minutes ("tarkastamaton") and agendas are fetched again on every run until the
+approved minutes appear.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import logging
+import os
+import sys
+from dataclasses import replace
+from importlib import resources
+from pathlib import Path
+
+import yaml
+
+from .adapters import ADAPTERS, Source
+from .http import PoliteClient
+from .raw_store import Index, LocalRawStore, guess_ext
+
+log = logging.getLogger("vahti.backfill")
+
+FINAL_STATUS = "minutes"
+
+
+def load_sources(path: Path | None = None) -> dict[str, Source]:
+    if path is None:
+        text = resources.files("pipeline").joinpath("config/sources.yaml").read_text("utf-8")
+    else:
+        text = Path(path).read_text("utf-8")
+    rows = yaml.safe_load(text)["sources"]
+    out: dict[str, Source] = {}
+    for row in rows:
+        row = dict(row)
+        sid = row.pop("id")
+        since = row.pop("since", None)
+        if isinstance(since, str):
+            since = dt.date.fromisoformat(since)
+        out[sid] = Source(since=since, **row)
+    return out
+
+
+def backfill_source(source_id: str, source: Source, adapter, store: LocalRawStore,
+                    index: Index, *, refresh: bool = False,
+                    limit: int | None = None) -> dict:
+    stats = {"meetings": 0, "skipped": 0, "documents_new": 0, "files_new": 0,
+             "failed": 0}
+    run_id = index.start_run(source_id)
+    body_id = index.body_id(source)
+    error: str | None = None
+    try:
+        meetings = list(adapter.list_meetings(source))
+        log.info("%s: %d meetings listed", source_id, len(meetings))
+        for meeting in meetings:
+            if limit is not None and stats["meetings"] >= limit:
+                break
+            row = index.upsert_meeting(body_id, meeting)
+            if (not refresh and row["collected_status"] == FINAL_STATUS
+                    and meeting.status == FINAL_STATUS):
+                stats["skipped"] += 1
+                continue
+            stats["meetings"] += 1
+            log.info("%s %s (%s)", source_id, meeting.held_on, meeting.status)
+            try:
+                # Skip files we already hold for this meeting, unless the
+                # meeting's status changed (e.g. unchecked -> approved minutes),
+                # in which case the same URL may now serve a new file.
+                same_status = row["collected_status"] in (None, meeting.status)
+                if same_status and not refresh:
+                    skip = (lambda url, mid=row["id"]: index.has_url(mid, url))
+                else:
+                    skip = lambda url: False  # noqa: E731
+                for doc in adapter.fetch_documents(meeting, skip=skip):
+                    ext = guess_ext(doc.content, doc.content_type, doc.filename)
+                    key, sha, written = store.put(source.org, doc.content, ext)
+                    stats["files_new"] += int(written)
+                    stats["documents_new"] += int(
+                        index.add_document(row["id"], doc, key, sha))
+                index.mark_collected(row["id"], meeting.status)
+            except Exception as exc:  # keep going; the meeting is retried next run
+                stats["failed"] += 1
+                log.exception("Failed: %s", meeting.source_url)
+                error = f"{meeting.source_url}: {exc!r}"
+    except Exception as exc:
+        error = repr(exc)
+        raise
+    finally:
+        index.finish_run(run_id, fetched=stats["documents_new"],
+                         parsed=stats["meetings"], failed=stats["failed"], error=error)
+    return stats
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("sources", nargs="*",
+                   help="source ids from config/sources.yaml (default: all)")
+    p.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"),
+                   help="contact email for the User-Agent (or set VAHTI_CONTACT)")
+    p.add_argument("--data-dir", type=Path,
+                   default=Path(os.environ.get("VAHTI_DATA_DIR", "data")),
+                   help="where raw/ and vahti.sqlite go (default: ./data)")
+    p.add_argument("--config", type=Path, help="alternative sources.yaml")
+    p.add_argument("--since", type=dt.date.fromisoformat,
+                   help="override the earliest meeting date, YYYY-MM-DD")
+    p.add_argument("--all-years", action="store_true",
+                   help="ignore 'since' and collect every listed meeting")
+    p.add_argument("--limit", type=int, help="process at most N meetings per source")
+    p.add_argument("--refresh", action="store_true",
+                   help="re-download everything, even completed meetings")
+    p.add_argument("-v", "--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+    sources = load_sources(args.config)
+    wanted = args.sources or list(sources)
+    unknown = [s for s in wanted if s not in sources]
+    if unknown:
+        p.error(f"unknown source(s): {', '.join(unknown)}; known: {', '.join(sources)}")
+    if not args.contact:
+        p.error("set a contact email with --contact or VAHTI_CONTACT")
+
+    store = LocalRawStore(args.data_dir)
+    index = Index(args.data_dir / "vahti.sqlite")
+    failed = 0
+    with PoliteClient(args.contact) as client:
+        for sid in wanted:
+            source = sources[sid]
+            if args.all_years:
+                source = replace(source, since=None)
+            elif args.since:
+                source = replace(source, since=args.since)
+            adapter = ADAPTERS[source.platform](client)
+            stats = backfill_source(sid, source, adapter, store, index,
+                                    refresh=args.refresh, limit=args.limit)
+            failed += stats["failed"]
+            print(f"{sid}: {stats['meetings']} meetings collected, "
+                  f"{stats['skipped']} already complete, "
+                  f"{stats['documents_new']} new documents, "
+                  f"{stats['files_new']} new files, {stats['failed']} failed")
+    index.close()
+    print(f"Output: {args.data_dir.resolve()}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

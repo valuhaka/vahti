@@ -29,7 +29,7 @@ Collection never depends on the home machine. If it is off, documents queue up a
 
 | Layer | Choice | Notes |
 |---|---|---|
-| Language (pipeline) | Python 3.12 | httpx, selectolax, pymupdf |
+| Language (pipeline) | Python 3.12, managed with uv | httpx, selectolax, pymupdf; `pyproject.toml` + `uv.lock`, run with `uv run` |
 | Scraper scheduler | cron on a small VPS | GitHub Actions cron is an acceptable free start |
 | Raw store | Cloudflare R2 | Path: `raw/{org}/{sha256}.{ext}`; never overwritten |
 | Database | Postgres (Supabase) | Free tier for the prototype, Pro at launch |
@@ -37,7 +37,7 @@ Collection never depends on the home machine. If it is off, documents queue up a
 | Primary LLM | Open-weights model served locally behind an OpenAI-compatible endpoint | Schema-constrained JSON output; model chosen by benchmark (section 5) |
 | Escalation LLM | Frontier model via API (Claude or GPT) | Sees only votes that fail validation, plus eval-set labelling |
 | OCR | Local, GPU or tesseract | For scanned vote-list attachments |
-| Site | Astro (TypeScript), static output | Hosted on Cloudflare Pages |
+| Site | Astro (TypeScript), static output, managed with npm | `package-lock.json` committed; hosted on Cloudflare Pages |
 | Search | Postgres full-text, `finnish` and `swedish` configs | Exposed through one read-only API route |
 | Monitoring | Run log table + email on failure | Alert when a source returns zero new meetings for 30 days |
 
@@ -131,13 +131,14 @@ Every vote shown links to the original document on the publisher's site. Finnish
 ## 7. Repository layout
 
 ```
+pyproject.toml  uv.lock   # Python, managed with uv
 pipeline/
   adapters/{cloudnc,tweb}.py
   extract_text.py  split_items.py  filter_votes.py
   llm_extract.py   validate.py     load.py
   config/sources.yaml
 db/migrations/
-site/                # Astro project
+site/                # Astro project, managed with npm (package.json + package-lock.json)
 eval/labelled_votes.jsonl
 ```
 

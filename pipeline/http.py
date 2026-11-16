@@ -1,0 +1,171 @@
+"""Polite HTTP client shared by all adapters.
+
+Rules from vahti-stack.md, section 3:
+- respect robots.txt,
+- at most 1 request per second per host,
+- identify the bot with a contact address in the User-Agent.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from urllib.parse import urlsplit
+
+import httpx
+
+log = logging.getLogger(__name__)
+
+USER_AGENT_TEMPLATE = "VahtiBot/0.1 (+mailto:{contact})"
+
+
+class RobotsDisallowed(Exception):
+    pass
+
+
+class Robots:
+    """Minimal robots.txt matcher with ``*`` and ``$`` wildcards.
+
+    The standard library's robotparser does not support wildcards in every
+    Python version, and CloudNC sites use them (``Disallow: /fi-FI/rss/*``).
+    Longest matching rule wins; Allow wins a tie.
+    """
+
+    def __init__(self, text: str, agent: str) -> None:
+        groups: list[tuple[list[str], list[tuple[bool, str]]]] = []
+        agents: list[str] = []
+        rules: list[tuple[bool, str]] = []
+        in_rules = False
+        for raw in text.splitlines():
+            line = raw.split("#", 1)[0].strip()
+            if ":" not in line:
+                continue
+            field, value = (x.strip() for x in line.split(":", 1))
+            field = field.lower()
+            if field == "user-agent":
+                if in_rules:
+                    groups.append((agents, rules))
+                    agents, rules, in_rules = [], [], False
+                agents.append(value.lower())
+            elif field in ("allow", "disallow"):
+                in_rules = True
+                if value:
+                    rules.append((field == "allow", value))
+        if agents:
+            groups.append((agents, rules))
+        token = agent.split("/")[0].lower()
+        mine = [r for a, r in groups if any(x != "*" and x in token for x in a)]
+        if not mine:
+            mine = [r for a, r in groups if "*" in a]
+        self.rules = [rule for rs in mine for rule in rs]
+
+    @staticmethod
+    def _match(pattern: str, path: str) -> bool:
+        regex = re.escape(pattern).replace(r"\*", ".*")
+        if regex.endswith(r"\$"):
+            regex = regex[:-2] + "$"
+        return re.match(regex, path) is not None
+
+    def can_fetch(self, path: str) -> bool:
+        best: tuple[int, bool] | None = None
+        for allow, pattern in self.rules:
+            if self._match(pattern, path):
+                cand = (len(pattern), allow)
+                if best is None or cand > best:
+                    best = cand
+        return True if best is None else best[1]
+
+
+class PoliteClient:
+    def __init__(
+        self,
+        contact: str,
+        *,
+        min_interval: float = 1.0,
+        timeout: float = 60.0,
+        max_retries: int = 4,
+        transport: httpx.BaseTransport | None = None,
+        sleep=time.sleep,
+        clock=time.monotonic,
+    ) -> None:
+        if not contact or "@" not in contact:
+            raise ValueError(
+                "A contact email is required for the User-Agent "
+                "(set VAHTI_CONTACT or pass --contact)."
+            )
+        self.user_agent = USER_AGENT_TEMPLATE.format(contact=contact)
+        self.min_interval = min_interval
+        self.max_retries = max_retries
+        self._sleep = sleep
+        self._clock = clock
+        self._last_request: dict[str, float] = {}
+        self._robots: dict[str, Robots] = {}
+        self._client = httpx.Client(
+            headers={"User-Agent": self.user_agent},
+            timeout=timeout,
+            follow_redirects=True,
+            transport=transport,
+        )
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> "PoliteClient":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    # -- internals ---------------------------------------------------------
+
+    def _throttle(self, host: str) -> None:
+        last = self._last_request.get(host)
+        if last is not None:
+            wait = self.min_interval - (self._clock() - last)
+            if wait > 0:
+                self._sleep(wait)
+        self._last_request[host] = self._clock()
+
+    def _raw_get(self, url: str) -> httpx.Response:
+        host = urlsplit(url).netloc
+        attempt = 0
+        while True:
+            self._throttle(host)
+            try:
+                resp = self._client.get(url)
+            except httpx.TransportError as exc:
+                if attempt >= self.max_retries:
+                    raise
+                log.warning("GET %s failed (%s), retrying", url, exc)
+            else:
+                if resp.status_code not in (429, 500, 502, 503, 504):
+                    return resp
+                if attempt >= self.max_retries:
+                    return resp
+                log.warning("GET %s -> %s, retrying", url, resp.status_code)
+            attempt += 1
+            self._sleep(min(60.0, 2.0**attempt))
+
+    def _robots_for(self, url: str) -> Robots:
+        parts = urlsplit(url)
+        origin = f"{parts.scheme}://{parts.netloc}"
+        rp = self._robots.get(origin)
+        if rp is None:
+            resp = self._raw_get(origin + "/robots.txt")
+            # No robots.txt (4xx): everything allowed.
+            text = "" if resp.status_code >= 400 else resp.text
+            rp = Robots(text, self.user_agent)
+            self._robots[origin] = rp
+        return rp
+
+    # -- public ------------------------------------------------------------
+
+    def get(self, url: str) -> httpx.Response:
+        parts = urlsplit(url)
+        path = parts.path + ("?" + parts.query if parts.query else "")
+        if not self._robots_for(url).can_fetch(path or "/"):
+            raise RobotsDisallowed(url)
+        resp = self._raw_get(url)
+        resp.raise_for_status()
+        return resp
