@@ -1,11 +1,20 @@
 """Build step 3: structured vote records from vote-candidate agenda items.
 
 For each item the step 2 filter flagged (``agenda_item.vote_candidate = 1``)
-the item text and the text of its matching attachments are put into one
+the item text and the text of its matching attachments are put into a
 prompt, sent to a backend (``pipeline/llm_backends.py``), and the reply is
 checked against the output contract and the validation rules
-(``pipeline/vote_schema.py``). Results go to three tables in the same SQLite
-file:
+(``pipeline/vote_schema.py``).
+
+Long items are cut down before sending. A document up to ``WHOLE_CHARS`` goes
+in whole; a longer one is reduced to its opening lines plus a window around
+each place the step 2 filter found vote wording (``filter_votes.vote_spans``),
+with ``[…]`` where text was left out. Budgets and rules of procedure run to
+hundreds of pages, but the vote is recorded in a few paragraphs. If the result
+is still over ``max_chars`` it is split into several prompts, and the votes
+from all of them are combined (the same ``source_quote`` twice counts once).
+
+Results go to four tables in the same SQLite file:
 
 ``vote_extraction``
     One row per agenda item: status, the hash of the input, backend, model,
@@ -23,10 +32,13 @@ An item is skipped when its last extraction used the same input and prompt
 version, unless its status is listed in ``redo`` or ``force`` is set. Even
 then, the cache answers if backend and model are unchanged.
 
-Item statuses: ``ok`` (every vote passed, so each is ``valid``), ``needs_review`` (at least one
-vote failed a check), ``no_votes`` (the model found none), ``invalid_output``
-(reply was not valid JSON for the contract), ``error`` (the backend failed),
-``too_long`` (input over ``max_chars``; not sent).
+Changing the prompt or the way input is cut changes ``PROMPT_VERSION`` or the
+input hash, so every item is queued again on the next run.
+
+Item statuses: ``ok`` (every vote passed, so each is ``valid``),
+``needs_review`` (at least one vote failed a check), ``no_votes`` (the model
+found none), ``invalid_output`` (a reply was not valid JSON for the contract),
+``error`` (the backend failed). Earlier versions also wrote ``too_long``.
 """
 
 from __future__ import annotations
@@ -40,13 +52,20 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .llm_backends import Backend, BackendError, LLMRequest
+from .filter_votes import vote_spans
+from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
 from .vote_schema import OutputError, check_vote, parse_output, schema_sha
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "votes-v1"
-DEFAULT_MAX_CHARS = 60_000
+# v2: long documents are cut to the parts around vote wording, and split.
+PROMPT_VERSION = "votes-v2"
+DEFAULT_MAX_CHARS = 40_000  # per prompt; longer input is split into several
+WHOLE_CHARS = 8_000  # a document up to this length is sent whole
+HEAD_CHARS = 1_500  # opening lines kept from a longer one (heading, title)
+BEFORE_CHARS = 2_500  # context kept before each vote match
+AFTER_CHARS = 3_000  # and after it
+GAP = "[…]"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS llm_cache (
@@ -60,16 +79,16 @@ CREATE TABLE IF NOT EXISTS llm_cache (
 );
 CREATE TABLE IF NOT EXISTS vote_extraction (
   agenda_item_id INTEGER PRIMARY KEY REFERENCES agenda_item(id),
-  -- 'ok' | 'needs_review' | 'no_votes' | 'invalid_output' | 'error' | 'too_long'
+  -- 'ok' | 'needs_review' | 'no_votes' | 'invalid_output' | 'error'
   status TEXT NOT NULL,
   votes INTEGER NOT NULL DEFAULT 0,
   input_sha256 TEXT NOT NULL,
   input_document_ids TEXT NOT NULL,   -- JSON list: the item's document, then attachments
-  input_chars INTEGER NOT NULL,
+  input_chars INTEGER NOT NULL,       -- after cutting, summed over prompts
   backend TEXT NOT NULL,
   model TEXT,
   prompt_version TEXT NOT NULL,
-  cache_key TEXT,
+  cache_key TEXT,                     -- one key, or a JSON list when split
   from_cache INTEGER NOT NULL DEFAULT 0,
   error TEXT,
   extracted_at TEXT NOT NULL
@@ -109,6 +128,8 @@ PROMPT = """\
 You read the minutes of a Finnish public body (a municipal or wellbeing-county
 council or board). The text below is one agenda item (§), followed by the text
 of any attachments that look like vote lists. It is in Finnish or Swedish.
+Long documents have been cut to the parts around vote wording; […] marks
+where text was left out.{part}
 
 Find every vote (äänestys / omröstning) recorded in it and return them as JSON
 matching the given schema. Do not run commands or read files; everything you
@@ -127,7 +148,7 @@ Rules:
 - "ballots": every named vote if the text lists them (e.g. "Virtanen Matti JAA"),
   with the name as written. Otherwise an empty list.
 - "source_quote": one sentence or line copied exactly, character for character,
-  from the text, that states the result of this vote.
+  from the text, that states the result of this vote. Never include […].
 
 Agenda item: {title}
 
@@ -156,17 +177,91 @@ class ItemInput:
     title: str
     held_on: str
     section_no: str
-    text: str
+    chunks: list[str]
     document_ids: list[int]
-    prompt: str
+    prompts: list[str]
+
+    @property
+    def text(self) -> str:
+        return "\n\n".join(self.chunks)
 
     @property
     def sha(self) -> str:
         return _sha(self.text)
 
 
-def build_input(db: sqlite3.Connection, item: sqlite3.Row) -> ItemInput:
-    parts = [item["text"].strip()]
+def _line_start(text: str, pos: int) -> int:
+    return 0 if pos <= 0 else text.rfind("\n", 0, pos) + 1
+
+
+def _line_end(text: str, pos: int) -> int:
+    if pos >= len(text):
+        return len(text)
+    end = text.find("\n", pos)
+    return len(text) if end == -1 else end
+
+
+def excerpt(text: str) -> list[str]:
+    """Pieces of ``text`` worth sending, in order; whole when it is short.
+
+    Each piece starts and ends on a line boundary. Without any vote wording,
+    the opening and closing lines are kept: the decision closes the §.
+    """
+    text = text.strip()
+    if len(text) <= WHOLE_CHARS:
+        return [text]
+    windows = [(0, _line_end(text, HEAD_CHARS))]
+    spans = vote_spans(text)
+    if spans:
+        windows += [
+            (_line_start(text, s - BEFORE_CHARS), _line_end(text, e + AFTER_CHARS))
+            for s, e, _ in spans
+        ]
+    else:
+        windows.append((_line_start(text, len(text) - WHOLE_CHARS // 2), len(text)))
+    merged: list[list[int]] = []
+    for s, e in sorted(windows):
+        if merged and s <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [text[s:e].strip() for s, e in merged]
+
+
+def _pack(segments: list[tuple[str, list[str]]], max_chars: int) -> list[str]:
+    """Join (header, pieces) segments into chunks of at most ``max_chars``."""
+    chunks: list[str] = []
+    current = ""
+
+    def add(block: str) -> None:
+        nonlocal current
+        if current and len(current) + len(block) + 2 > max_chars:
+            chunks.append(current)
+            current = ""
+        while len(block) > max_chars:  # one piece over the limit: cut on lines
+            cut = block.rfind("\n", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            chunks.append(block[:cut].strip())
+            block = block[cut:].strip()
+        current = f"{current}\n\n{block}" if current else block
+
+    for header, pieces in segments:
+        for i, piece in enumerate(pieces):
+            block = piece
+            if i > 0:
+                block = f"{GAP}\n{block}"
+            if header and (i == 0 or not current):
+                block = f"{header}\n{block}"
+            add(block)
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def build_input(
+    db: sqlite3.Connection, item: sqlite3.Row, max_chars: int = DEFAULT_MAX_CHARS
+) -> ItemInput:
+    segments: list[tuple[str, list[str]]] = [("", excerpt(item["text"]))]
     doc_ids = [item["document_id"]]
     for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
         doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
@@ -175,21 +270,36 @@ def build_input(db: sqlite3.Connection, item: sqlite3.Row) -> ItemInput:
         ).fetchall()
         if not pages:
             continue
-        title = (doc["title"] if doc else None) or f"liite {att_id}"
-        parts.append(f"--- Liite / Bilaga: {title} ---\n" + "\n".join(p[0] for p in pages))
+        name = (doc["title"] if doc else None) or f"liite {att_id}"
+        text = "\n".join(p[0] for p in pages)
+        segments.append((f"--- Liite / Bilaga: {name} ---", excerpt(text)))
         doc_ids.append(att_id)
-    text = "\n\n".join(parts)
+    chunks = _pack(segments, max_chars)
     title = f"§ {item['section_no']} {item['title'] or ''}".strip()
     if item["title"] and item["title"].lstrip().startswith("§"):
         title = item["title"].strip()
+    n = len(chunks)
+    prompts = [
+        PROMPT.format(
+            title=title,
+            text=chunk,
+            part=(
+                f"\nThe item is split into {n} parts; this is part {i}. Report only the"
+                " votes recorded in this part."
+                if n > 1
+                else ""
+            ),
+        )
+        for i, chunk in enumerate(chunks, 1)
+    ]
     return ItemInput(
         item_id=item["id"],
         title=title,
         held_on=item["held_on"],
         section_no=item["section_no"],
-        text=text,
+        chunks=chunks,
         document_ids=doc_ids,
-        prompt=PROMPT.format(title=title, text=text),
+        prompts=prompts,
     )
 
 
@@ -222,6 +332,7 @@ def queue(
     force: bool = False,
     item_ids: Iterable[int] = (),
     limit: int | None = None,
+    max_chars: int = DEFAULT_MAX_CHARS,
 ) -> list[ItemInput]:
     """Candidate items that need (re-)extraction, oldest meeting first."""
     ensure_schema(db)
@@ -239,13 +350,14 @@ def queue(
     for row in rows:
         if wanted and row["id"] not in wanted:
             continue
-        inp = build_input(db, row)
+        inp = build_input(db, row, max_chars)
         done = (
             row["ve_status"] is not None
             and row["ve_sha"] == inp.sha
             and row["ve_prompt"] == PROMPT_VERSION
         )
-        if done and not force and row["ve_status"] not in redo and not wanted:
+        retry = "all" in redo or row["ve_status"] in redo
+        if done and not force and not retry and not wanted:
             continue
         out.append(inp)
         if limit and len(out) >= limit:
@@ -264,9 +376,9 @@ def _record(
     backend: Backend,
     status: str,
     *,
-    key: str | None,
+    keys: list[str],
     from_cache: bool = False,
-    votes: list[tuple[dict, list[str]]] = (),  # type: ignore[assignment]
+    votes: list[tuple[dict, list[str], str]] = (),  # type: ignore[assignment]
     error: str | None = None,
 ) -> None:
     now = _now()
@@ -292,13 +404,13 @@ def _record(
             backend.name,
             backend.model,
             PROMPT_VERSION,
-            key,
+            (keys[0] if len(keys) == 1 else json.dumps(keys)) if keys else None,
             int(from_cache),
             error,
             now,
         ),
     )
-    for ordinal, (vote, problems) in enumerate(votes, start=1):
+    for ordinal, (vote, problems, key) in enumerate(votes, start=1):
         c = vote["stated_counts"]
         vote_id = db.execute(
             "INSERT INTO extracted_vote (agenda_item_id, seq, question, yes_means, no_means,"
@@ -333,6 +445,14 @@ def _record(
     db.commit()
 
 
+def _store_reply(db, backend: Backend, key: str, prompt: str, raw: str, seconds: float) -> None:
+    db.execute(
+        "INSERT OR REPLACE INTO llm_cache (key, backend, prompt_version, prompt_sha256,"
+        " response, duration_s, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (key, backend.cache_id, PROMPT_VERSION, _sha(prompt), raw, seconds, _now()),
+    )
+
+
 def run(
     db: sqlite3.Connection,
     backend: Backend,
@@ -347,87 +467,90 @@ def run(
     progress: Callable[[str], None] | None = None,
 ) -> VoteStats:
     stats = VoteStats()
-    items = queue(db, redo=redo, force=force, item_ids=item_ids, limit=limit)
+    items = queue(db, redo=redo, force=force, item_ids=item_ids, limit=limit, max_chars=max_chars)
     stats.queued = len(items)
     if dump_prompts:
         dump_prompts.mkdir(parents=True, exist_ok=True)
     for n, inp in enumerate(items, 1):
-        key = cache_key(backend, inp.prompt)
-        cached = _cached(db, key)
-        label = f"[{n}/{len(items)}] {inp.held_on} {inp.title[:60]}"
+        keys = [cache_key(backend, prompt) for prompt in inp.prompts]
+        parts = f", {len(keys)} parts" if len(keys) > 1 else ""
+        label = (
+            f"[{n}/{len(items)}] {inp.held_on} {inp.title[:60]} ({len(inp.text):,} chars{parts})"
+        )
         if dump_prompts:
-            (dump_prompts / f"item-{inp.item_id}.txt").write_text(inp.prompt)
-        if len(inp.text) > max_chars:
-            stats.count("too_long")
-            if not dry_run:
-                _record(db, inp, backend, "too_long", key=None, error=f"{len(inp.text)} chars")
-            if progress:
-                progress(f"{label}: too long ({len(inp.text)} chars), skipped")
-            continue
+            for i, prompt in enumerate(inp.prompts, 1):
+                suffix = f"-{i}" if len(inp.prompts) > 1 else ""
+                (dump_prompts / f"item-{inp.item_id}{suffix}.txt").write_text(prompt)
         if dry_run:
-            if cached is not None:
-                stats.cached += 1
-                stats.count("cached")
-            else:
-                stats.calls += 1
-                stats.chars_to_send += len(inp.prompt)
-                stats.count("would_call")
+            to_send = 0
+            for key, prompt in zip(keys, inp.prompts, strict=True):
+                if _cached(db, key) is not None:
+                    stats.cached += 1
+                else:
+                    to_send += 1
+                    stats.chars_to_send += len(prompt)
+            stats.calls += to_send
+            stats.count("would_call" if to_send else "cached")
+            if progress:
+                progress(f"{label}: would send")
             continue
 
-        from_cache = cached is not None
-        if from_cache:
-            raw = cached
-            stats.cached += 1
-        else:
-            try:
-                reply = backend.complete(LLMRequest(inp.prompt, inp.text, inp.title))
-            except BackendError as e:
+        found: list[tuple[dict, str]] = []
+        failure: tuple[str, str] | None = None
+        all_cached = True
+        for key, prompt, chunk in zip(keys, inp.prompts, inp.chunks, strict=True):
+            raw = _cached(db, key)
+            fresh: LLMReply | None = None
+            if raw is not None:
+                stats.cached += 1
+            else:
+                all_cached = False
+                try:
+                    reply = backend.complete(LLMRequest(prompt, chunk, inp.title))
+                except BackendError as e:
+                    stats.calls += 1
+                    failure = ("error", str(e))
+                    break
                 stats.calls += 1
-                stats.count("error")
-                _record(db, inp, backend, "error", key=key, error=str(e))
-                if progress:
-                    progress(f"{label}: error: {e}")
-                continue
-            stats.calls += 1
-            stats.chars_to_send += len(inp.prompt)
-            stats.seconds += reply.duration_s
-            raw = reply.text
-        assert raw is not None
-        try:
-            data = parse_output(raw)
-        except OutputError as e:
-            stats.count("invalid_output")
-            _record(db, inp, backend, "invalid_output", key=key, from_cache=from_cache,
-                    error=f"{e}; reply: {raw[:300]}")  # fmt: skip
+                stats.chars_to_send += len(prompt)
+                stats.seconds += reply.duration_s
+                raw = reply.text
+                fresh = reply
+            try:
+                data = parse_output(raw)
+            except OutputError as e:
+                failure = ("invalid_output", f"{e}; reply: {raw[:300]}")
+                break
+            if fresh is not None:
+                _store_reply(db, backend, key, prompt, raw, fresh.duration_s)
+            found += [(v, key) for v in data["votes"]]
+        if failure:
+            status, error = failure
+            stats.count(status)
+            _record(db, inp, backend, status, keys=keys, error=error)
             if progress:
-                progress(f"{label}: invalid output: {e}")
+                progress(f"{label}: {status}: {error[:200]}")
             continue
-        if not from_cache:
-            db.execute(
-                "INSERT OR REPLACE INTO llm_cache (key, backend, prompt_version, prompt_sha256,"
-                " response, duration_s, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    key,
-                    backend.cache_id,
-                    PROMPT_VERSION,
-                    _sha(inp.prompt),
-                    raw,
-                    reply.duration_s,
-                    _now(),
-                ),  # fmt: skip
-            )
-        checked = [(v, check_vote(v, inp.text)) for v in data["votes"]]
+
+        seen: set[str] = set()
+        checked = []
+        for v, key in found:
+            quote = " ".join(v["source_quote"].split())
+            if quote and quote in seen:
+                continue
+            seen.add(quote)
+            checked.append((v, check_vote(v, inp.text), key))
         if not checked:
             status = "no_votes"
-        elif any(problems for _, problems in checked):
+        elif any(problems for _, problems, _ in checked):
             status = "needs_review"
         else:
             status = "ok"
-        _record(db, inp, backend, status, key=key, from_cache=from_cache, votes=checked)
+        _record(db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked)
         stats.count(status)
         stats.votes += len(checked)
         if progress:
-            src = " (cached)" if from_cache else ""
+            src = " (cached)" if all_cached else ""
             progress(f"{label}: {status}, {len(checked)} vote(s){src}")
     return stats
 

@@ -167,7 +167,7 @@ def test_rules_run_records_votes_with_provenance(processed):
     db = index.db
     stats = extract_votes.run(db, RulesBackend())
     assert stats.queued == 3 and stats.calls == 3
-    assert statuses(db) == {"104": "ok", "105": "no_votes", "106": "ok"}
+    assert statuses(db) == {"104": "ok", "105": "ok", "106": "ok"}
     rows = db.execute(
         "SELECT ai.section_no, ev.stated_yes, ev.stated_no, ev.stated_blank, ev.source_quote,"
         " ev.status, ev.backend, ev.prompt_version"
@@ -176,9 +176,10 @@ def test_rules_run_records_votes_with_provenance(processed):
     ).fetchall()
     assert [tuple(r) for r in rows] == [
         ("104", 52, 27, 0, "Puheenjohtaja totesi, että asiasta on äänestettävä. JAA 52, EI 27,"
-         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v1"),
+         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v2"),
+        ("105", None, None, None, "Virtanen JAA", "valid", "rules", "votes-v2"),
         ("106", 50, 29, None, "Aluevaltuusto hyväksyi ehdotuksen äänin 50-29.", "valid", "rules",
-         "votes-v1"),
+         "votes-v2"),
     ]  # fmt: skip
     # § 105's input includes its vote-list attachment, and records which documents went in.
     ve = db.execute(
@@ -191,7 +192,7 @@ def test_rules_run_records_votes_with_provenance(processed):
     assert extract_votes.run(db, RulesBackend()).queued == 0
     again = extract_votes.run(db, RulesBackend(), force=True)
     assert again.queued == 3 and again.calls == 0 and again.cached == 3
-    assert statuses(db) == {"104": "ok", "105": "no_votes", "106": "ok"}
+    assert statuses(db) == {"104": "ok", "105": "ok", "106": "ok"}
     assert "Vote extraction" in summary(processed[0] / "vahti.sqlite")
 
 
@@ -269,12 +270,89 @@ def test_dry_run_writes_nothing(processed, tmp_path):
     assert dry.calls == 0 and dry.cached == 3
 
 
-def test_too_long_is_not_sent(processed):
+RULES_TEXT = "Hallintosääntö\n" + "\n".join(
+    f"{n} § Puheenjohtajan on tehtävä äänestysesitys. Äänestys toimitetaan avoimesti."
+    for n in range(1, 4000)
+)
+VOTE_PARA = (
+    "Kokouskäsittely\nVirtanen ehdotti muutosta. Puheenjohtaja totesi, että on äänestettävä.\n"
+    "Suoritetussa äänestyksessä annettiin 50 jaa-ääntä ja 29 ei-ääntä. JAA 50, EI 29.\n"
+)
+
+
+def test_excerpt_keeps_head_and_vote_and_drops_the_rest():
+    text = RULES_TEXT[:150_000] + "\n" + VOTE_PARA + RULES_TEXT[150_000:]
+    pieces = extract_votes.excerpt(text)
+    joined = "\n".join(pieces)
+    assert len(text) > 250_000 and len(joined) < 12_000
+    assert pieces[0].startswith("Hallintosääntö")
+    assert "JAA 50, EI 29." in joined and "Virtanen ehdotti" in joined
+    assert extract_votes.excerpt("lyhyt teksti") == ["lyhyt teksti"]
+    # No vote wording at all (flagged through an attachment): head and tail.
+    plain = extract_votes.excerpt(RULES_TEXT)
+    assert len(plain) == 2 and plain[1].endswith("avoimesti.")
+
+
+def test_long_item_is_cut_and_split_not_skipped(processed):
     db = processed[1].db
-    backend = Scripted('{"votes": []}')
-    stats = extract_votes.run(db, backend, max_chars=10)
-    assert backend.calls == [] and stats.by_status == {"too_long": 3}
-    assert set(statuses(db).values()) == {"too_long"}
+    long_text = (
+        RULES_TEXT[:150_000]
+        + "\n"
+        + VOTE_PARA
+        + RULES_TEXT[150_000:]
+        + "\n"
+        + (
+            "Toinen äänestys: aluevaltuusto hyväksyi ehdotuksen äänin 40-39.\n"
+            + RULES_TEXT[:60_000]
+        )
+    )
+    db.execute("UPDATE agenda_item SET text = ? WHERE section_no = '104'", (long_text,))
+    db.commit()
+    (inp,) = [i for i in extract_votes.queue(db, max_chars=6_000) if i.section_no == "104"]
+    assert len(inp.prompts) > 1 and all(len(c) <= 6_000 for c in inp.chunks)
+    assert "part 1" in inp.prompts[0] and "JAA 50, EI 29." in inp.text
+
+    backend = RulesBackend()
+    stats = extract_votes.run(db, backend, max_chars=6_000, item_ids=[inp.item_id])
+    assert stats.calls == len(inp.prompts)
+    rows = db.execute(
+        "SELECT ev.stated_yes, ev.stated_no, ev.status FROM extracted_vote ev"
+        " WHERE ev.agenda_item_id = ? ORDER BY ev.seq",
+        (inp.item_id,),
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [(50, 29, "valid"), (40, 39, "valid")]
+    keys = json.loads(
+        db.execute(
+            "SELECT cache_key FROM vote_extraction WHERE agenda_item_id = ?", (inp.item_id,)
+        ).fetchone()[0]
+    )
+    assert len(keys) == len(inp.prompts)
+
+
+def test_old_too_long_and_no_votes_rows_are_requeued(processed):
+    db = processed[1].db
+    extract_votes.run(db, RulesBackend())
+    db.execute("UPDATE vote_extraction SET status = 'too_long', prompt_version = 'votes-v1'")
+    db.commit()
+    assert len(extract_votes.queue(db)) == 3  # older prompt version: all queued again
+    extract_votes.run(db, RulesBackend())
+    assert extract_votes.queue(db) == []
+    assert len(extract_votes.queue(db, redo=["no_votes", "ok"])) == 3
+    assert len(extract_votes.queue(db, redo=["all"])) == 3
+
+
+def test_duplicate_votes_across_parts_count_once(processed):
+    db = processed[1].db
+    v = vote(source_quote="JAA 52, EI 27, tyhjiä 0, poissa 0.", ballots=[],
+             stated_counts={"yes": 52, "no": 27, "blank": 0, "absent": 0})  # fmt: skip
+    backend = Scripted(json.dumps({"votes": [v, v]}))
+    extract_votes.run(db, backend)
+    assert statuses(db)["104"] == "ok"
+    n = db.execute(
+        "SELECT count(*) FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        " WHERE ai.section_no = '104'"
+    ).fetchone()[0]
+    assert n == 1
 
 
 def test_cli(processed, capsys):

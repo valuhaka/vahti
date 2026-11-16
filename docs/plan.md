@@ -92,10 +92,16 @@ each also has its own target. All stages are safe to re-run.
    "39 § mukaan". Rows are upserted, so ids stay stable.
 3. **Filter** (`pipeline/filter_votes.py`, `make filter`). Sets
    `agenda_item.vote_candidate` when the item text or one of its attachments
-   matches `äänest…`, `äänin`, `omröst…`, `röstade`, `röster`, or `JAA` / `EI`
-   in capitals. Tuned for recall: a false positive costs one LLM call, a
-   miss loses a vote. Matched terms and attachment ids are stored with the
-   item. `make candidates` lists the flagged items.
+   has wording that records a vote actually held: "äänestyksessä annettiin",
+   "suoritetussa äänestyksessä", "äänestettiin", "jaa-ääniä", "äänin 52-27",
+   "JAA 52", "omröstningen verkställdes", "med 52 röster mot 27", or a
+   roll call of at least three lines ending in JAA / EI / TYHJÄ / POISSA.
+   The first version matched any form of "äänest…" and a bare capital EI;
+   on the real Pirha data that flagged the rules of procedure
+   (hallintosääntö, which describes voting at length) and budget tables,
+   and 11 of 13 candidates were hundreds of pages long. Matched terms
+   (digits shown as N) and attachment ids are stored with the item.
+   `make candidates` lists the flagged items.
 
 What to check on the first real run:
 
@@ -140,8 +146,14 @@ backend (`pipeline/llm_backends.py`).
   keyed by backend, model, prompt version, schema and prompt. An item is
   skipped when its input hash and prompt version are unchanged; `--redo
   STATUS` or `--force` re-run it, and the cache still answers if nothing
-  changed. Bad replies and errors are not cached. Inputs over 60,000
-  characters are marked `too_long` and not sent.
+  changed. Bad replies and errors are not cached.
+- **Long items are cut, not skipped.** A document over 8,000 characters is
+  reduced to its opening lines plus about 2,500 characters before and 3,000
+  after each vote match, with `[…]` for the gaps. If that is still over
+  40,000 characters (`--max-chars`) it goes out as several prompts and the
+  votes are combined. The first version skipped anything over 60,000
+  characters as `too_long`; changing the prompt version to `votes-v2`
+  queues those items again automatically.
 - **Dry run.** `make extract-votes-dry` counts calls, cache hits and prompt
   size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
 - **Provenance.** `vote_extraction` records, per item, the input hash, the
@@ -154,7 +166,8 @@ backend (`pipeline/llm_backends.py`).
 
 What to check on the first real run:
 
-- `make extract-votes ARGS="--limit 5"` then `make votes` and
+- `make filter` first, so the stricter filter decides the candidates, then
+  `make extract-votes LIMIT=5`, `make votes` and
   `make votes-review`: are the counts and quotes right against the source
   links? How long is one call, and how much of the Codex allowance did five
   use?

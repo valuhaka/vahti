@@ -262,7 +262,8 @@ _COUNT_RES = [
     ),
 ]
 _BALLOT_RE = re.compile(
-    r"^(?P<name>[^\t\d][^\t]*?)\s*\t\s*(?P<choice>JAA|EI|TYHJÄ|POISSA|JA|NEJ|BLANK|FRÅNVARANDE)\s*$",
+    r"^(?P<name>[A-ZÅÄÖ][^\t\n]*?)[ \t]+"
+    r"(?P<choice>JAA|EI|TYHJÄ|POISSA|JA|NEJ|BLANK|FRÅNVARANDE)[ \t]*$",
     re.M,
 )
 _CHOICE = {

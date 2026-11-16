@@ -124,12 +124,18 @@ def main(argv: list[str] | None = None) -> int:
         "--redo",
         action="append",
         metavar="STATUS",
-        help="also redo items with this status (error, invalid_output, needs_review, ...)",
+        help="also redo items with this status (error, invalid_output, needs_review, no_votes,"
+        " ...), or 'all'; repeatable",
     )
     p_ex.add_argument(
         "--force", action="store_true", help="redo every candidate (cache still applies)"
     )
-    p_ex.add_argument("--max-chars", type=int, default=extract_votes.DEFAULT_MAX_CHARS)
+    p_ex.add_argument(
+        "--max-chars",
+        type=int,
+        default=extract_votes.DEFAULT_MAX_CHARS,
+        help="split an item's text into several prompts above this size",
+    )
     p_ex.add_argument("-q", "--quiet", action="store_true")
     p_ls = sub.add_parser("list", help="list extracted votes, newest first")
     p_ls.add_argument("--status", choices=("valid", "needs_review"))

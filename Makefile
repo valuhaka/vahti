@@ -9,6 +9,8 @@
 SOURCE   ?= pirha-aluevaltuusto
 DATA_DIR ?= data
 ARGS     ?=
+# ARG= (a common typo) and LIMIT=N are folded into ARGS.
+override ARGS += $(ARG) $(if $(LIMIT),--limit $(LIMIT))
 BACKEND  ?= codex
 MODEL    ?=
 

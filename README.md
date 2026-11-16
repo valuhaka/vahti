@@ -128,7 +128,7 @@ npm install -g @openai/codex       # the Codex CLI (developed against 0.169)
 codex login                        # choose "Sign in with ChatGPT"
 make votes-check                   # checks codex is installed and not on an API key
 make extract-votes-dry             # how many calls a run would make; nothing is sent
-make extract-votes ARGS="--limit 5"   # try a few first
+make extract-votes LIMIT=5         # try a few first
 make votes                         # what was found
 make votes-review                  # votes that failed a check
 make extract-votes                 # the rest
@@ -136,7 +136,10 @@ make extract-votes                 # the rest
 
 Each call is cached in `vahti.sqlite`, and an item whose text hasn't changed
 is skipped, so a re-run only sends new or changed items. Failed calls are
-retried with `ARGS="--redo error --redo invalid_output"`.
+retried with `ARGS="--redo error --redo invalid_output"`; `ARGS=--force`
+re-runs everything (cached replies are still reused). Long items such as
+budgets are cut to the parts around the vote wording and, if still long,
+split over several calls.
 
 Other backends: `BACKEND=claude` (Claude Code's `claude -p`, on your Claude
 login), `BACKEND=rules` (no model: a regex reader for `JAA 52, EI 27`-style
@@ -147,7 +150,7 @@ is used.
 
 | Table | Content |
 |---|---|
-| `vote_extraction` | Per item: status (`ok`, `needs_review`, `no_votes`, `invalid_output`, `error`, `too_long`), input hash, documents sent, backend, model, prompt version |
+| `vote_extraction` | Per item: status (`ok`, `needs_review`, `no_votes`, `invalid_output`, `error`), input hash, documents sent, backend, model, prompt version |
 | `extracted_vote` | One row per vote: question, what yes and no meant, stated counts, source quote, `valid` or `needs_review` with the failed checks |
 | `extracted_ballot` | Named ballots of each vote |
 | `llm_cache` | Every reply that parsed, so the same prompt is never sent twice |
