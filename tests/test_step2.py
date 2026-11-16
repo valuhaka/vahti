@@ -147,6 +147,40 @@ def test_item_body_starts_at_heading():
     assert item_body("no heading here", "105") == "no heading here"
 
 
+# Real CloudNC item page text (shortened): the heading is split over two
+# lines, and the page ends with the list of the meeting's other items, which
+# repeats "§ 33 ...". The first version cut from that list instead.
+REAL_ITEM_PAGE = """Hyppää sisältöön
+Etusivu
+>
+Kokous 23.3.2026
+Aluevaltuusto, kokous 23.3.2026
+Pöytäkirja on tarkastettu
+§
+33
+Vastaus valtuustoaloitteeseen - kansainvälisen rekrytoinnin vastuullisuuden varmistamisesta
+404/2025
+Päätös
+Aluevaltuusto päätti palauttaa asian valmisteluun.
+Muutoksenhaku
+Oikaisuvaatimusta ei saa tehdä päätöksestä (Laki hyvinvointialueesta 141 §).
+Käsitellyt asiat
+§ 32 Vastaus valtuustoaloitteeseen - Coxa Oy
+§ 33 Vastaus valtuustoaloitteeseen - kansainvälisen rekrytoinnin vastuullisuuden varmistamisesta
+§ 34 Vastaus valtuustoaloitteeseen - Ikäihmisten palveluiden saatavuus
+§ 35 Aluevaltuutettujen aloitteet"""
+
+
+def test_item_body_on_real_cloudnc_page():
+    body = item_body(REAL_ITEM_PAGE, "33")
+    assert body.startswith("§ 33 Vastaus valtuustoaloitteeseen - kansainvälisen")
+    assert "palauttaa asian valmisteluun" in body
+    assert "Käsitellyt asiat" not in body and "§ 34" not in body
+    # Without the list heading, a trailing run of § lines is still dropped.
+    no_head = REAL_ITEM_PAGE.replace("Käsitellyt asiat\n", "")
+    assert "§ 34" not in item_body(no_head, "33")
+
+
 @pytest.mark.parametrize(
     ("text", "terms"),
     [

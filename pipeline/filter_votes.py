@@ -12,7 +12,8 @@ tables. What counts:
   Swedish "omröstningen verkställdes / förrättades /
   utföll", "i den förrättade omröstningen", "röstade";
 - a result: "jaa-ääniä", "ei-ääniä", "äänin 52-27", "JAA 52",
-  "med 52 röster mot 27", "ja-röster", "JA 52";
+  "Äänestystulokset" (the heading CloudNC puts over each vote's result),
+  "med 52 röster mot 27", "ja-röster", "JA 52, NEJ 27";
 - a roll call: at least three lines that end in JAA, EI, TYHJÄ or POISSA.
 
 Matched terms are stored with digits replaced by N ("jaa N", "äänin N-N")
@@ -29,12 +30,14 @@ from dataclasses import dataclass, field
 
 _PHRASES = re.compile(
     r"(?i:"
-    r"äänestyksessä\s+annettiin"
+    r"äänestykse(?:ssä|stä)\s+annett?i{1,2}n"
+    r"|äänestystulokset"
+    r"|äänestyksen\s+tulos:?\s*\d+"
     r"|(?:suoritetussa|toimitetussa|käydyssä)\s+äänestyksessä"
     r"|äänestys\s+(?:suoritettiin|toimitettiin|käytiin)"
     r"|suoritettiin\s+äänestys"
     r"|äänestettiin"
-    r"|(?:jaa|ei|tyhjiä)-ään\w*"
+    r"|(?:jaa|ei|tyhjä|tyhjiä)-ään(?:tä|i|iä|ellä|in)\b"
     r"|äänin\s+\d+\s*[-–]\s*\d+"
     r"|omröstning(?:en)?\s+(?:verkställdes|förrättades|utföll)"
     r"|(?:verkställda|förrättade)\s+omröstningen"
@@ -43,7 +46,7 @@ _PHRASES = re.compile(
     r"|(?:ja|nej)-röster\w*"
     r")"
     r"|\bJAA\b[\s:.,–-]*\d+"
-    r"|\bJA\b[\s:.,–-]*\d+"
+    r"|\bJA\b[\s:.,–-]*\d+[\s,;]*NEJ\b"
 )
 # A line that is a name followed by a ballot, as in a roll-call list.
 _ROLL_LINE = re.compile(r"^[A-ZÅÄÖ][^\t\n]{2,60}?[ \t]+(?:JAA|EI|TYHJÄ|POISSA)[ \t]*$", re.M)

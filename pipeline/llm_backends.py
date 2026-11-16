@@ -284,21 +284,103 @@ def _line_at(text: str, pos: int) -> str:
     return text[start : end if end != -1 else len(text)].strip()
 
 
+# CloudNC minutes: "Äänestyksessä annettiin 26 JAA-ääntä, 52 EI-ääntä ja
+# 1 TYHJÄ-ääni." followed by an "Äänestystulokset" block that lists the names
+# under "Kyllä 26 kpl 33%", "Ei 52 kpl 66%", "Tyhjä 1 kpl 1%", "Poissa ...".
+_CLOUDNC_COUNTS = re.compile(
+    r"(?:annett?i{1,2}n|äänestyksen\s+tulos):?\s*(?P<yes>\d+)\s+JAA-ään\w*"
+    r"(?:\s*,?\s*(?:ja\s+)?(?P<no>\d+)\s+EI-ään\w*)?"
+    r"(?:\s*,?\s*(?:ja\s+)?(?P<blank>\d+)\s+TYHJ\w*-ään\w*)?"
+    r"(?:\s*,?\s*(?:ja\s+)?(?P<absent>\d+)\s+POISSA\w*)?",
+    re.I,
+)
+_CLOUDNC_GROUP = re.compile(
+    r"^(?P<label>Kyllä|Ei|Tyhjä|Poissa|Ja|Nej|Blank|Frånvarande)\s+(?P<n>\d+)\s+kpl\b.*$",
+    re.M | re.I,
+)
+_GROUP_CHOICE = {
+    "kyllä": "yes", "ja": "yes", "ei": "no", "nej": "no",
+    "tyhjä": "blank", "blank": "blank", "poissa": "absent", "frånvarande": "absent",
+}  # fmt: skip
+# A line that ends a name list: a heading, or a line without commas that
+# looks like the next vote's title ("Pohjaehdotus JAA, Muutosehdotus EI").
+_NOT_NAMES = re.compile(
+    r"\b(?:JAA|EI)\b|^(?:Liitteet|Muutoksenhaku|Perustelut|Päätös|Äänest)", re.M
+)
+
+
+def _cloudnc_results(text: str) -> list[dict[str, Any]]:
+    """Result sets from "Äänestystulokset" blocks, in order.
+
+    Each set is {"counts": {choice: n}, "ballots": [...]}. A new set starts
+    when a label (Kyllä, Ei, ...) repeats, since one block can hold several
+    votes one after another.
+    """
+    sets: list[dict[str, Any]] = []
+    groups = list(_CLOUDNC_GROUP.finditer(text))
+    for i, g in enumerate(groups):
+        choice = _GROUP_CHOICE[g.group("label").lower()]
+        if not sets or choice in sets[-1]["counts"]:
+            sets.append({"counts": {}, "ballots": []})
+        sets[-1]["counts"][choice] = int(g.group("n"))
+        end = groups[i + 1].start() if i + 1 < len(groups) else len(text)
+        names: list[str] = []
+        for line in text[g.end() : end].strip().split("\n"):
+            if not line.strip() or _NOT_NAMES.search(line):
+                break
+            names += [" ".join(n.split()) for n in line.split(",") if n.strip()]
+        sets[-1]["ballots"] += [{"name": n, "choice": choice} for n in names]
+    return sets
+
+
 @dataclass
 class RulesBackend:
-    """Regex baseline. Finds at most one vote per item."""
+    """Regex baseline: CloudNC vote blocks (several per item), otherwise at most
+    one vote per item from the common phrasings."""
 
     name: str = "rules"
     model: str | None = None
 
     @property
     def cache_id(self) -> str:
-        return "rules:v1"
+        return "rules:v2"
 
     def check(self) -> list[str]:
         return []
 
     def extract(self, text: str, title: str = "") -> dict[str, Any]:
+        question = title or next(
+            (ln.strip() for ln in text.splitlines() if ln.strip().startswith("§")), ""
+        )
+        found = list(_CLOUDNC_COUNTS.finditer(text))
+        if found:
+            results = _cloudnc_results(text)
+            votes = []
+            for m in found:
+                counts = {k: int(v) if v is not None else None for k, v in m.groupdict().items()}
+                # Pair with the first unused result set whose yes/no totals agree.
+                match = next(
+                    (
+                        r
+                        for r in results
+                        if r["counts"].get("yes") == counts["yes"]
+                        and r["counts"].get("no", 0) == (counts["no"] or 0)
+                    ),
+                    None,
+                )
+                if match:
+                    results.remove(match)
+                votes.append(
+                    {
+                        "question": question,
+                        "yes_means": None,
+                        "no_means": None,
+                        "stated_counts": counts,
+                        "ballots": match["ballots"] if match else [],
+                        "source_quote": _line_at(text, m.start()),
+                    }
+                )
+            return {"votes": votes}
         counts: dict[str, int | None] = {c: None for c in ("yes", "no", "blank", "absent")}
         quote = ""
         for rx in _COUNT_RES:
@@ -317,9 +399,6 @@ class RulesBackend:
             quote = _line_at(text, first.start())
         if not quote:
             return {"votes": []}
-        question = title or next(
-            (ln.strip() for ln in text.splitlines() if ln.strip().startswith("§")), ""
-        )
         return {
             "votes": [
                 {

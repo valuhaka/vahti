@@ -6,6 +6,11 @@ prompt, sent to a backend (``pipeline/llm_backends.py``), and the reply is
 checked against the output contract and the validation rules
 (``pipeline/vote_schema.py``).
 
+CloudNC item pages of a council start with the earlier handling of the
+matter ("Aikaisempi käsittely": usually the board, with its own votes)
+before this body's own handling. ``current_handling`` drops that part, so a
+board vote is never recorded as a council vote.
+
 Long items are cut down before sending. A document up to ``WHOLE_CHARS`` goes
 in whole; a longer one is reduced to its opening lines plus a window around
 each place the step 2 filter found vote wording (``filter_votes.vote_spans``),
@@ -47,6 +52,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import re
 import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -59,7 +65,8 @@ from .vote_schema import OutputError, check_vote, parse_output, schema_sha
 log = logging.getLogger(__name__)
 
 # v2: long documents are cut to the parts around vote wording, and split.
-PROMPT_VERSION = "votes-v2"
+# v3: earlier handling by other bodies is left out; body and date in prompt.
+PROMPT_VERSION = "votes-v3"
 DEFAULT_MAX_CHARS = 40_000  # per prompt; longer input is split into several
 WHOLE_CHARS = 8_000  # a document up to this length is sent whole
 HEAD_CHARS = 1_500  # opening lines kept from a longer one (heading, title)
@@ -136,20 +143,25 @@ matching the given schema. Do not run commands or read files; everything you
 need is below.
 
 Rules:
-- One entry in "votes" per vote actually held. A proposal that is only
-  mentioned, or a decision made without a vote (yksimielisesti, ilman
-  äänestystä, enhälligt), is not a vote. If there is none, return {{"votes": []}}.
+- Only votes taken by this body at this meeting. One entry in "votes" per vote
+  actually held. A proposal that is only mentioned, or a decision made without
+  a vote (yksimielisesti, ilman äänestystä, enhälligt), is not a vote. If there
+  is none, return {{"votes": []}}.
 - "question": what was voted on, briefly, in the language of the text.
 - "yes_means" / "no_means": the proposal a JAA (ja) or EI (nej) vote supported,
   as the text states it (e.g. "pohjaehdotus", "Virtasen muutosehdotus"), or null.
 - "stated_counts": the totals as written. JAA = yes, EI = no, TYHJÄ/tyhjiä =
   blank, POISSA/poissa = absent. Use null for any total the text does not give.
   Do not compute totals from the ballots.
-- "ballots": every named vote if the text lists them (e.g. "Virtanen Matti JAA"),
-  with the name as written. Otherwise an empty list.
+- "ballots": every named vote if the text lists them, with the name as written.
+  Lists look like "Virtanen Matti JAA", or a heading "Kyllä 26 kpl" (yes),
+  "Ei 52 kpl" (no), "Tyhjä 1 kpl" (blank) or "Poissa 2 kpl" (absent) followed by
+  the names separated by commas; under "Äänestystulokset" the votes come in
+  the same order as the results above. Otherwise an empty list.
 - "source_quote": one sentence or line copied exactly, character for character,
   from the text, that states the result of this vote. Never include […].
 
+Body and meeting: {body}, {held_on}
 Agenda item: {title}
 
 <<<TEXT
@@ -199,6 +211,36 @@ def _line_end(text: str, pos: int) -> int:
         return len(text)
     end = text.find("\n", pos)
     return len(text) if end == -1 else end
+
+
+_EARLIER = re.compile(r"^[ \t]*Aikaisempi käsittely[ \t]*$|^[ \t]*Tidigare behandling[ \t]*$", re.M)
+# "Aluehallitus, 16.2.2026": the heading of one earlier handling.
+_EARLIER_BODY = re.compile(
+    r"^[ \t]*[A-ZÅÄÖ][^\n,]{2,80},[ \t]*\d{1,2}\.\d{1,2}\.\d{4}[ \t]*$", re.M
+)
+_DECISION = re.compile(r"^[ \t]*(?:Päätös|Beslut)[ \t]*$", re.M)
+_GROUNDS = re.compile(r"^[ \t]*(?:Perustelut|Motivering)[ \t]*$", re.M)
+
+
+def current_handling(text: str) -> str:
+    """The item text without its earlier handling by other bodies.
+
+    The earlier handling runs from "Aikaisempi käsittely" through one block
+    per earlier meeting ("Aluehallitus, 16.2.2026" ... "Päätös" ...). This
+    body's own part starts at the first "Perustelut" after the last of those
+    decisions. When that structure is not found the text is returned whole.
+    """
+    start = _EARLIER.search(text)
+    if not start:
+        return text
+    heads = list(_EARLIER_BODY.finditer(text, start.end()))
+    if not heads:
+        return text
+    decision = _DECISION.search(text, heads[-1].end())
+    grounds = _GROUNDS.search(text, decision.end()) if decision else None
+    if not grounds:
+        return text
+    return (text[: start.start()].rstrip() + "\n" + text[grounds.start() :]).strip()
 
 
 def excerpt(text: str) -> list[str]:
@@ -261,7 +303,7 @@ def _pack(segments: list[tuple[str, list[str]]], max_chars: int) -> list[str]:
 def build_input(
     db: sqlite3.Connection, item: sqlite3.Row, max_chars: int = DEFAULT_MAX_CHARS
 ) -> ItemInput:
-    segments: list[tuple[str, list[str]]] = [("", excerpt(item["text"]))]
+    segments: list[tuple[str, list[str]]] = [("", excerpt(current_handling(item["text"])))]
     doc_ids = [item["document_id"]]
     for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
         doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
@@ -282,6 +324,8 @@ def build_input(
     prompts = [
         PROMPT.format(
             title=title,
+            body=item["body_name"],
+            held_on=item["held_on"],
             text=chunk,
             part=(
                 f"\nThe item is split into {n} parts; this is part {i}. Report only the"
@@ -339,9 +383,10 @@ def queue(
     redo = set(redo)
     wanted = set(item_ids)
     rows = db.execute(
-        "SELECT ai.*, m.held_on, ve.status AS ve_status, ve.input_sha256 AS ve_sha,"
-        " ve.prompt_version AS ve_prompt"
+        "SELECT ai.*, m.held_on, b.name_fi AS body_name, ve.status AS ve_status,"
+        " ve.input_sha256 AS ve_sha, ve.prompt_version AS ve_prompt"
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
+        " JOIN body b ON b.id = m.body_id"
         " LEFT JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
         " WHERE ai.vote_candidate = 1"
         " ORDER BY m.held_on, CAST(ai.section_no AS INTEGER), ai.id"

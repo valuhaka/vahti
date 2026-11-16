@@ -177,10 +177,10 @@ def test_rules_run_records_votes_with_provenance(processed):
     ).fetchall()
     assert [tuple(r) for r in rows] == [
         ("104", 52, 27, 0, "Puheenjohtaja totesi, että asiasta on äänestettävä. JAA 52, EI 27,"
-         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v2"),
-        ("105", None, None, None, "Virtanen JAA", "valid", "rules", "votes-v2"),
+         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v3"),
+        ("105", None, None, None, "Virtanen JAA", "valid", "rules", "votes-v3"),
         ("106", 50, 29, None, "Aluevaltuusto hyväksyi ehdotuksen äänin 50-29.", "valid", "rules",
-         "votes-v2"),
+         "votes-v3"),
     ]  # fmt: skip
     # § 105's input includes its vote-list attachment, and records which documents went in.
     ve = db.execute(
@@ -507,7 +507,7 @@ def test_empty_run_says_why(processed, capsys):
     assert "filter: 3 of 5 items may contain a vote" in capsys.readouterr().out
     assert votes_main(args) == 0
     out = capsys.readouterr().out
-    assert "0 items" in out and "[prompt votes-v2]" in out
+    assert "0 items" in out and "[prompt votes-v3]" in out
     assert "nothing queued: all 3 candidates were already extracted" in out
     assert "ok 3" in out
 
@@ -541,3 +541,82 @@ def test_explain(processed, capsys):
     index.db.commit()
     assert "stale: run `make filter`" in explain(index.db, tmp_path, "39450")
     assert explain(index.db, tmp_path, "99999").startswith("Nothing stored")
+
+
+# --- real CloudNC phrasing (from the Pirha council, shortened) ----------------------
+
+COUNCIL_ITEM = """§ 33 Vastaus valtuustoaloitteeseen - kansainvälisen rekrytoinnin vastuullisuuden
+404/2025
+Aikaisempi käsittely
+Aluehallitus, 16.2.2026
+Valmistelija
+Maria Tamminen
+Perustelut
+Aloite jätettiin 15.9.2025.
+Päätös
+Päätösehdotus hyväksyttiin.
+Kokouskäsittely
+Puheenjohtajan äänestysesitys: Hanhelan palautusehdotus JAA, asian käsittelyn jatkaminen EI.
+Äänestyksessä annettiin: 3 JAA-ääntä ja 10 EI-ääntä. Asian käsittelyä jatkettiin.
+Äänestystulokset
+Hanhelan palautusehdotusJAA, asian käsittelyn jatkaminen EI
+Kyllä 3 kpl 23%
+Milka Hanhela, Hanna Sareila, Petra Schulze-Steinen
+Ei 10 kpl 77%
+A1, A2, A3, A4, A5, A6, A7, A8, A9, A10
+Perustelut
+Asian esittelyteksti on aluehallituksen käsittelyssä 16.2.2026 § 67.
+Päätös
+Aluevaltuusto päätti palauttaa asian valmisteluun.
+Kokouskäsittely
+Puheenjohtajan äänestysesitys: Asian käsittelyn jatkaminen JAA, palauttaminen valmisteluun EI.
+Äänestyksessä annettin 2 JAA-ääntä, 3 EI-ääntä ja 1 TYHJÄ-ääni. Asia palautettiin valmisteluun.
+Puheenjohtajan äänestysesitys: Ponsi hyväksytään JAA, hylätään EI.
+Äänestyksen tulos: 1 JAA-ääntä, 4 EI-ääntä ja 1 TYHJÄÄ-ääntä. Ponsi hylättiin.
+Äänestystulokset
+Asian käsittelyn jatkaminen JAA, palautetaan valmisteluun EI
+Kyllä 2 kpl 33%
+Sami Kymäläinen, Veijo Niemi
+Ei 3 kpl 50%
+Aino Halinen, Anna Moilanen, Milka Hanhela
+Tyhjä 1 kpl 17%
+Lassi Kaleva
+Ponsi hyväksytään JAA, hylätään EI
+Kyllä 1 kpl 17%
+Veijo Niemi
+Ei 4 kpl 67%
+Aino Halinen, Anna Moilanen, Milka Hanhela, Sami Kymäläinen
+Tyhjä 1 kpl 17%
+Lassi Kaleva
+Liitteet
+Vastaus.pdf"""
+
+
+def test_current_handling_drops_the_boards_earlier_vote():
+    own = extract_votes.current_handling(COUNCIL_ITEM)
+    assert own.startswith("§ 33 Vastaus")
+    assert "3 JAA-ääntä" not in own and "Maria Tamminen" not in own
+    assert own.split("\n")[1:3] == ["404/2025", "Perustelut"]
+    assert "annettin 2 JAA-ääntä" in own
+    plain = "§ 1 Otsikko\nPäätös\nHyväksyttiin."
+    assert extract_votes.current_handling(plain) == plain
+
+
+def test_rules_reads_cloudnc_votes_and_ballots():
+    text = extract_votes.current_handling(COUNCIL_ITEM)
+    votes = RulesBackend().extract(text, "§ 33")["votes"]
+    got = [(v["stated_counts"]["yes"], v["stated_counts"]["no"], v["stated_counts"]["blank"],
+            len(v["ballots"])) for v in votes]  # fmt: skip
+    assert got == [(2, 3, 1, 6), (1, 4, 1, 6)]
+    assert votes[0]["ballots"][0] == {"name": "Sami Kymäläinen", "choice": "yes"}
+    assert {"name": "Lassi Kaleva", "choice": "blank"} in votes[1]["ballots"]
+    assert all(check_vote(v, text) == [] for v in votes)
+
+
+def test_filter_terms_for_cloudnc_phrasing():
+    from pipeline.filter_votes import vote_terms
+
+    terms = vote_terms(COUNCIL_ITEM)
+    assert "äänestystulokset" in terms and "äänestyksen tulos: N" in terms
+    assert vote_terms("Aluevaltuutettu (ei-äänivaltuutettu) ilmoitti sidonnaisuudet.") == []
+    assert vote_terms("TALOUS JA 2026") == []

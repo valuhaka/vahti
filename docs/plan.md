@@ -176,6 +176,34 @@ What to check on the first real run:
 - Whether reasoning effort can be lowered without losing accuracy
   (`ARGS="--backend-arg=-c --backend-arg=model_reasoning_effort=low"`).
 
+### First real run (16 November 2026)
+
+On the Pirha backfill (12 meetings, 200 items) nothing reached Codex. Three
+bugs, found with the database the person uploaded:
+
+- **Item text was the wrong part of the page.** CloudNC prints the heading
+  as "§" and "33" on separate lines, so `item_body` missed it and cut from
+  the "Käsitellyt asiat" list of the meeting's other items at the foot of the
+  page, which repeats "§ 33 …". Many items were just that list, which is
+  also what the site showed. Fixed: the heading may span lines, and the
+  list is cut off. Re-run `make split` (or `make process`).
+- **The filter flagged the wrong items** (see step 2). With the item text
+  fixed, 30 of 200 items are candidates, 29 of them with CloudNC's
+  "Äänestystulokset" block.
+- **Board votes.** A council item page starts with the board's earlier
+  handling ("Aikaisempi käsittely"), often with its own vote. That part is
+  now left out of the prompt (`current_handling`), and the prompt names
+  the body and date.
+
+Also fixed: item links with a `#fragment` were collected as separate items
+(440 of 682 item downloads). The extra rows already stored are ignored by
+the splitter; new backfills fetch each page once.
+
+With these fixes the `rules` backend alone reads 42 votes in 25 items, all
+with ballots that tally to the stated counts and a verbatim quote. Codex
+adds the question and what yes and no meant. A Codex dry run is 30 calls,
+about 200,000 prompt characters (about 50,000 tokens).
+
 ## Step 3b: labelling and benchmark (next)
 
 - Export the flagged items to `eval/` as JSONL (item text plus vote-list
