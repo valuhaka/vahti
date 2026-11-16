@@ -53,6 +53,14 @@ def summary(db_path: Path) -> str:
             out.append("Votes:")
             for slug, n, valid, meetings in rows:
                 out.append(f"  {slug}: {n} votes in {meetings} meetings, {valid} valid")
+    if "vote_extraction" in tables:
+        rows = db.execute(
+            "SELECT status, count(*), sum(votes) FROM vote_extraction"
+            " GROUP BY status ORDER BY status"
+        ).fetchall()
+        if rows:
+            out.append("Vote extraction (items, votes):")
+            out.extend(f"  {status:<15} {n:>6} {v:>6}" for status, n, v in rows)
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"

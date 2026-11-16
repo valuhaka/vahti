@@ -1,0 +1,655 @@
+"""Build step 3: structured vote records from vote-candidate agenda items.
+
+For each item the step 2 filter flagged (``agenda_item.vote_candidate = 1``)
+the item text and the text of its matching attachments are put into a
+prompt, sent to a backend (``pipeline/llm_backends.py``), and the reply is
+checked against the output contract and the validation rules
+(``pipeline/vote_schema.py``).
+
+CloudNC item pages of a council start with the earlier handling of the
+matter ("Aikaisempi käsittely": usually the board, with its own votes)
+before this body's own handling. ``current_handling`` drops that part, so a
+board vote is never recorded as a council vote.
+
+Long items are cut down before sending. A document up to ``WHOLE_CHARS`` goes
+in whole; a longer one is reduced to its opening lines plus a window around
+each place the step 2 filter found vote wording (``filter_votes.vote_spans``),
+with ``[…]`` where text was left out. Budgets and rules of procedure run to
+hundreds of pages, but the vote is recorded in a few paragraphs. If the result
+is still over ``max_chars`` it is split into several prompts, and the votes
+from all of them are combined (the same ``source_quote`` twice counts once).
+
+Results go to four tables in the same SQLite file:
+
+``vote_extraction``
+    One row per agenda item: status, the hash of the input, backend, model,
+    prompt version and cache key. This is the provenance record and the queue.
+``extracted_vote`` / ``extracted_ballot``
+    One row per vote found, and one per named ballot. Each vote has its own
+    ``status`` (``ok`` or ``needs_review``) and list of problems. These are
+    step 3 output; step 5 loads the checked ones into ``vote`` and ``ballot``.
+``llm_cache``
+    Every reply that parsed, keyed by backend, model, prompt version, schema
+    and the full prompt. A repeat run with the same input never calls the
+    backend again, so nothing is billed twice.
+
+An item is skipped when its last extraction used the same input and prompt
+version, unless its status is listed in ``redo`` or ``force`` is set. Even
+then, the cache answers if backend and model are unchanged.
+
+Changing the prompt or the way input is cut changes ``PROMPT_VERSION`` or the
+input hash, so every item is queued again on the next run.
+
+Item statuses: ``ok`` (every vote passed, so each is ``valid``),
+``needs_review`` (at least one vote failed a check), ``no_votes`` (the model
+found none), ``invalid_output`` (a reply was not valid JSON for the contract),
+``error`` (the backend failed). Earlier versions also wrote ``too_long``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import logging
+import re
+import sqlite3
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .filter_votes import vote_spans
+from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
+from .vote_schema import OutputError, check_vote, parse_output, schema_sha
+
+log = logging.getLogger(__name__)
+
+# v2: long documents are cut to the parts around vote wording, and split.
+# v3: earlier handling by other bodies is left out; body and date in prompt.
+PROMPT_VERSION = "votes-v3"
+DEFAULT_MAX_CHARS = 40_000  # per prompt; longer input is split into several
+WHOLE_CHARS = 8_000  # a document up to this length is sent whole
+HEAD_CHARS = 1_500  # opening lines kept from a longer one (heading, title)
+BEFORE_CHARS = 2_500  # context kept before each vote match
+AFTER_CHARS = 3_000  # and after it
+GAP = "[…]"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS llm_cache (
+  key TEXT PRIMARY KEY,
+  backend TEXT NOT NULL,          -- cache id, e.g. 'codex:default', 'rules:v1'
+  prompt_version TEXT NOT NULL,
+  prompt_sha256 TEXT NOT NULL,
+  response TEXT NOT NULL,
+  duration_s REAL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vote_extraction (
+  agenda_item_id INTEGER PRIMARY KEY REFERENCES agenda_item(id),
+  -- 'ok' | 'needs_review' | 'no_votes' | 'invalid_output' | 'error'
+  status TEXT NOT NULL,
+  votes INTEGER NOT NULL DEFAULT 0,
+  input_sha256 TEXT NOT NULL,
+  input_document_ids TEXT NOT NULL,   -- JSON list: the item's document, then attachments
+  input_chars INTEGER NOT NULL,       -- after cutting, summed over prompts
+  backend TEXT NOT NULL,
+  model TEXT,
+  prompt_version TEXT NOT NULL,
+  cache_key TEXT,                     -- one key, or a JSON list when split
+  from_cache INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  extracted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS extracted_vote (
+  id INTEGER PRIMARY KEY,
+  agenda_item_id INTEGER NOT NULL REFERENCES agenda_item(id),
+  seq INTEGER NOT NULL,               -- order within the item, from 1
+  question TEXT NOT NULL,
+  yes_means TEXT,
+  no_means TEXT,
+  stated_yes INTEGER,
+  stated_no INTEGER,
+  stated_blank INTEGER,
+  stated_absent INTEGER,
+  ballot_count INTEGER NOT NULL,
+  source_quote TEXT NOT NULL,
+  status TEXT NOT NULL,               -- 'valid' | 'needs_review'
+  problems TEXT NOT NULL,             -- JSON list of failed checks
+  backend TEXT NOT NULL,
+  model TEXT,
+  prompt_version TEXT NOT NULL,
+  cache_key TEXT NOT NULL,
+  extracted_at TEXT NOT NULL,
+  UNIQUE (agenda_item_id, seq)
+);
+CREATE TABLE IF NOT EXISTS extracted_ballot (
+  vote_id INTEGER NOT NULL REFERENCES extracted_vote(id) ON DELETE CASCADE,
+  ordinal INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  choice TEXT NOT NULL,               -- 'yes' | 'no' | 'blank' | 'absent'
+  PRIMARY KEY (vote_id, ordinal)
+);
+"""
+
+PROMPT = """\
+You read the minutes of a Finnish public body (a municipal or wellbeing-county
+council or board). The text below is one agenda item (§), followed by the text
+of any attachments that look like vote lists. It is in Finnish or Swedish.
+Long documents have been cut to the parts around vote wording; […] marks
+where text was left out.{part}
+
+Find every vote (äänestys / omröstning) recorded in it and return them as JSON
+matching the given schema. Do not run commands or read files; everything you
+need is below.
+
+Rules:
+- Only votes taken by this body at this meeting. One entry in "votes" per vote
+  actually held. A proposal that is only mentioned, or a decision made without
+  a vote (yksimielisesti, ilman äänestystä, enhälligt), is not a vote. If there
+  is none, return {{"votes": []}}.
+- "question": what was voted on, briefly, in the language of the text.
+- "yes_means" / "no_means": the proposal a JAA (ja) or EI (nej) vote supported,
+  as the text states it (e.g. "pohjaehdotus", "Virtasen muutosehdotus"), or null.
+- "stated_counts": the totals as written. JAA = yes, EI = no, TYHJÄ/tyhjiä =
+  blank, POISSA/poissa = absent. Use null for any total the text does not give.
+  Do not compute totals from the ballots.
+- "ballots": every named vote if the text lists them, with the name as written.
+  Lists look like "Virtanen Matti JAA", or a heading "Kyllä 26 kpl" (yes),
+  "Ei 52 kpl" (no), "Tyhjä 1 kpl" (blank) or "Poissa 2 kpl" (absent) followed by
+  the names separated by commas; under "Äänestystulokset" the votes come in
+  the same order as the results above. Otherwise an empty list.
+- "source_quote": one sentence or line copied exactly, character for character,
+  from the text, that states the result of this vote. Never include […].
+
+Body and meeting: {body}, {held_on}
+Agenda item: {title}
+
+<<<TEXT
+{text}
+TEXT>>>
+"""
+
+
+def ensure_schema(db: sqlite3.Connection) -> None:
+    db.executescript(SCHEMA)
+    db.execute("PRAGMA foreign_keys = ON")
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+@dataclass
+class ItemInput:
+    item_id: int
+    title: str
+    held_on: str
+    section_no: str
+    chunks: list[str]
+    document_ids: list[int]
+    prompts: list[str]
+
+    @property
+    def text(self) -> str:
+        return "\n\n".join(self.chunks)
+
+    @property
+    def sha(self) -> str:
+        return _sha(self.text)
+
+
+def _line_start(text: str, pos: int) -> int:
+    return 0 if pos <= 0 else text.rfind("\n", 0, pos) + 1
+
+
+def _line_end(text: str, pos: int) -> int:
+    if pos >= len(text):
+        return len(text)
+    end = text.find("\n", pos)
+    return len(text) if end == -1 else end
+
+
+_EARLIER = re.compile(r"^[ \t]*Aikaisempi käsittely[ \t]*$|^[ \t]*Tidigare behandling[ \t]*$", re.M)
+# "Aluehallitus, 16.2.2026": the heading of one earlier handling.
+_EARLIER_BODY = re.compile(
+    r"^[ \t]*[A-ZÅÄÖ][^\n,]{2,80},[ \t]*\d{1,2}\.\d{1,2}\.\d{4}[ \t]*$", re.M
+)
+_DECISION = re.compile(r"^[ \t]*(?:Päätös|Beslut)[ \t]*$", re.M)
+_GROUNDS = re.compile(r"^[ \t]*(?:Perustelut|Motivering)[ \t]*$", re.M)
+
+
+def current_handling(text: str) -> str:
+    """The item text without its earlier handling by other bodies.
+
+    The earlier handling runs from "Aikaisempi käsittely" through one block
+    per earlier meeting ("Aluehallitus, 16.2.2026" ... "Päätös" ...). This
+    body's own part starts at the first "Perustelut" after the last of those
+    decisions. When that structure is not found the text is returned whole.
+    """
+    start = _EARLIER.search(text)
+    if not start:
+        return text
+    heads = list(_EARLIER_BODY.finditer(text, start.end()))
+    if not heads:
+        return text
+    decision = _DECISION.search(text, heads[-1].end())
+    grounds = _GROUNDS.search(text, decision.end()) if decision else None
+    if not grounds:
+        return text
+    return (text[: start.start()].rstrip() + "\n" + text[grounds.start() :]).strip()
+
+
+def excerpt(text: str) -> list[str]:
+    """Pieces of ``text`` worth sending, in order; whole when it is short.
+
+    Each piece starts and ends on a line boundary. Without any vote wording,
+    the opening and closing lines are kept: the decision closes the §.
+    """
+    text = text.strip()
+    if len(text) <= WHOLE_CHARS:
+        return [text]
+    windows = [(0, _line_end(text, HEAD_CHARS))]
+    spans = vote_spans(text)
+    if spans:
+        windows += [
+            (_line_start(text, s - BEFORE_CHARS), _line_end(text, e + AFTER_CHARS))
+            for s, e, _ in spans
+        ]
+    else:
+        windows.append((_line_start(text, len(text) - WHOLE_CHARS // 2), len(text)))
+    merged: list[list[int]] = []
+    for s, e in sorted(windows):
+        if merged and s <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    return [text[s:e].strip() for s, e in merged]
+
+
+def _pack(segments: list[tuple[str, list[str]]], max_chars: int) -> list[str]:
+    """Join (header, pieces) segments into chunks of at most ``max_chars``."""
+    chunks: list[str] = []
+    current = ""
+
+    def add(block: str) -> None:
+        nonlocal current
+        if current and len(current) + len(block) + 2 > max_chars:
+            chunks.append(current)
+            current = ""
+        while len(block) > max_chars:  # one piece over the limit: cut on lines
+            cut = block.rfind("\n", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
+            chunks.append(block[:cut].strip())
+            block = block[cut:].strip()
+        current = f"{current}\n\n{block}" if current else block
+
+    for header, pieces in segments:
+        for i, piece in enumerate(pieces):
+            block = piece
+            if i > 0:
+                block = f"{GAP}\n{block}"
+            if header and (i == 0 or not current):
+                block = f"{header}\n{block}"
+            add(block)
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def build_input(
+    db: sqlite3.Connection, item: sqlite3.Row, max_chars: int = DEFAULT_MAX_CHARS
+) -> ItemInput:
+    segments: list[tuple[str, list[str]]] = [("", excerpt(current_handling(item["text"])))]
+    doc_ids = [item["document_id"]]
+    for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
+        doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
+        pages = db.execute(
+            "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (att_id,)
+        ).fetchall()
+        if not pages:
+            continue
+        name = (doc["title"] if doc else None) or f"liite {att_id}"
+        text = "\n".join(p[0] for p in pages)
+        segments.append((f"--- Liite / Bilaga: {name} ---", excerpt(text)))
+        doc_ids.append(att_id)
+    chunks = _pack(segments, max_chars)
+    title = f"§ {item['section_no']} {item['title'] or ''}".strip()
+    if item["title"] and item["title"].lstrip().startswith("§"):
+        title = item["title"].strip()
+    n = len(chunks)
+    prompts = [
+        PROMPT.format(
+            title=title,
+            body=item["body_name"],
+            held_on=item["held_on"],
+            text=chunk,
+            part=(
+                f"\nThe item is split into {n} parts; this is part {i}. Report only the"
+                " votes recorded in this part."
+                if n > 1
+                else ""
+            ),
+        )
+        for i, chunk in enumerate(chunks, 1)
+    ]
+    return ItemInput(
+        item_id=item["id"],
+        title=title,
+        held_on=item["held_on"],
+        section_no=item["section_no"],
+        chunks=chunks,
+        document_ids=doc_ids,
+        prompts=prompts,
+    )
+
+
+def cache_key(backend: Backend, prompt: str) -> str:
+    return _sha(
+        json.dumps(
+            [backend.cache_id, PROMPT_VERSION, schema_sha(), _sha(prompt)], ensure_ascii=False
+        )
+    )
+
+
+@dataclass
+class VoteStats:
+    queued: int = 0
+    calls: int = 0
+    cached: int = 0
+    by_status: dict[str, int] = field(default_factory=dict)
+    votes: int = 0
+    chars_to_send: int = 0
+    seconds: float = 0.0
+
+    def count(self, status: str) -> None:
+        self.by_status[status] = self.by_status.get(status, 0) + 1
+
+
+def queue(
+    db: sqlite3.Connection,
+    *,
+    redo: Iterable[str] = (),
+    force: bool = False,
+    item_ids: Iterable[int] = (),
+    limit: int | None = None,
+    max_chars: int = DEFAULT_MAX_CHARS,
+) -> list[ItemInput]:
+    """Candidate items that need (re-)extraction, oldest meeting first."""
+    ensure_schema(db)
+    redo = set(redo)
+    wanted = set(item_ids)
+    rows = db.execute(
+        "SELECT ai.*, m.held_on, b.name_fi AS body_name, ve.status AS ve_status,"
+        " ve.input_sha256 AS ve_sha, ve.prompt_version AS ve_prompt"
+        " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
+        " JOIN body b ON b.id = m.body_id"
+        " LEFT JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
+        " WHERE ai.vote_candidate = 1"
+        " ORDER BY m.held_on, CAST(ai.section_no AS INTEGER), ai.id"
+    ).fetchall()
+    out: list[ItemInput] = []
+    for row in rows:
+        if wanted and row["id"] not in wanted:
+            continue
+        inp = build_input(db, row, max_chars)
+        done = (
+            row["ve_status"] is not None
+            and row["ve_sha"] == inp.sha
+            and row["ve_prompt"] == PROMPT_VERSION
+        )
+        retry = "all" in redo or row["ve_status"] in redo
+        if done and not force and not retry and not wanted:
+            continue
+        out.append(inp)
+        if limit and len(out) >= limit:
+            break
+    return out
+
+
+def skipped_report(db: sqlite3.Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
+    """Why candidates were not queued: one line for an empty run."""
+    ensure_schema(db)
+    n_items, n_cand = db.execute(
+        "SELECT count(*), coalesce(sum(vote_candidate = 1), 0) FROM agenda_item"
+    ).fetchone()
+    if not n_items:
+        return "no agenda items: run `make process` first"
+    if not n_cand:
+        return f"none of {n_items} agenda items is a vote candidate (see `make candidates`)"
+    done = db.execute(
+        "SELECT ve.status, count(*) FROM agenda_item ai"
+        " JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
+        " WHERE ai.vote_candidate = 1 AND ve.prompt_version = ?"
+        " GROUP BY ve.status ORDER BY ve.status",
+        (PROMPT_VERSION,),
+    ).fetchall()
+    by_status = ", ".join(f"{s} {n}" for s, n in done) or "none"
+    return (
+        f"all {n_cand} candidates were already extracted with prompt {PROMPT_VERSION} and"
+        f' unchanged text ({by_status}); `ARGS=--force` or `ARGS="--redo STATUS"` runs'
+        " them again"
+    )
+
+
+def _cached(db: sqlite3.Connection, key: str) -> str | None:
+    row = db.execute("SELECT response FROM llm_cache WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def _record(
+    db: sqlite3.Connection,
+    inp: ItemInput,
+    backend: Backend,
+    status: str,
+    *,
+    keys: list[str],
+    from_cache: bool = False,
+    votes: list[tuple[dict, list[str], str]] = (),  # type: ignore[assignment]
+    error: str | None = None,
+) -> None:
+    now = _now()
+    db.execute("DELETE FROM extracted_vote WHERE agenda_item_id = ?", (inp.item_id,))
+    db.execute(
+        "INSERT INTO vote_extraction (agenda_item_id, status, votes, input_sha256,"
+        " input_document_ids, input_chars, backend, model, prompt_version, cache_key,"
+        " from_cache, error, extracted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(agenda_item_id) DO UPDATE SET status=excluded.status,"
+        " votes=excluded.votes, input_sha256=excluded.input_sha256,"
+        " input_document_ids=excluded.input_document_ids, input_chars=excluded.input_chars,"
+        " backend=excluded.backend, model=excluded.model,"
+        " prompt_version=excluded.prompt_version, cache_key=excluded.cache_key,"
+        " from_cache=excluded.from_cache, error=excluded.error,"
+        " extracted_at=excluded.extracted_at",
+        (
+            inp.item_id,
+            status,
+            len(votes),
+            inp.sha,
+            json.dumps(inp.document_ids),
+            len(inp.text),
+            backend.name,
+            backend.model,
+            PROMPT_VERSION,
+            (keys[0] if len(keys) == 1 else json.dumps(keys)) if keys else None,
+            int(from_cache),
+            error,
+            now,
+        ),
+    )
+    for ordinal, (vote, problems, key) in enumerate(votes, start=1):
+        c = vote["stated_counts"]
+        vote_id = db.execute(
+            "INSERT INTO extracted_vote (agenda_item_id, seq, question, yes_means, no_means,"
+            " stated_yes, stated_no, stated_blank, stated_absent, ballot_count, source_quote,"
+            " status, problems, backend, model, prompt_version, cache_key, extracted_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            (
+                inp.item_id,
+                ordinal,
+                vote["question"],
+                vote["yes_means"],
+                vote["no_means"],
+                c["yes"],
+                c["no"],
+                c["blank"],
+                c["absent"],
+                len(vote["ballots"]),
+                vote["source_quote"],
+                "needs_review" if problems else "valid",
+                json.dumps(problems, ensure_ascii=False),
+                backend.name,
+                backend.model,
+                PROMPT_VERSION,
+                key,
+                now,
+            ),
+        ).fetchone()[0]
+        db.executemany(
+            "INSERT INTO extracted_ballot (vote_id, ordinal, name, choice) VALUES (?, ?, ?, ?)",
+            [(vote_id, i, b["name"], b["choice"]) for i, b in enumerate(vote["ballots"], 1)],
+        )
+    db.commit()
+
+
+def _store_reply(db, backend: Backend, key: str, prompt: str, raw: str, seconds: float) -> None:
+    db.execute(
+        "INSERT OR REPLACE INTO llm_cache (key, backend, prompt_version, prompt_sha256,"
+        " response, duration_s, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (key, backend.cache_id, PROMPT_VERSION, _sha(prompt), raw, seconds, _now()),
+    )
+
+
+def run(
+    db: sqlite3.Connection,
+    backend: Backend,
+    *,
+    redo: Iterable[str] = (),
+    force: bool = False,
+    item_ids: Iterable[int] = (),
+    limit: int | None = None,
+    max_chars: int = DEFAULT_MAX_CHARS,
+    dry_run: bool = False,
+    dump_prompts: Path | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> VoteStats:
+    stats = VoteStats()
+    items = queue(db, redo=redo, force=force, item_ids=item_ids, limit=limit, max_chars=max_chars)
+    stats.queued = len(items)
+    if dump_prompts:
+        dump_prompts.mkdir(parents=True, exist_ok=True)
+    for n, inp in enumerate(items, 1):
+        keys = [cache_key(backend, prompt) for prompt in inp.prompts]
+        parts = f", {len(keys)} parts" if len(keys) > 1 else ""
+        label = (
+            f"[{n}/{len(items)}] {inp.held_on} {inp.title[:60]} ({len(inp.text):,} chars{parts})"
+        )
+        if dump_prompts:
+            for i, prompt in enumerate(inp.prompts, 1):
+                suffix = f"-{i}" if len(inp.prompts) > 1 else ""
+                (dump_prompts / f"item-{inp.item_id}{suffix}.txt").write_text(prompt)
+        if dry_run:
+            to_send = 0
+            for key, prompt in zip(keys, inp.prompts, strict=True):
+                if _cached(db, key) is not None:
+                    stats.cached += 1
+                else:
+                    to_send += 1
+                    stats.chars_to_send += len(prompt)
+            stats.calls += to_send
+            stats.count("would_call" if to_send else "cached")
+            if progress:
+                progress(f"{label}: would send")
+            continue
+
+        found: list[tuple[dict, str]] = []
+        failure: tuple[str, str] | None = None
+        all_cached = True
+        for key, prompt, chunk in zip(keys, inp.prompts, inp.chunks, strict=True):
+            raw = _cached(db, key)
+            fresh: LLMReply | None = None
+            if raw is not None:
+                stats.cached += 1
+            else:
+                all_cached = False
+                try:
+                    reply = backend.complete(LLMRequest(prompt, chunk, inp.title))
+                except BackendError as e:
+                    stats.calls += 1
+                    failure = ("error", str(e))
+                    break
+                stats.calls += 1
+                stats.chars_to_send += len(prompt)
+                stats.seconds += reply.duration_s
+                raw = reply.text
+                fresh = reply
+            try:
+                data = parse_output(raw)
+            except OutputError as e:
+                failure = ("invalid_output", f"{e}; reply: {raw[:300]}")
+                break
+            if fresh is not None:
+                _store_reply(db, backend, key, prompt, raw, fresh.duration_s)
+            found += [(v, key) for v in data["votes"]]
+        if failure:
+            status, error = failure
+            stats.count(status)
+            _record(db, inp, backend, status, keys=keys, error=error)
+            if progress:
+                progress(f"{label}: {status}: {error[:200]}")
+            continue
+
+        seen: set[str] = set()
+        checked = []
+        for v, key in found:
+            quote = " ".join(v["source_quote"].split())
+            if quote and quote in seen:
+                continue
+            seen.add(quote)
+            checked.append((v, check_vote(v, inp.text), key))
+        if not checked:
+            status = "no_votes"
+        elif any(problems for _, problems, _ in checked):
+            status = "needs_review"
+        else:
+            status = "ok"
+        _record(db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked)
+        stats.count(status)
+        stats.votes += len(checked)
+        if progress:
+            src = " (cached)" if all_cached else ""
+            progress(f"{label}: {status}, {len(checked)} vote(s){src}")
+    return stats
+
+
+def list_votes(db: sqlite3.Connection, status: str | None = None, limit: int | None = None):
+    ensure_schema(db)
+    sql = (
+        "SELECT m.held_on, ai.section_no, ev.seq, ev.question, ev.stated_yes, ev.stated_no,"
+        " ev.stated_blank, ev.stated_absent, ev.ballot_count, ev.status, ev.problems,"
+        " ev.backend, d.source_url"
+        " FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        " JOIN meeting m ON m.id = ai.meeting_id JOIN document d ON d.id = ai.document_id"
+    )
+    params: list = []
+    if status:
+        sql += " WHERE ev.status = ?"
+        params.append(status)
+    sql += " ORDER BY m.held_on DESC, CAST(ai.section_no AS INTEGER), ev.seq"
+    if limit:
+        sql += f" LIMIT {int(limit)}"
+    out = []
+    for r in db.execute(sql, params):
+        counts = "/".join("–" if r[i] is None else str(r[i]) for i in (4, 5, 6, 7))
+        line = (
+            f"{r[0]} § {r[1]:<5} #{r[2]} {r[3][:60]:<60} yes/no/blank/absent {counts}"
+            f" ballots {r[8]} [{r[9]}, {r[11]}]"
+        )
+        problems = json.loads(r[10])
+        if problems:
+            line += "\n    " + "; ".join(problems)
+        out.append(line + f"\n    {r[12]}")
+    return out

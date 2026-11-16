@@ -297,3 +297,20 @@ def test_status_summary(tmp_path, source):
     text = summary(tmp_path / "vahti.sqlite")
     assert "pirha / Aluevaltuusto: 4 meetings" in text
     assert "attachment" in text and "pirha-aluevaltuusto: 4, 14, 0" in text
+
+
+def test_item_links_ignore_fragments():
+    from pipeline.adapters.cloudnc import parse_item_links
+
+    page = "https://pirha.cloudnc.fi/fi-FI/content/42836/14780"
+    html = (
+        '<a href="/fi-FI/content/42836/14780#ContentStart">Hyppää sisältöön</a>'
+        '<a href="/fi-FI/content/42836/14780#2b74b050">Aluehallitus, 16.2.2026</a>'
+        '<a href="/fi-FI/content/42836/14780">§ 33 Vastaus valtuustoaloitteeseen</a>'
+        '<a href="/fi-FI/content/42837/14780">§ 34 Toinen asia</a>'
+    )
+    refs = parse_item_links(html, page)
+    assert [(r.source_url, r.section_no) for r in refs] == [
+        (page, "33"),
+        ("https://pirha.cloudnc.fi/fi-FI/content/42837/14780", "34"),
+    ]

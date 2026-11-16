@@ -134,12 +134,41 @@ def split_pages(pages: list[str]) -> list[Section]:
     return sections
 
 
+# Where the list of the meeting's other items starts at the foot of an item
+# page ("Käsitellyt asiat" on CloudNC; "Behandlade ärenden" in Swedish).
+_ITEM_LIST_HEAD = re.compile(
+    r"^[ \t]*(?:Käsitellyt asiat|Behandlade ärenden|Muut asiat|Övriga ärenden)[ \t]*$",
+    re.MULTILINE | re.IGNORECASE,
+)
+_ITEM_LIST_LINE = re.compile(r"^[ \t]*§[ \t]*\d{1,4}[a-z]?\b.*$", re.MULTILINE)
+
+
 def item_body(text: str, section_no: str) -> str:
-    """Cut an item page's text so it starts at its own § heading."""
-    pat = re.compile(rf"^[ \t]*(?:§[ \t]*{re.escape(section_no)}\b|{re.escape(section_no)}[ \t]*§)",
-                     re.MULTILINE | re.IGNORECASE)  # fmt: skip
-    m = pat.search(text)
-    return text[m.start() :].strip() if m else text.strip()
+    """Cut an item page's text to the item itself.
+
+    Starts at the item's own § heading, which CloudNC may print as "§ 33" or
+    as "§" and "33" on separate lines, and ends before the list of the
+    meeting's other items at the foot of the page. That list repeats
+    "§ 33 Title" too, so the first heading wins, not the last.
+    """
+    no = re.escape(section_no)
+    pat = re.compile(rf"^[ \t]*(?:§\s*{no}\b|{no}[ \t]*§)", re.MULTILINE | re.IGNORECASE)
+    heading = pat.search(text)
+    start = heading.start() if heading else 0
+    body = text[start:]
+    if m := _ITEM_LIST_HEAD.search(body, 1):
+        body = body[: m.start()]
+    else:
+        # No list heading: drop a trailing run of three or more "§ N Title" lines.
+        lines = body.rstrip().split("\n")
+        cut = len(lines)
+        while cut > 1 and _ITEM_LIST_LINE.match(lines[cut - 1]):
+            cut -= 1
+        if len(lines) - cut >= 3:
+            body = "\n".join(lines[:cut])
+    body = body.strip()
+    # Join a bare "§" with the number on the next line: "§\n33\nTitle" -> "§ 33 Title".
+    return re.sub(rf"\A§\s*\n\s*({no})\s*\n", r"§ \1 ", body, flags=re.IGNORECASE)
 
 
 def _title_without_section(title: str | None) -> str:
