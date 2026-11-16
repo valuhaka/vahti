@@ -34,6 +34,13 @@ export const sv: Dictionary = {
     intro:
       'Vahti samlar omröstningarna i kommunernas och välfärdsområdenas protokoll och visar hur varje ledamot röstade. Varje resultat länkar till det ursprungliga protokollet.',
   },
+  parliament: {
+    intro:
+      'Omröstningarna i riksdagens plenum och hur varje riksdagsledamot röstade, från riksdagens öppna data. Varje resultat länkar till riksdagens webbplats.',
+    votesIntro:
+      'Omröstningarna hämtas oförändrade från riksdagens öppna data: siffrorna och de namngivna rösterna är riksdagens egna.',
+    meetingsIntro: 'Plenum där det röstades, och de ärenden som röstades om vid varje plenum.',
+  },
   stats: {
     heading: 'Siffror',
     meetings: 'Sammanträden',
@@ -142,6 +149,6 @@ export const sv: Dictionary = {
     source: 'Protokoll',
   },
   footer: {
-    sources: 'Uppgifterna bygger på kommunernas och välfärdsområdenas offentliga protokoll.',
+    sources: 'Uppgifterna bygger på kommunernas och välfärdsområdenas offentliga protokoll och på riksdagens öppna data.',
   },
 };

@@ -311,6 +311,35 @@ describe('levels', () => {
     assert.match(page, /href="\/sv\/wellbeing-counties\/" lang="sv"/);
   });
 
+  it('presents parliament votes from open data, without keyword candidates', () => {
+    const plenary: VoteSummary = {
+      ...vote,
+      id: 20,
+      meeting_id: 10,
+      organisation_slug: 'eduskunta',
+      organisation_fi: 'Eduskunta',
+      organisation_sv: 'Riksdagen',
+      body_fi: 'Täysistunto',
+      body_sv: 'Plenum',
+      section_no: '3.2',
+      item_title: 'Pääluokka 26 Sisäministeriön hallinnonala',
+      question: '26.01.50, mietintö / 5',
+      extracted_by: 'source',
+      source_quote: null,
+    };
+    const page = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'level', level: 'parliament' });
+    assert.match(page, /eduskunnan avoimesta datasta/);
+    assert.doesNotMatch(page, /Mahdolliset äänestykset/);
+    assert.match(page, /<dt>Äänestykset<\/dt><dd>1<\/dd>/);
+    assert.match(page, /#v20">§ 3\.2 Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
+    assert.match(page, /<span class="muted">26\.01\.50, mietintö \/ 5<\/span>/);
+    // The Eduskunta region page reads the same.
+    const region = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'region', region: eduskunta });
+    assert.doesNotMatch(region, /Mahdolliset äänestykset/);
+    // Council pages keep the candidates.
+    assert.match(renderHome('fi', data, { kind: 'level', level: 'county' }), /Mahdolliset äänestykset/);
+  });
+
   it('marks the level of a region page and lists only its level', () => {
     const page = renderHome('sv', data, { kind: 'region', region: luvn });
     assert.match(page, /<a href="\/sv\/wellbeing-counties\/" aria-current="page">Välfärdsområden<\/a>/);

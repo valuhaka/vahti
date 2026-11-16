@@ -3,7 +3,7 @@ import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.
 import { html, raw, type SafeHtml } from './html.ts';
 import { LEVELS, levelOf, type Level } from '../levels.ts';
 import { layout, levelPath, localePath, meetingPath, regionPath } from './layout.ts';
-import { CHOICES, countText, reviewBadge } from './vote.ts';
+import { CHOICES, countText, reviewBadge, voteLabel, voteSubtitle } from './vote.ts';
 
 /** How many of the latest votes a home, level or region page lists. */
 export const RECENT_VOTES = 30;
@@ -127,18 +127,21 @@ function hero(
   const t = getDictionary(locale);
   const level = scopeLevel(scope);
   const emptyLevel = scope.kind === 'level' && levelRegions.length === 0;
+  const parliament = level === 'parliament';
   const figures: [string, number][] = [
     [t.stats.meetings, meetings.length],
     [t.stats.agendaItems, meetings.reduce((n, m) => n + m.items, 0)],
-    [t.stats.voteCandidates, meetings.reduce((n, m) => n + m.vote_candidates, 0)],
+    // Parliament votes come as structured data, so there are no keyword candidates.
+    ...(parliament ? [] : [[t.stats.voteCandidates, meetings.reduce((n, m) => n + m.vote_candidates, 0)] as [string, number]]),
     [t.stats.votes, votes],
   ];
   const title = scope.kind === 'level' ? t.levels[scope.level].name : t.home.title;
+  const intro = emptyLevel ? t.levels.empty : parliament ? t.parliament.intro : t.home.intro;
   return html`<section class="hero" aria-labelledby="hero-heading">
 ${levelTabs(data.regions, level, locale)}
 <div class="hero-text">
 <h1 id="hero-heading">${title}</h1>
-<p>${emptyLevel ? t.levels.empty : t.home.intro}</p>
+<p>${intro}</p>
 </div>
 ${!emptyLevel && levelRegions.length > 0 && regionSelect(data.regions, scope, locale)}
 ${
@@ -150,7 +153,7 @@ ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${formatNumber(
 </section>`;
 }
 
-function meetingsTable(meetings: readonly MeetingSummary[], locale: Locale): SafeHtml {
+function meetingsTable(meetings: readonly MeetingSummary[], locale: Locale, candidates = true): SafeHtml {
   const t = getDictionary(locale).meetings;
   const num = (n: number) => html`<td class="num" data-sort="${n}">${formatNumber(n, locale)}</td>`;
   return html`<div class="scroll">
@@ -160,8 +163,7 @@ function meetingsTable(meetings: readonly MeetingSummary[], locale: Locale): Saf
 <th scope="col" data-type="text">${t.date}</th>
 <th scope="col" data-type="text">${t.body}</th>
 <th scope="col" class="num" data-type="number">${t.items}</th>
-<th scope="col" class="num" data-type="number">${t.candidates}</th>
-<th scope="col" class="num" data-type="number">${t.votes}</th>
+${candidates && html`<th scope="col" class="num" data-type="number">${t.candidates}</th>\n`}<th scope="col" class="num" data-type="number">${t.votes}</th>
 </tr>
 </thead>
 <tbody>
@@ -172,7 +174,7 @@ ${meetings.map(
     { name_fi: m.organisation_fi, name_sv: m.organisation_sv },
     locale,
   )}${m.listed_status && m.listed_status !== 'minutes' && html` <span class="muted">(${statusLabel(m.listed_status, locale)})</span>`}</td>
-${num(m.items)}${num(m.vote_candidates)}${num(m.votes)}
+${num(m.items)}${candidates && num(m.vote_candidates)}${num(m.votes)}
 </tr>
 `,
 )}</tbody>
@@ -201,7 +203,9 @@ ${votes.map(
     { name_fi: v.organisation_fi, name_sv: v.organisation_sv },
     locale,
   )}</span></td>
-<td><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}">${v.section_no ? `§ ${v.section_no} ` : ''}${v.question}</a>${reviewBadge(v, locale)} <a href="${v.source_url}" rel="external" class="muted">${t.source}</a></td>
+<td><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}">${voteLabel(v)}</a>${reviewBadge(v, locale)} <a href="${v.source_url}" rel="external" class="muted">${t.source}</a>${
+  voteSubtitle(v) && html`<br><span class="muted">${voteSubtitle(v)}</span>`
+}</td>
 ${CHOICES.map((c) => num(v.counts[c]))}
 </tr>
 `,
@@ -230,18 +234,19 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope = ALL): 
   const meetingRows = inScope(data.meetings);
   const voteRows = inScope(data.votes);
   const emptyLevel = scope.kind === 'level' && levelRegions.length === 0;
+  const parliament = level === 'parliament';
 
   const votes = !data.overview
     ? html`<p class="muted">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="muted">${t.votes.empty}</p>`
-      : html`<p>${t.votes.intro}</p>
+      : html`<p>${parliament ? t.parliament.votesIntro : t.votes.intro}</p>
 ${votesTable(voteRows.slice(0, RECENT_VOTES), locale)}`;
 
   const meetings =
     meetingRows.length === 0
       ? html`<p class="muted">${data.overview ? t.meetings.empty : t.votes.noDatabase}</p>`
-      : meetingsTable(meetingRows, locale);
+      : meetingsTable(meetingRows, locale, !parliament);
 
   const body = html`${hero(locale, data, meetingRows, scope, levelRegions, voteRows.length)}
 ${
@@ -252,7 +257,7 @@ ${votes}
 </section>
 <section id="meetings" aria-labelledby="meetings-heading">
 <h2 id="meetings-heading">${t.meetings.heading}</h2>
-<p>${t.meetings.intro}</p>
+<p>${parliament ? t.parliament.meetingsIntro : t.meetings.intro}</p>
 ${meetings}
 </section>`
 }`;
