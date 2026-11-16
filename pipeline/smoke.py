@@ -45,7 +45,10 @@ def smoke_source(
         res.status, res.detail = "todo", source.note or "disabled in sources.yaml"
         return res
     if source.platform in IMPORTERS:
-        res.status, res.detail = "skipped", "structured import; use make eduskunta-one"
+        res.status, res.detail = (
+            "skipped",
+            "structured import; use make collect one SOURCE=eduskunta-taysistunto",
+        )
         return res
     adapter = ADAPTERS[source.platform](client)
     try:

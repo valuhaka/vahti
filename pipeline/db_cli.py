@@ -1,7 +1,7 @@
 """Database commands: ``vahti-db migrate``, ``import`` and ``site-role``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
-``VAHTI_DATABASE_URL`` (the local one from ``make db-up``, or a Supabase
+``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
 project).
 
 ``import`` copies a SQLite index (``data/vahti.sqlite``) into that database,
@@ -68,7 +68,7 @@ def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = F
         have = dbmod.tables(target)
         missing = [t for t in TABLES if t not in have]
         if missing:
-            raise SystemExit(f"target lacks tables {missing}; run `make db-migrate` first")
+            raise SystemExit(f"target lacks tables {missing}; run `make db migrate` first")
         if replace:
             target.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
         else:
@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     url = dbmod.database_url()
     if not url:
         print(
-            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db-up` prints the local one).",
+            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db up` prints the local one).",
             file=sys.stderr,
         )
         return 2

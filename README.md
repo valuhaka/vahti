@@ -18,37 +18,108 @@ sources ("regions"):
 | `<county>-aluevaltuusto` | The other 19 wellbeing-county councils (`make sources`) | CloudNC, Dynasty 10 or Tweb documents; Päijät-Häme and Etelä-Karjala listed but not collected yet |
 | `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
-## Run the backfill on your own machine
+## Quick start
 
-Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). uv
-installs Python 3.12 itself if you don't have it.
+Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) (it
+installs Python 3.12 itself), and for the site and step 3 Node with npm.
 
 ```sh
 git clone https://github.com/valuhaka/vahti && cd vahti
-make setup                         # uv sync: creates .venv from uv.lock
-make check                         # optional: lint + offline tests
-
-export VAHTI_CONTACT=you@example.org   # goes in the User-Agent, required
-make backfill-one                  # one meeting first
-make backfill                      # the whole current term
-make status                        # what was collected
+make doctor      # what is installed, logged in and reachable; says what to fix
+make init        # first time: dependencies, a local Postgres, migrations, .env
+make pipeline    # collect what is new, process it, extract votes, into the database
 ```
 
-For the other regions:
+`make pipeline` is the one command that brings the database up to date. It
+collects every meeting of every enabled source that is not stored yet,
+extracts the text, splits it into agenda items, flags possible votes, sends
+the new candidates to the step 3 backend (Codex by default) and prints
+`make status`. Each stage skips what is already done, so running it again
+only does the new work. It writes to `VAHTI_DATABASE_URL`: Supabase when
+that is the Supabase connection string, the local Postgres after
+`make init`, or `data/vahti.sqlite` when it is unset. Options:
+`SOURCE=<id>` for one source, `SKIP_VOTES=1` to leave out step 3,
+`BACKEND=rules` for step 3 without a model, `PUBLISH=1` to redeploy the
+site afterwards (`make site publish`).
+
+`make init` is safe to run again. It installs the Python and site
+dependencies, starts a local Postgres on :54322 (Docker, Colima and the
+like, or Homebrew's binaries without Docker) unless `VAHTI_DATABASE_URL`
+already points elsewhere, applies the migrations, and writes
+`VAHTI_DATABASE_URL` and `VAHTI_CONTACT` (the address that goes in the
+User-Agent; it asks) to `.env`.
+
+`.env` is read by every `make` command. It holds `KEY=value` lines without
+quotes; a variable already set in your shell wins. For Supabase, put its
+session pooler string there instead (see [docs/deploy.md](docs/deploy.md)).
+
+`make doctor` checks uv and the Python dependencies, `VAHTI_CONTACT`, the
+database (reachable, migrations applied), Docker (including a Colima socket
+at `~/.colima/default/docker.sock` that `DOCKER_HOST` does not point to),
+the step 3 backend (`codex login`), the site's npm dependencies, and the
+optional tools. It exits 1 if `make pipeline` would fail.
+
+## Commands
+
+`make` lists them. They are grouped by the word that comes first:
+`make collect one`, `make process ocr`, `make votes extract`, `make db up`,
+`make site dev`. `make site` or `make db` alone lists that group. Each one is
+also a target with dashes (`make site-dev`), and the older names
+(`make backfill-one`, `make extract-votes`, `make site-dev`, ...) still work.
+
+| Command | What it does |
+|---|---|
+| `make doctor` / `make init` / `make pipeline` | Check, set up, bring the database up to date (above) |
+| `make status` | What is in the database: meetings, documents, extraction, items, recent runs |
+| `make sources` | List configured sources |
+| `make collect` | Step 1: new meetings of every enabled source, or of `SOURCE` |
+| `make collect one` | One meeting per source (or of `SOURCE`), as a smoke test |
+| `make collect history` | Every meeting the sites list, all years, not just the current term |
+| `make collect counties` | Every wellbeing-county council with an adapter |
+| `make smoke` / `make smoke counties` | Live check of `SOURCE` (else every source) / of every council: list the meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
+| `make process` | Step 2: extract, split and filter, offline |
+| `make process text` | Text from new documents only (`ARGS="--redo error"` retries failures) |
+| `make process ocr` | Retry `needs_ocr` documents with local Tesseract |
+| `make process split` / `make process filter` | Re-run one stage over everything |
+| `make votes candidates` | List items that may contain a vote (`LIMIT=20`) |
+| `make votes check` | Check the step 3 backend (`BACKEND`, default `codex`) is installed and logged in |
+| `make votes dry` | Step 3 dry run: calls a run would make, cache hits; sends nothing |
+| `make votes extract` | Step 3: extract votes from flagged items (`LIMIT=5`) |
+| `make votes explain ITEM=<url>` | Everything stored for one item, to find where a vote was lost |
+| `make votes` / `make votes review` | List extracted votes / only those that failed a check |
+| `make db up` / `make db up native` / `make db down` | Local Postgres in Docker / from Homebrew / stop it |
+| `make db migrate` / `make db import` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `make site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |
+| `make site deploy` / `make site publish` | Deploy the site from this machine / in GitHub Actions |
+| `make setup` / `make test` / `make lint` / `make format` / `make check` | uv sync; offline tests; ruff; ruff fixes; lint and test as CI does |
+| `make clean` / `make clean-data` | Remove caches (keeps data) / delete `DATA_DIR` after asking |
+
+Variables: `SOURCE` (default: every enabled source), `DATA_DIR` (default
+`data`), `BACKEND` and `MODEL` (step 3), `LIMIT=N`, `ARGS` (extra flags for
+the command). Helper targets that start with an underscore (`make _contact`)
+are used by the others.
+
+## Collect step by step
+
+`make pipeline` does all of this; the single steps are for trying a source
+or redoing one stage.
 
 ```sh
-make luvn-one && make luvn         # LUVN council documents, then `make process`
-make eduskunta-one && make eduskunta   # Eduskunta votes since April 2023
-make backfill-sources              # every configured source in one go
+make collect one SOURCE=pirha-aluevaltuusto   # one meeting first
+make collect SOURCE=pirha-aluevaltuusto       # the whole current term
+make status                                   # what was collected
+make collect one SOURCE=luvn-aluevaltuusto    # LUVN council documents
+make collect SOURCE=eduskunta-taysistunto     # Eduskunta votes since April 2023
+make collect                                  # every enabled source in one go
 ```
 
 All 21 wellbeing-county councils are in `pipeline/config/sources.yaml`.
 Check which ones the adapters can read before a full run:
 
 ```sh
-make smoke-counties                # newest meeting of each council, a table of OK/FAIL
+make smoke counties                     # newest meeting of each council, a table of OK/FAIL
 make smoke SOURCE=varha-aluevaltuusto   # one council, with the error in full
-make backfill-counties             # then collect every council that passed
+make collect counties                   # then collect every council that passed
 ```
 
 Without make (e.g. on Windows), the same thing is
@@ -61,7 +132,7 @@ whole minutes PDF, every agenda item (§) page, and every attachment. It waits
 one second between requests and follows robots.txt, so the first run takes
 roughly 5 to 15 minutes depending on how many attachments there are.
 
-Useful options (with make, pass them as `ARGS="..."`, e.g. `make backfill ARGS="--since 2024-01-01"`):
+Useful options (with make, pass them as `ARGS="..."`, e.g. `make collect SOURCE=pirha-aluevaltuusto ARGS="--since 2024-01-01"`):
 
 | Option | Effect |
 |---|---|
@@ -103,7 +174,7 @@ retried on the next run and the error is in `run_log.error`.
 
 ## Eduskunta votes
 
-`make eduskunta` reads the open data API at avoindata.eduskunta.fi
+`make collect SOURCE=eduskunta-taysistunto` reads the open data API at avoindata.eduskunta.fi
 (`SaliDBAanestys` for votes, `SaliDBAanestysEdustaja` for each member's
 choice) and writes the votes straight into the `vote` and `ballot` tables, no
 documents or LLM involved. Each plenary session becomes a `meeting` linked to
@@ -130,9 +201,9 @@ A vote whose ballots don't add up to the stated counts is stored as
 After a backfill, this works only on the files in `data/` and needs no network:
 
 ```sh
-make process        # extract text, split into § items, flag possible votes
-make status         # now also shows extraction results and item counts
-make candidates     # the flagged items, newest first, with source links
+make process            # extract text, split into § items, flag possible votes
+make status             # now also shows extraction results and item counts
+make votes candidates   # the flagged items, newest first, with source links
 ```
 
 `make process` prints one line per stage, e.g.
@@ -141,15 +212,15 @@ make candidates     # the flagged items, newest first, with source links
 Run it again after each backfill; it only extracts new documents. Without make:
 `uv run vahti-process all` (or `extract`, `split`, `filter`, `candidates`).
 
-To browse the result, `make site-setup` once, then `make site-dev` and open
+To browse the result, `make site setup` once, then `make site dev` and open
 http://localhost:4321: the front page lists the meetings, and each meeting has
 a page with its agenda items, links to the sources and the possible votes.
 
 Scanned PDFs (no text layer) are marked `needs_ocr`. To read them, install
 Tesseract with the Finnish and Swedish language data (e.g.
 `sudo apt install tesseract-ocr tesseract-ocr-fin tesseract-ocr-swe` or
-`brew install tesseract tesseract-lang`) and run `make extract-ocr`, then
-`make split filter`.
+`brew install tesseract tesseract-lang`) and run `make process ocr`, then
+`make process split && make process filter`.
 
 New tables in `vahti.sqlite`:
 
@@ -174,17 +245,17 @@ plan's Codex usage instead of a metered API key.
 ```sh
 npm install -g @openai/codex       # the Codex CLI (developed against 0.169)
 codex login                        # choose "Sign in with ChatGPT"
-make votes-check                   # checks codex is installed and not on an API key
-make extract-votes-dry             # how many calls a run would make; nothing is sent
-make extract-votes LIMIT=5         # try a few first
+make votes check                   # checks codex is installed and not on an API key
+make votes dry                     # how many calls a run would make; nothing is sent
+make votes extract LIMIT=5         # try a few first
 make votes                         # what was found
-make votes-review                  # votes that failed a check
-make extract-votes                 # the rest
+make votes review                  # votes that failed a check
+make votes extract                 # the rest
 ```
 
-`make extract-votes` re-runs the step 2 filter first, and says why when
+`make votes extract` re-runs the step 2 filter first, and says why when
 nothing is queued. If a page you know has a vote is missing, run
-`make explain-item ITEM="<the page's URL>"`: it shows whether the page was
+`make votes explain ITEM="<the page's URL>"`: it shows whether the page was
 collected, what text was extracted (and whether the raw HTML had vote
 wording the text lost), the attachments and whether they need OCR, the
 filter result, and the extraction status.
@@ -210,47 +281,11 @@ is used.
 | `ballot` | Named ballots of each vote |
 | `llm_cache` | Every reply that parsed, so the same prompt is never sent twice |
 
-The site shows these votes: `make site-dev`, then the front page lists the
+The site shows these votes: `make site dev`, then the front page lists the
 latest votes and each meeting page shows its votes under their § with the
 counts and named ballots. A database from the first version of this step
 (tables `extracted_vote`/`extracted_ballot`) is moved into `vote`/`ballot` by
 any `vahti-votes` command, e.g. `make votes`.
-
-## Make targets
-
-Run `make` to list them.
-
-| Target | What it does |
-|---|---|
-| `make setup` | Install Python and dependencies from `uv.lock` |
-| `make test` | Offline test suite |
-| `make lint` / `make format` | ruff check and format; `format` fixes in place |
-| `make check` | Lint and test, as CI does |
-| `make backfill` | Collect `SOURCE` (default `pirha-aluevaltuusto`) for the current term |
-| `make backfill-one` | One meeting only, as a smoke test |
-| `make backfill-all` | Every year the site lists |
-| `make backfill-sources` | Every configured source |
-| `make luvn` / `make luvn-one` | LUVN council, all of the current term or one meeting |
-| `make eduskunta` / `make eduskunta-one` | Eduskunta plenary votes, all of the current term or one vote |
-| `make backfill-counties` | Every wellbeing-county council with an adapter |
-| `make smoke-counties` | Live check: list each council's meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
-| `make smoke SOURCE=...` / `make smoke-all` | The same for one source, or for every source |
-| `make sources` | List configured sources |
-| `make status` | Meetings, documents, extraction and recent runs in the index |
-| `make process` | Step 2: extract, split and filter, offline |
-| `make extract` | Text from new documents only (`ARGS="--redo error"` retries failures) |
-| `make extract-ocr` | Retry `needs_ocr` documents with local Tesseract |
-| `make split` / `make filter` | Re-run one stage over everything |
-| `make candidates` | List items that may contain a vote (`ARGS="--limit 20"`) |
-| `make votes-check` | Check the step 3 backend (`BACKEND`, default `codex`) is installed and logged in |
-| `make extract-votes-dry` | Step 3 dry run: calls a run would make, cache hits; sends nothing |
-| `make extract-votes` | Step 3: extract votes from flagged items (`ARGS="--limit 5"`) |
-| `make explain-item ITEM=<url>` | Everything stored for one item, to find where a vote was lost |
-| `make votes` / `make votes-review` | List extracted votes / only those that failed a check |
-| `make clean` | Remove caches (keeps data) |
-| `make clean-data` | Delete `DATA_DIR` after asking |
-
-Variables: `SOURCE`, `DATA_DIR` (default `data`), `BACKEND` and `MODEL` (step 3), `ARGS` (extra flags for the command).
 
 ## Database
 
@@ -259,43 +294,44 @@ The pipeline and the site use Postgres when `VAHTI_DATABASE_URL` is a
 schema is in `supabase/migrations/`, ready for a Supabase project.
 
 ```sh
-make db-up                      # local Postgres 17 in Docker on :54322, migrated
-                                # (or: make db-up-native, no Docker)
+make db up                      # local Postgres 17 in Docker on :54322, migrated
+                                # (or: make db up native, no Docker; make init does either)
 export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
-make db-import                  # one-off: copy data/vahti.sqlite into it
+                                # or put that line, without export, in .env
+make db import                  # one-off: copy data/vahti.sqlite into it
 make status                     # every target now reads and writes Postgres
-make site-dev
+make site dev
 ```
 
-For the Supabase project, set `VAHTI_DATABASE_URL` to its session pooler
-connection string (dashboard, Connect) and run `make db-migrate` and, once,
-`make db-import`. `make db-psql` opens psql on the database. `make db-down`
+For the Supabase project, set `VAHTI_DATABASE_URL` (in `.env` or your shell)
+to its session pooler connection string (dashboard, Connect) and run `make db migrate` and, once,
+`make db import`. `make db psql` opens psql on the database. `make db down`
 stops the local one; its data stays in the `vahti-db` Docker volume (or in
 `data/postgres` for the native one).
 
-`make db-up` works with Docker Desktop, Colima, OrbStack and the like. If
+`make db up` works with Docker Desktop, Colima, OrbStack and the like. If
 `docker info` fails with the current `DOCKER_HOST` (or none, as in a shell
 or editor that did not load `~/.zshrc`), it tries the active
 `docker context` and the usual sockets (`~/.colima/default/docker.sock`
 and others) by itself. If none answers it says so; with Colima, run
 `colima start` first. Without Docker, `brew install postgresql@17` and
-`make db-up-native` run the same database from Homebrew's binaries, on the
+`make db up native` run the same database from Homebrew's binaries, on the
 same port and URL, with its files in `data/postgres`.
 
 ## Hosting
 
 The public site is built from the Supabase database in GitHub Actions and
 served by Cloudflare. [docs/deploy.md](docs/deploy.md) has the setup steps.
-Day to day: `make site-publish` rebuilds and deploys after a data update,
-`make site-deploy` does the same from your own machine, and
-`make db-site-role` creates the read-only database login the build uses.
+Day to day: `make site publish` rebuilds and deploys after a data update,
+`make site deploy` does the same from your own machine, and
+`make db site role` creates the read-only database login the build uses.
 
 ## Tooling
 
 Python is managed with uv (`pyproject.toml` + `uv.lock`; add a dependency
 with `uv add <pkg>`). The site in `site/` is plain HTML, CSS and TypeScript managed
 with npm (`package.json` + `package-lock.json`); see [site/README.md](site/README.md).
-`make site-setup` then `make site-dev` runs it against `VAHTI_DATABASE_URL`, or
+`make site setup` then `make site dev` runs it against `VAHTI_DATABASE_URL`, or
 `data/vahti.sqlite` when that is unset.
 
 ## Layout
