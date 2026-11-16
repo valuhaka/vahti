@@ -14,7 +14,8 @@ Last updated: 16 November 2026.
 | – | Site skeleton: fi/sv/en landing page reading the same database | Done (PRs 4, 5) |
 | – | Site shows step 2 output (meetings, agenda items, possible votes); plain-document style | In review |
 | 2 | Text extraction, item splitting, vote filter | Done, waiting for a run on real data |
-| 3 | Hand-label 100 votes; local inference server; benchmark models; measure accuracy and vote density | Next |
+| 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review |
+| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
@@ -46,6 +47,17 @@ These differ from, or narrow down, the target design in the stack doc.
   browser link colours, system colours for light and dark mode.
 - **Branch names put the head noun first**: `claude/<noun>-<qualifier>`,
   e.g. `claude/extraction-step2`, `claude/site-items`.
+- **Vote extraction runs through an agent CLI, not an API key.** The default
+  backend is `codex exec` signed in with ChatGPT, so it uses the plan's Codex
+  usage. API-key variables are removed from the CLI's environment and an
+  API-key login is refused unless `--allow-api-key` is passed. Backends are
+  pluggable (`codex`, `claude`, any `command`, and a no-model `rules`
+  baseline); a local OpenAI-compatible server can be added as one more.
+- **Step 3 output is staged.** `extracted_vote` and `extracted_ballot` hold
+  model output, including votes that failed a check, and are replaced on
+  re-runs. Validated votes are promoted into the shared `vote` and `ballot`
+  tables (defined with the Eduskunta import on `claude/sources-multi`) in a
+  later step, so a re-run never overwrites a human or source row.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
 
@@ -104,21 +116,64 @@ and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
 votes are labelled as unchecked keyword matches. Run `make process` then
 `make site-dev` to see real data.
 
-## Step 3: labelling and model benchmark (next)
+## Step 3a: automated vote extraction (in review)
+
+`make extract-votes` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
+every item with `vote_candidate = 1`, joins the item text with the text of the
+attachments that matched the filter, and sends one prompt per item to a
+backend (`pipeline/llm_backends.py`).
+
+- **Contract.** `pipeline/config/vote_output.schema.json`: `{"votes": [...]}`,
+  each vote in the shape of stack doc section 5. The same file is given to the
+  CLI (`codex exec --output-schema`, `claude -p --json-schema`) and used to
+  validate the reply, so the two cannot drift.
+- **Checks** (`pipeline/vote_schema.py`), on every vote: ballots tally to the
+  stated counts (rule 1); `source_quote` occurs verbatim in the input,
+  ignoring whitespace (rule 3); each name appears once per vote, a stand-in
+  for the roster match (rule 2) until step 5. A failure sets the vote to
+  `needs_review` with the reasons.
+- **Codex invocation.** `codex exec --ephemeral --skip-git-repo-check
+  --sandbox read-only --cd <empty temp dir> --output-schema <file>
+  --output-last-message <file> -` with the prompt on stdin. Checked against
+  codex-cli 0.169.0's `--help`. `make votes-check` runs `codex login status`.
+- **No double billing.** Every reply that parses is cached in `llm_cache`,
+  keyed by backend, model, prompt version, schema and prompt. An item is
+  skipped when its input hash and prompt version are unchanged; `--redo
+  STATUS` or `--force` re-run it, and the cache still answers if nothing
+  changed. Bad replies and errors are not cached. Inputs over 60,000
+  characters are marked `too_long` and not sent.
+- **Dry run.** `make extract-votes-dry` counts calls, cache hits and prompt
+  size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
+- **Provenance.** `vote_extraction` records, per item, the input hash, the
+  documents sent, backend, model, prompt version and cache key; each
+  `extracted_vote` carries backend, model, prompt version and cache key too,
+  and links to the item, whose `document_id` is the source page.
+- **Tested offline** with the step 2 fixtures, the `rules` backend and
+  stand-in `codex` and `claude` executables. Not yet run against the real
+  Codex CLI.
+
+What to check on the first real run:
+
+- `make extract-votes ARGS="--limit 5"` then `make votes` and
+  `make votes-review`: are the counts and quotes right against the source
+  links? How long is one call, and how much of the Codex allowance did five
+  use?
+- If many replies are `invalid_output`, look at `vote_extraction.error`; the
+  reply is kept there.
+- Whether reasoning effort can be lowered without losing accuracy
+  (`ARGS="--backend-arg=-c --backend-arg=model_reasoning_effort=low"`).
+
+## Step 3b: labelling and benchmark (next)
 
 - Export the flagged items to `eval/` as JSONL (item text plus vote-list
-  attachment text) and hand-label about 100 votes in the output contract of
-  stack doc section 5.
-- Run an OpenAI-compatible local server on the GPU machine (llama.cpp or
-  vLLM) and benchmark two or three open-weights models on the labelled set,
-  with schema-constrained JSON output.
-- Implement the three validation rules from stack doc section 5. Rule 2
-  (roster check) needs the roster; until step 5 it can only check that names
-  repeat consistently across a meeting.
-- Measure: validation pass rate per model, and votes per representative per
-  year from the candidate counts.
-- Using a frontier API for labelling or escalation costs money (budget doc:
-  5 to 15 € one-time); ask before setting it up.
+  attachment text) and hand-label about 100 votes in the output contract.
+- Compare backends on the labelled set: Codex, the `rules` baseline, and if
+  wanted a local open-weights model behind an OpenAI-compatible server
+  (llama.cpp or vLLM) added as a backend.
+- Measure validation pass rate and accuracy per backend, and votes per
+  representative per year from the candidate counts.
+- Promote validated `extracted_vote` rows into `vote` and `ballot` once that
+  schema has landed.
 
 ## Steps 4 to 7
 
@@ -137,7 +192,8 @@ votes are labelled as unchecked keyword matches. Run `make process` then
 - Legal check on keeping named votes after the source minutes' personal data
   is taken offline.
 - Exact format of the Ministry of Justice election results used to seed `seat`.
-- Local model choice, after step 3. If no local model passes, fall back to a
-  hosted model for all extraction (a paid service; ask first).
+- Whether Codex on the ChatGPT plan has enough allowance for a full backfill,
+  or whether part of it should run on a local model. Metered API use is a
+  paid service; ask first.
 - Where scheduled collection runs once it leaves the person's machine
   (GitHub Actions cron or a small VPS).

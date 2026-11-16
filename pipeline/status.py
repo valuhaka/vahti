@@ -41,6 +41,14 @@ def summary(db_path: Path) -> str:
         ).fetchone()
         if n:
             out.append(f"Agenda items: {n}, of which {cand} may contain a vote")
+    if "vote_extraction" in tables:
+        rows = db.execute(
+            "SELECT status, count(*), sum(votes) FROM vote_extraction"
+            " GROUP BY status ORDER BY status"
+        ).fetchall()
+        if rows:
+            out.append("Vote extraction (items, votes):")
+            out.extend(f"  {status:<15} {n:>6} {v:>6}" for status, n, v in rows)
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"

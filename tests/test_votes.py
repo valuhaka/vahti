@@ -1,0 +1,418 @@
+"""Build step 3: vote extraction, offline.
+
+The step 2 fixture store (test_step2.store) is processed first, so the
+candidates are the same items step 2 flags: § 104 (``JAA 52, EI 27`` on the
+item page), § 105 (a vote list attachment) and § 106 (``äänin 50-29`` in the
+minutes PDF). Agent CLIs are replaced by small scripts on a temporary PATH.
+"""
+
+import json
+import stat
+import sys
+import textwrap
+
+import pytest
+from test_step2 import store  # noqa: F401  (pytest fixture)
+
+from pipeline import extract_votes
+from pipeline.llm_backends import (
+    BackendError,
+    CLIBackend,
+    LLMReply,
+    LLMRequest,
+    RulesBackend,
+    _claude_result,
+    make_backend,
+)
+from pipeline.process import main as process_main
+from pipeline.status import summary
+from pipeline.vote_schema import OutputError, check_vote, parse_output
+from pipeline.votes_cli import main as votes_main
+
+
+def vote(**kw):
+    base = {
+        "question": "Investointisuunnitelma",
+        "yes_means": "pohjaehdotus",
+        "no_means": "Virtasen ehdotus",
+        "stated_counts": {"yes": 2, "no": 1, "blank": None, "absent": None},
+        "ballots": [
+            {"name": "Virtanen Matti", "choice": "yes"},
+            {"name": "Korhonen Liisa", "choice": "yes"},
+            {"name": "Nieminen Pekka", "choice": "no"},
+        ],
+        "source_quote": "JAA 2, EI 1.",
+    }
+    base.update(kw)
+    return base
+
+
+SOURCE = "Asiasta äänestettiin.\nJAA 2,  EI 1.\nVirtanen Matti\tJAA"
+
+
+# --- contract and checks --------------------------------------------------------
+
+
+def test_check_vote_passes_and_ignores_whitespace():
+    assert check_vote(vote(), SOURCE) == []
+
+
+def test_check_vote_rules():
+    counts = {"yes": 3, "no": 1, "blank": 0, "absent": None}
+    assert check_vote(vote(stated_counts=counts), SOURCE) == [
+        "count_mismatch: yes stated 3, ballots tally 2"
+    ]
+    assert check_vote(vote(source_quote="JAA 3, EI 1."), SOURCE) == ["quote_not_found"]
+    assert check_vote(vote(source_quote="  "), SOURCE) == ["quote_missing"]
+    dup = vote(ballots=[{"name": "Virtanen  Matti", "choice": "yes"},
+                        {"name": "virtanen matti", "choice": "yes"},
+                        {"name": "Nieminen", "choice": "no"}])  # fmt: skip
+    assert check_vote(dup, SOURCE) == ["duplicate_name: virtanen matti"]
+    empty = vote(stated_counts=dict.fromkeys(("yes", "no", "blank", "absent")), ballots=[])
+    assert check_vote(empty, SOURCE) == ["no_result: neither yes/no counts nor ballots"]
+    # Counts without ballots are fine: nothing to tally against.
+    assert check_vote(vote(ballots=[]), SOURCE) == []
+
+
+def test_parse_output():
+    good = json.dumps({"votes": [vote()]})
+    assert parse_output(good)["votes"][0]["question"] == "Investointisuunnitelma"
+    assert parse_output(f"```json\n{good}\n```")["votes"]
+    assert parse_output('{"votes": []}') == {"votes": []}
+    with pytest.raises(OutputError, match="not JSON"):
+        parse_output("Here are the votes: none")
+    with pytest.raises(OutputError, match="schema: votes/0/ballots/0/choice"):
+        parse_output(json.dumps({"votes": [vote(ballots=[{"name": "A", "choice": "maybe"}])]}))
+    with pytest.raises(OutputError, match="schema"):
+        parse_output(json.dumps({"votes": [{**vote(), "extra": 1}]}))
+
+
+# --- rules backend --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "counts"),
+    [
+        ("Puheenjohtaja totesi. JAA 52, EI 27, tyhjiä 0, poissa 0.", (52, 27, 0, 0)),
+        ("Aluevaltuusto hyväksyi ehdotuksen äänin 50-29.", (50, 29, None, None)),
+        ("Fullmäktige godkände förslaget med 50 röster mot 29.", (50, 29, None, None)),
+        ("Omröstning: JA 40, NEJ 30, blanka 2", (40, 30, 2, None)),
+    ],
+)
+def test_rules_counts(text, counts):
+    (v,) = RulesBackend().extract(text, "§ 1 Testi")["votes"]
+    c = v["stated_counts"]
+    assert (c["yes"], c["no"], c["blank"], c["absent"]) == counts
+    assert v["source_quote"] in text and check_vote(v, text) == []
+
+
+def test_rules_roll_call_and_none():
+    text = "Äänestysluettelo\nNimi\tÄäni\nVirtanen Matti\tJAA\nKorhonen Liisa\tEI\nJAA 1, EI 1"
+    (v,) = RulesBackend().extract(text)["votes"]
+    assert v["ballots"] == [
+        {"name": "Virtanen Matti", "choice": "yes"},
+        {"name": "Korhonen Liisa", "choice": "no"},
+    ]
+    assert check_vote(v, text) == []
+    assert RulesBackend().extract("Hyväksyttiin yksimielisesti.") == {"votes": []}
+
+
+# --- the step on a store --------------------------------------------------------
+
+
+@pytest.fixture
+def processed(store):  # noqa: F811
+    tmp_path, index = store
+    assert process_main(["--data-dir", str(tmp_path), "all"]) == 0
+    extract_votes.ensure_schema(index.db)
+    return tmp_path, index
+
+
+class Scripted:
+    """A backend that returns canned replies and counts calls."""
+
+    name = "scripted"
+    model = "m1"
+
+    def __init__(self, reply):
+        self.reply = reply
+        self.calls = []
+
+    @property
+    def cache_id(self):
+        return f"scripted:{self.model}"
+
+    def check(self):
+        return []
+
+    def complete(self, request):
+        self.calls.append(request)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        out = self.reply(request) if callable(self.reply) else self.reply
+        return LLMReply(out, 0.01)
+
+
+def statuses(db):
+    return dict(
+        db.execute(
+            "SELECT ai.section_no, ve.status FROM vote_extraction ve"
+            " JOIN agenda_item ai ON ai.id = ve.agenda_item_id"
+        ).fetchall()
+    )
+
+
+def test_rules_run_records_votes_with_provenance(processed):
+    _, index = processed
+    db = index.db
+    stats = extract_votes.run(db, RulesBackend())
+    assert stats.queued == 3 and stats.calls == 3
+    assert statuses(db) == {"104": "ok", "105": "no_votes", "106": "ok"}
+    rows = db.execute(
+        "SELECT ai.section_no, ev.stated_yes, ev.stated_no, ev.stated_blank, ev.source_quote,"
+        " ev.status, ev.backend, ev.prompt_version"
+        " FROM extracted_vote ev JOIN agenda_item ai ON ai.id = ev.agenda_item_id"
+        " ORDER BY CAST(ai.section_no AS INTEGER)"
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("104", 52, 27, 0, "Puheenjohtaja totesi, että asiasta on äänestettävä. JAA 52, EI 27,"
+         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v1"),
+        ("106", 50, 29, None, "Aluevaltuusto hyväksyi ehdotuksen äänin 50-29.", "valid", "rules",
+         "votes-v1"),
+    ]  # fmt: skip
+    # § 105's input includes its vote-list attachment, and records which documents went in.
+    ve = db.execute(
+        "SELECT ve.input_document_ids, ve.input_chars FROM vote_extraction ve"
+        " JOIN agenda_item ai ON ai.id = ve.agenda_item_id WHERE ai.section_no = '105'"
+    ).fetchone()
+    assert len(json.loads(ve[0])) == 2 and ve[1] > 0
+
+    # Re-running finds nothing to do; --force answers from the cache.
+    assert extract_votes.run(db, RulesBackend()).queued == 0
+    again = extract_votes.run(db, RulesBackend(), force=True)
+    assert again.queued == 3 and again.calls == 0 and again.cached == 3
+    assert statuses(db) == {"104": "ok", "105": "no_votes", "106": "ok"}
+    assert "Vote extraction" in summary(processed[0] / "vahti.sqlite")
+
+
+def test_validation_failures_go_to_review(processed):
+    db = processed[1].db
+
+    def reply(req):
+        if "JAA 52" not in req.source_text:
+            return '{"votes": []}'
+        bad = vote(source_quote="JAA 52, EI 27, tyhjiä 0, poissa 0.",
+                   stated_counts={"yes": 52, "no": 27, "blank": 0, "absent": 0})  # fmt: skip
+        return json.dumps({"votes": [bad]})
+
+    backend = Scripted(reply)
+    extract_votes.run(db, backend)
+    assert statuses(db)["104"] == "needs_review"
+    status, problems, n = db.execute(
+        "SELECT ev.status, ev.problems, ev.ballot_count FROM extracted_vote ev"
+    ).fetchone()
+    assert status == "needs_review" and n == 3
+    assert "count_mismatch: yes stated 52, ballots tally 2" in json.loads(problems)
+    assert db.execute("SELECT count(*) FROM extracted_ballot").fetchone()[0] == 3
+    assert extract_votes.list_votes(db, "needs_review")[0].startswith("2025-11-03 § 104")
+
+
+def test_bad_output_and_errors_are_not_cached_and_can_be_redone(processed):
+    db = processed[1].db
+    garbage = Scripted("I could not find any votes.")
+    extract_votes.run(db, garbage)
+    assert set(statuses(db).values()) == {"invalid_output"}
+    assert db.execute("SELECT count(*) FROM llm_cache").fetchone()[0] == 0
+
+    failing = Scripted(BackendError("exit 1: rate limited"))
+    assert extract_votes.run(db, failing).queued == 0  # nothing new without --redo
+    extract_votes.run(db, failing, redo=["invalid_output"])
+    assert len(failing.calls) == 3 and set(statuses(db).values()) == {"error"}
+
+    good = Scripted('{"votes": []}')
+    extract_votes.run(db, good, redo=["error"])
+    assert len(good.calls) == 3 and set(statuses(db).values()) == {"no_votes"}
+
+
+def test_cache_is_per_backend_and_model(processed):
+    db = processed[1].db
+    a = Scripted('{"votes": []}')
+    extract_votes.run(db, a)
+    extract_votes.run(db, a, force=True)
+    assert len(a.calls) == 3  # second run was all cache
+    b = Scripted('{"votes": []}')
+    b.model = "m2"
+    extract_votes.run(db, b, force=True)
+    assert len(b.calls) == 3
+
+
+def test_changed_input_is_requeued(processed):
+    db = processed[1].db
+    extract_votes.run(db, RulesBackend())
+    db.execute("UPDATE agenda_item SET text = text || ' Lisäys.' WHERE section_no = '106'")
+    db.commit()
+    items = extract_votes.queue(db)
+    assert [i.section_no for i in items] == ["106"]
+
+
+def test_dry_run_writes_nothing(processed, tmp_path):
+    db = processed[1].db
+    backend = Scripted('{"votes": []}')
+    stats = extract_votes.run(db, backend, dry_run=True, dump_prompts=tmp_path / "prompts")
+    assert stats.calls == 3 and stats.chars_to_send > 0 and backend.calls == []
+    assert db.execute("SELECT count(*) FROM vote_extraction").fetchone()[0] == 0
+    prompts = sorted((tmp_path / "prompts").iterdir())
+    assert len(prompts) == 3 and "<<<TEXT" in prompts[0].read_text()
+
+    extract_votes.run(db, backend)
+    dry = extract_votes.run(db, backend, dry_run=True, force=True)
+    assert dry.calls == 0 and dry.cached == 3
+
+
+def test_too_long_is_not_sent(processed):
+    db = processed[1].db
+    backend = Scripted('{"votes": []}')
+    stats = extract_votes.run(db, backend, max_chars=10)
+    assert backend.calls == [] and stats.by_status == {"too_long": 3}
+    assert set(statuses(db).values()) == {"too_long"}
+
+
+def test_cli(processed, capsys):
+    tmp_path, _ = processed
+    args = ["--data-dir", str(tmp_path)]
+    assert votes_main([*args, "extract", "--backend", "rules", "--dry-run"]) == 0
+    assert "3 would call the backend" in capsys.readouterr().out
+    assert votes_main([*args, "extract", "--backend", "rules", "-q"]) == 0
+    assert "3 backend calls" in capsys.readouterr().out
+    assert votes_main([*args, "list"]) == 0
+    out = capsys.readouterr().out
+    assert "§ 104" in out and "52/27/0/0" in out and "50/29/–/–" in out
+
+
+# --- agent CLI backends, with stand-in executables --------------------------------
+
+
+def install(bin_dir, name, body):
+    bin_dir.mkdir(exist_ok=True)
+    path = bin_dir / name
+    path.write_text(f"#!{sys.executable}\n" + textwrap.dedent(body))
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return path
+
+
+FAKE_CODEX = """
+    import json, os, sys
+    args = sys.argv[1:]
+    if args[:2] == ["login", "status"]:
+        print(os.environ.get("FAKE_LOGIN", "Logged in using ChatGPT"))
+        sys.exit(0)
+    assert args[0] == "exec" and args[-1] == "-", args
+    prompt = sys.stdin.read()
+    out = args[args.index("--output-last-message") + 1]
+    schema = json.load(open(args[args.index("--output-schema") + 1]))
+    log = {"argv": args, "api_key": "OPENAI_API_KEY" in os.environ,
+           "schema_keys": sorted(schema), "has_text": "<<<TEXT" in prompt,
+           "cwd_empty": os.listdir(".") == []}
+    open(os.environ["FAKE_LOG"], "w").write(json.dumps(log))
+    open(out, "w").write(json.dumps({"votes": []}))
+"""
+
+
+@pytest.fixture
+def fake_codex(tmp_path, monkeypatch):
+    path = install(tmp_path / "bin", "codex", FAKE_CODEX)
+    monkeypatch.setenv("VAHTI_CODEX_BIN", str(path))
+    monkeypatch.setenv("FAKE_LOG", str(tmp_path / "codex.json"))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-should-not-be-passed")
+    return tmp_path / "codex.json"
+
+
+def test_codex_backend(fake_codex):
+    backend = make_backend("codex", model="gpt-test", extra_args=["-c", "x=1"])
+    assert backend.check() == []
+    reply = backend.complete(LLMRequest("prompt <<<TEXT x TEXT>>>", "x"))
+    assert json.loads(reply.text) == {"votes": []}
+    log = json.loads(fake_codex.read_text())
+    argv = log["argv"]
+    for flag in ("--ephemeral", "--skip-git-repo-check", "--output-schema"):
+        assert flag in argv
+    assert argv[argv.index("--sandbox") + 1] == "read-only"
+    assert argv[argv.index("--model") + 1] == "gpt-test"
+    assert argv[-3:] == ["-c", "x=1", "-"]
+    assert log["api_key"] is False  # stripped: runs on the ChatGPT login
+    assert log["schema_keys"] == [
+        "additionalProperties",
+        "description",
+        "properties",
+        "required",
+        "type",
+    ]
+    assert log["has_text"] and log["cwd_empty"]
+    assert backend.cache_id == "codex:gpt-test"
+
+
+def test_codex_api_key_login_is_refused(fake_codex, monkeypatch):
+    monkeypatch.setenv("FAKE_LOGIN", "Logged in using an API key - sk-proj-***")
+    (problem,) = make_backend("codex").check()
+    assert "API key" in problem
+    assert make_backend("codex", allow_api_key=True).check() == []
+    monkeypatch.setenv("FAKE_LOGIN", "Not logged in")
+    assert "codex login" in make_backend("codex").check()[0]
+
+
+def test_codex_via_cli_and_failures(processed, fake_codex, tmp_path, capsys):
+    data = processed[0]
+    assert votes_main(["--data-dir", str(data), "check"]) == 0
+    assert votes_main(["--data-dir", str(data), "extract", "-q"]) == 0
+    assert "3 backend calls" in capsys.readouterr().out
+
+    install(tmp_path / "bin", "codex", "import sys; sys.stderr.write('boom'); sys.exit(2)")
+    with pytest.raises(BackendError, match="exit 2: boom"):
+        make_backend("codex").complete(LLMRequest("p", "t"))
+    slow = install(tmp_path / "bin", "slow", "import time; time.sleep(5)")
+    with pytest.raises(BackendError, match="timed out"):
+        CLIBackend(name="command", command=str(slow), timeout_s=0.2).complete(LLMRequest("p", "t"))
+
+
+def test_command_backend_stdout_and_file(tmp_path):
+    echo = install(tmp_path / "bin", "echo-votes", """
+        import sys
+        sys.stdin.read()
+        print('{"votes": []}')
+    """)  # fmt: skip
+    b = make_backend("command", command=f"{echo} --schema {{schema}}")
+    assert b.check() == []
+    assert json.loads(b.complete(LLMRequest("p", "t")).text) == {"votes": []}
+    to_file = install(tmp_path / "bin", "file-votes", """
+        import sys
+        open(sys.argv[1], "w").write('{"votes": []}')
+    """)  # fmt: skip
+    b = make_backend("command", command=f"{to_file} {{output}}")
+    assert json.loads(b.complete(LLMRequest("p", "t")).text) == {"votes": []}
+    assert make_backend("command").check() == ["the command backend needs --command"]
+
+
+def test_claude_backend_parsing(tmp_path, monkeypatch):
+    assert _claude_result(json.dumps({"structured_output": {"votes": []}, "result": ""})) == (
+        '{"votes": []}'
+    )
+    assert _claude_result(json.dumps({"result": '{"votes": []}'})) == '{"votes": []}'
+    with pytest.raises(BackendError, match="claude: overloaded"):
+        _claude_result(json.dumps({"is_error": True, "result": "overloaded"}))
+    fake = install(tmp_path / "bin", "claude", """
+        import json, os, sys
+        sys.stdin.read()
+        a = sys.argv[1:]
+        assert a[0] == "-p" and a[a.index("--tools") + 1] == ""
+        json.loads(a[a.index("--json-schema") + 1])
+        assert "ANTHROPIC_API_KEY" not in os.environ
+        print(json.dumps({"type": "result", "structured_output": {"votes": []}}))
+    """)  # fmt: skip
+    monkeypatch.setenv("VAHTI_CLAUDE_BIN", str(fake))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    assert make_backend("claude").complete(LLMRequest("p", "t")).text == '{"votes": []}'
+
+
+def test_unknown_backend():
+    with pytest.raises(ValueError, match="unknown backend"):
+        make_backend("gpt")

@@ -116,6 +116,42 @@ sqlite3 data/vahti.sqlite \
   "select section_no, title, vote_terms from agenda_item where vote_candidate = 1;"
 ```
 
+## Extract the votes (step 3)
+
+Step 3 sends each flagged item, with its vote-list attachments, to an agent CLI
+and stores what comes back as structured votes. The default backend is OpenAI's
+Codex CLI, signed in with your ChatGPT account, so the calls count against the
+plan's Codex usage instead of a metered API key.
+
+```sh
+npm install -g @openai/codex       # the Codex CLI (developed against 0.169)
+codex login                        # choose "Sign in with ChatGPT"
+make votes-check                   # checks codex is installed and not on an API key
+make extract-votes-dry             # how many calls a run would make; nothing is sent
+make extract-votes ARGS="--limit 5"   # try a few first
+make votes                         # what was found
+make votes-review                  # votes that failed a check
+make extract-votes                 # the rest
+```
+
+Each call is cached in `vahti.sqlite`, and an item whose text hasn't changed
+is skipped, so a re-run only sends new or changed items. Failed calls are
+retried with `ARGS="--redo error --redo invalid_output"`.
+
+Other backends: `BACKEND=claude` (Claude Code's `claude -p`, on your Claude
+login), `BACKEND=rules` (no model: a regex reader for `JAA 52, EI 27`-style
+lines, useful as a baseline), and `BACKEND=command` with
+`ARGS='--command "my-tool --schema {schema}"'` for any other CLI that reads the
+prompt on stdin and prints JSON. `MODEL=<name>` passes `--model` to the CLI; without it the CLI's own default
+is used.
+
+| Table | Content |
+|---|---|
+| `vote_extraction` | Per item: status (`ok`, `needs_review`, `no_votes`, `invalid_output`, `error`, `too_long`), input hash, documents sent, backend, model, prompt version |
+| `extracted_vote` | One row per vote: question, what yes and no meant, stated counts, source quote, `valid` or `needs_review` with the failed checks |
+| `extracted_ballot` | Named ballots of each vote |
+| `llm_cache` | Every reply that parsed, so the same prompt is never sent twice |
+
 ## Make targets
 
 Run `make` to list them.
@@ -136,10 +172,14 @@ Run `make` to list them.
 | `make extract-ocr` | Retry `needs_ocr` documents with local Tesseract |
 | `make split` / `make filter` | Re-run one stage over everything |
 | `make candidates` | List items that may contain a vote (`ARGS="--limit 20"`) |
+| `make votes-check` | Check the step 3 backend (`BACKEND`, default `codex`) is installed and logged in |
+| `make extract-votes-dry` | Step 3 dry run: calls a run would make, cache hits; sends nothing |
+| `make extract-votes` | Step 3: extract votes from flagged items (`ARGS="--limit 5"`) |
+| `make votes` / `make votes-review` | List extracted votes / only those that failed a check |
 | `make clean` | Remove caches (keeps data) |
 | `make clean-data` | Delete `DATA_DIR` after asking |
 
-Variables: `SOURCE`, `DATA_DIR` (default `data`), `ARGS` (extra flags for the command).
+Variables: `SOURCE`, `DATA_DIR` (default `data`), `BACKEND` and `MODEL` (step 3), `ARGS` (extra flags for the command).
 
 ## Tooling
 
@@ -161,6 +201,11 @@ pipeline/
   split_items.py        one agenda_item per § (step 2)
   filter_votes.py       keyword filter for votes (step 2)
   process.py            vahti-process command for step 2
+  extract_votes.py      prompt, queue, cache and storage for step 3
+  llm_backends.py       codex / claude / command / rules backends (step 3)
+  vote_schema.py        output contract checks: counts, names, verbatim quote
+  votes_cli.py          vahti-votes command for step 3
+  config/vote_output.schema.json  JSON schema the model must answer in
   config/sources.yaml   one row per body
 tests/                  offline tests with fixtures
 site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
