@@ -14,3 +14,14 @@ warnings.filterwarnings(
     message=r"builtin type (SwigPyPacked|SwigPyObject|swigvarlink) has no __module__ attribute",
     category=DeprecationWarning,
 )
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _sqlite_by_default(monkeypatch):
+    """Tests use SQLite files under tmp_path even when the shell has
+    VAHTI_DATABASE_URL set (after `make db-up`). tests/test_postgres.py
+    sets it itself."""
+    monkeypatch.delenv("VAHTI_DATABASE_URL", raising=False)

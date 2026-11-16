@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from dataclasses import dataclass, field
+
+from . import db as dbmod
+from .db import Connection, Row
 
 _PHRASES = re.compile(
     r"(?i:"
@@ -82,9 +84,9 @@ class FilterStats:
     by_meeting: dict[str, int] = field(default_factory=dict)
 
 
-def _attachments(db: sqlite3.Connection, meeting_id: int, section_no: str) -> list[sqlite3.Row]:
+def _attachments(db: Connection, meeting_id: int, section_no: str) -> list[Row]:
     return db.execute(
-        "SELECT d.id, group_concat(t.text, char(10)) AS text"
+        f"SELECT d.id, {dbmod.joined_lines(db, 't.text', 't.page_no')} AS text"
         " FROM document d JOIN document_text t ON t.document_id = d.id"
         " WHERE d.meeting_id = ? AND d.kind = 'attachment' AND lower(d.section_no) = ?"
         " GROUP BY d.id ORDER BY d.id",
@@ -92,7 +94,7 @@ def _attachments(db: sqlite3.Connection, meeting_id: int, section_no: str) -> li
     ).fetchall()
 
 
-def run(db: sqlite3.Connection) -> FilterStats:
+def run(db: Connection) -> FilterStats:
     stats = FilterStats()
     items = db.execute(
         "SELECT ai.id, ai.meeting_id, ai.section_no, ai.text, m.held_on"

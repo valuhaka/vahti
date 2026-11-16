@@ -22,7 +22,6 @@ import datetime as dt
 import logging
 import re
 import shutil
-import sqlite3
 import zipfile
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -34,6 +33,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from .adapters.base import decode_html
 from .adapters.cloudnc import ITEM_HREF
+from .db import Connection, Row
 
 log = logging.getLogger(__name__)
 
@@ -218,8 +218,8 @@ class ExtractStats:
 
 
 def pending_documents(
-    db: sqlite3.Connection, redo: Iterable[str] = (), limit: int | None = None
-) -> list[sqlite3.Row]:
+    db: Connection, redo: Iterable[str] = (), limit: int | None = None
+) -> list[Row]:
     """Documents in the queue, plus any whose last status is in ``redo``."""
     redo = list(redo)
     sql = (
@@ -234,7 +234,7 @@ def pending_documents(
     return db.execute(sql, redo).fetchall()
 
 
-def save(db: sqlite3.Connection, document_id: int, result: Extracted) -> None:
+def save(db: Connection, document_id: int, result: Extracted) -> None:
     now = _now()
     db.execute("DELETE FROM document_text WHERE document_id = ?", (document_id,))
     db.executemany(
@@ -261,7 +261,7 @@ def save(db: sqlite3.Connection, document_id: int, result: Extracted) -> None:
 
 
 def run(
-    db: sqlite3.Connection,
+    db: Connection,
     data_dir: Path,
     ocr: bool = False,
     redo: Iterable[str] = (),

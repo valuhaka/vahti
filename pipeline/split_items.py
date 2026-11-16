@@ -20,8 +20,9 @@ from __future__ import annotations
 import bisect
 import datetime as dt
 import re
-import sqlite3
 from dataclasses import dataclass
+
+from .db import Connection, Row
 
 # A § heading at the start of a line: "§ 104 Title", "§104", "104 § Title".
 # "104 §:n" (a reference to a law section) is not a heading.
@@ -175,7 +176,7 @@ def _title_without_section(title: str | None) -> str:
     return re.sub(r"^\s*§\s*\d+[a-z]?\s*", "", title or "").strip()
 
 
-def _latest_docs(db: sqlite3.Connection, meeting_id: int, kind: str) -> list[sqlite3.Row]:
+def _latest_docs(db: Connection, meeting_id: int, kind: str) -> list[Row]:
     """Newest successfully extracted download of each URL of this kind."""
     return db.execute(
         "SELECT d.* FROM document d JOIN extraction e ON e.document_id = d.id"
@@ -189,7 +190,7 @@ def _latest_docs(db: sqlite3.Connection, meeting_id: int, kind: str) -> list[sql
     ).fetchall()
 
 
-def _pages(db: sqlite3.Connection, document_id: int) -> list[str]:
+def _pages(db: Connection, document_id: int) -> list[str]:
     rows = db.execute(
         "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (document_id,)
     ).fetchall()
@@ -203,7 +204,7 @@ class SplitStats:
     from_minutes_pdf: int = 0
 
 
-def split_meeting(db: sqlite3.Connection, meeting_id: int, stats: SplitStats) -> None:
+def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
     now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
     minutes = _latest_docs(db, meeting_id, "minutes")
@@ -267,7 +268,7 @@ def split_meeting(db: sqlite3.Connection, meeting_id: int, stats: SplitStats) ->
         stats.meetings += 1
 
 
-def run(db: sqlite3.Connection) -> SplitStats:
+def run(db: Connection) -> SplitStats:
     stats = SplitStats()
     for (meeting_id,) in db.execute("SELECT id FROM meeting ORDER BY held_on, id").fetchall():
         split_meeting(db, meeting_id, stats)

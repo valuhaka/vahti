@@ -35,7 +35,7 @@ Collection never depends on the home machine. If it is off, documents queue up a
 | Language (pipeline) | Python 3.12, managed with uv | httpx, selectolax, pymupdf; `pyproject.toml` + `uv.lock`, run with `uv run` |
 | Scraper scheduler | cron on a small VPS | GitHub Actions cron is an acceptable free start |
 | Raw store | Cloudflare R2 | Path: `raw/{org}/{sha256}.{ext}`; never overwritten |
-| Database | Postgres (Supabase) | Free tier for the prototype, Pro at launch |
+| Database | Postgres (Supabase) | Free tier for the prototype, Pro at launch. Schema in `supabase/migrations/`; the pipeline and the site connect with `VAHTI_DATABASE_URL`. A local Postgres (`make db-up`) for development; a SQLite file still works offline |
 | Extraction host | Home machine, 2 Nvidia GPUs | Pulls unprocessed documents from R2, writes results to Postgres |
 | Primary LLM | Open-weights model served locally behind an OpenAI-compatible endpoint | Schema-constrained JSON output; model chosen by benchmark (section 5) |
 | Escalation LLM | Frontier model via API (Claude or GPT) | Sees only votes that fail validation, plus eval-set labelling |

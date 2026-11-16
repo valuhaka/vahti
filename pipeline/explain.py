@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from pathlib import Path
 
+from . import db as dbmod
+from .db import Connection, Row
 from .filter_votes import vote_spans
 
 _LOOSE = re.compile(r"(?i:äänest\w*|omröst\w*)|\bJAA\b|\bEI\b|\bTYHJÄ\b|\bPOISSA\b")
@@ -35,14 +36,14 @@ def _lines_matching(text: str, rx: re.Pattern, limit: int = 15) -> list[str]:
     return out[:limit] + ([more] if more else [])
 
 
-def _text(db: sqlite3.Connection, doc_id: int) -> str:
+def _text(db: Connection, doc_id: int) -> str:
     rows = db.execute(
         "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (doc_id,)
     ).fetchall()
     return "\n".join(r[0] for r in rows)
 
 
-def _doc_lines(db: sqlite3.Connection, data_dir: Path, doc: sqlite3.Row) -> list[str]:
+def _doc_lines(db: Connection, data_dir: Path, doc: Row) -> list[str]:
     ex = db.execute("SELECT * FROM extraction WHERE document_id = ?", (doc["id"],)).fetchone()
     status = f"{ex['status']}, {ex['pages']} pages, {ex['chars']} chars" if ex else "not extracted"
     out = [
@@ -72,16 +73,16 @@ def _doc_lines(db: sqlite3.Connection, data_dir: Path, doc: sqlite3.Row) -> list
     return out
 
 
-def explain(db: sqlite3.Connection, data_dir: Path, ref: str) -> str:
+def explain(db: Connection, data_dir: Path, ref: str) -> str:
     out: list[str] = []
     content_id = _content_id(ref)
-    docs: list[sqlite3.Row] = []
+    docs: list[Row] = []
     if content_id:
         docs = db.execute(
             "SELECT * FROM document WHERE source_url LIKE ? OR source_url LIKE ? ORDER BY id",
             (f"%/content/{content_id}/%", f"%({content_id})%"),
         ).fetchall()
-    items: list[sqlite3.Row] = []
+    items: list[Row] = []
     if docs:
         keys = {(d["meeting_id"], (d["section_no"] or "").lower()) for d in docs}
         ids = [d["id"] for d in docs]
@@ -141,7 +142,7 @@ def explain(db: sqlite3.Connection, data_dir: Path, ref: str) -> str:
         out.append(f"  attachments of this §: {len(atts)}")
         for a in atts:
             out += ["  " + ln for ln in _doc_lines(db, data_dir, a)]
-        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = dbmod.tables(db)
         if "vote_extraction" in tables:
             ve = db.execute(
                 "SELECT * FROM vote_extraction WHERE agenda_item_id = ?", (item["id"],)

@@ -238,12 +238,32 @@ Run `make` to list them.
 
 Variables: `SOURCE`, `DATA_DIR` (default `data`), `BACKEND` and `MODEL` (step 3), `ARGS` (extra flags for the command).
 
+## Database
+
+The pipeline and the site use Postgres when `VAHTI_DATABASE_URL` is a
+`postgresql://` URL, and the SQLite file `data/vahti.sqlite` otherwise. The
+schema is in `supabase/migrations/`, ready for a Supabase project.
+
+```sh
+make db-up                      # local Postgres 17 in Docker on :54322, migrated
+export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
+make db-import                  # one-off: copy data/vahti.sqlite into it
+make status                     # every target now reads and writes Postgres
+make site-dev
+```
+
+For the Supabase project, set `VAHTI_DATABASE_URL` to its session pooler
+connection string (dashboard, Connect) and run `make db-migrate` and, once,
+`make db-import`. `make db-psql` opens psql on the database. `make db-down`
+stops the local one; its data stays in the `vahti-db` Docker volume.
+
 ## Tooling
 
 Python is managed with uv (`pyproject.toml` + `uv.lock`; add a dependency
 with `uv add <pkg>`). The site in `site/` is plain HTML, CSS and TypeScript managed
 with npm (`package.json` + `package-lock.json`); see [site/README.md](site/README.md).
-`make site-setup` then `make site-dev` runs it against `data/vahti.sqlite`.
+`make site-setup` then `make site-dev` runs it against `VAHTI_DATABASE_URL`, or
+`data/vahti.sqlite` when that is unset.
 
 ## Layout
 
@@ -255,7 +275,9 @@ pipeline/
   eduskunta.py          Eduskunta open data import (votes, no documents)
   votes.py              vote and ballot records shared by every source
   http.py               robots.txt, 1 request/second per host, User-Agent
-  raw_store.py          sha256-keyed file store + SQLite index
+  raw_store.py          sha256-keyed file store + the Index (database writes)
+  db.py                 Postgres or SQLite connection, migrations, dialect helpers
+  db_cli.py             vahti-db: migrate, import a vahti.sqlite into Postgres
   backfill.py           command line entry point (step 1)
   extract_text.py       HTML/PDF/DOCX -> text per page (step 2)
   split_items.py        one agenda_item per § (step 2)
@@ -267,7 +289,8 @@ pipeline/
   votes_cli.py          vahti-votes command for step 3
   config/vote_output.schema.json  JSON schema the model must answer in
   config/sources.yaml   one row per body
-tests/                  offline tests with fixtures
+supabase/migrations/    Postgres schema (Supabase CLI layout)
+tests/                  offline tests with fixtures; test_postgres.py needs a server
 site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
 ```
 

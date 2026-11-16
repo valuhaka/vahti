@@ -1,33 +1,54 @@
-"""Print a short summary of a Vahti index: python -m pipeline.status data/vahti.sqlite"""
+"""Print a short summary of the Vahti database.
+
+python -m pipeline.status data/vahti.sqlite   # a SQLite file
+VAHTI_DATABASE_URL=postgresql://... python -m pipeline.status   # Postgres
+"""
 
 from __future__ import annotations
 
-import sqlite3
 import sys
 from pathlib import Path
 
+from . import db as dbmod
 
-def summary(db_path: Path) -> str:
-    if not db_path.exists():
-        return f"No index at {db_path}. Run `make backfill` first."
-    db = sqlite3.connect(db_path)
+
+def summary(target: Path | dbmod.Connection) -> str:
+    """Summary of a SQLite file, or of an open connection."""
+    if isinstance(target, Path):
+        if not target.exists():
+            return f"No index at {target}. Run `make backfill` first."
+        db = dbmod.connect_sqlite(target)
+        try:
+            return _summary(db)
+        finally:
+            db.close()
+    return _summary(target)
+
+
+def _count_if(condition: str) -> str:
+    return f"coalesce(sum(CASE WHEN {condition} THEN 1 ELSE 0 END), 0)"
+
+
+def _summary(db: dbmod.Connection) -> str:
     out: list[str] = []
     rows = db.execute(
         "SELECT o.slug, b.name_fi, count(m.id), min(m.held_on), max(m.held_on),"
-        " sum(m.collected_status IS NOT NULL)"
+        f" {_count_if('m.collected_status IS NOT NULL')}"
         " FROM body b JOIN organisation o ON o.id = b.organisation_id"
-        " LEFT JOIN meeting m ON m.body_id = b.id GROUP BY b.id ORDER BY o.slug, b.name_fi"
+        " LEFT JOIN meeting m ON m.body_id = b.id GROUP BY b.id, o.slug, b.name_fi"
+        " ORDER BY o.slug, b.name_fi"
     ).fetchall()
     out.append("Bodies:")
     for slug, body, n, first, last, done in rows:
         out.append(f"  {slug} / {body}: {n} meetings ({first} .. {last}), {done} collected")
     kinds = db.execute(
-        "SELECT kind, count(*), sum(extracted_at IS NULL) FROM document GROUP BY kind ORDER BY kind"
+        f"SELECT kind, count(*), {_count_if('extracted_at IS NULL')} FROM document"
+        " GROUP BY kind ORDER BY kind"
     ).fetchall()
     out.append("Documents (total, waiting for extraction):")
     for kind, n, pending in kinds:
         out.append(f"  {kind:<13} {n:>6} {pending:>6}")
-    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    tables = dbmod.tables(db)
     if "extraction" in tables:
         rows = db.execute(
             "SELECT status, count(*) FROM extraction GROUP BY status ORDER BY status"
@@ -43,7 +64,7 @@ def summary(db_path: Path) -> str:
             out.append(f"Agenda items: {n}, of which {cand} may contain a vote")
     if "vote" in tables:
         rows = db.execute(
-            "SELECT o.slug, count(v.id), coalesce(sum(v.status = 'valid'), 0),"
+            f"SELECT o.slug, count(v.id), {_count_if("v.status = 'valid'")},"
             " count(DISTINCT m.id)"
             " FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id"
             " JOIN meeting m ON m.id = ai.meeting_id JOIN body b ON b.id = m.body_id"
@@ -55,7 +76,7 @@ def summary(db_path: Path) -> str:
                 out.append(f"  {slug}: {n} votes in {meetings} meetings, {valid} valid")
     if "vote_extraction" in tables:
         rows = db.execute(
-            "SELECT status, count(*), sum(votes) FROM vote_extraction"
+            "SELECT status, count(*), coalesce(sum(votes), 0) FROM vote_extraction"
             " GROUP BY status ORDER BY status"
         ).fetchall()
         if rows:
@@ -71,11 +92,18 @@ def summary(db_path: Path) -> str:
         if error:
             line += f"  error: {error[:120]}"
         out.append(line)
-    db.close()
     return "\n".join(out)
 
 
 def main() -> None:
+    if dbmod.database_url():
+        db = dbmod.connect(Path("data"), migrate=False)
+        try:
+            print(f"Database: {dbmod.describe(Path('data'))}")
+            print(_summary(db))
+        finally:
+            db.close()
+        return
     path = Path(sys.argv[1] if len(sys.argv) > 1 else "data/vahti.sqlite")
     print(summary(path))
 
