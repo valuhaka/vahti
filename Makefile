@@ -1,5 +1,6 @@
 # Vahti developer commands. Run `make` or `make help` for the list.
 # Python is managed with uv; every target goes through `uv run`.
+# The site (site/) is TypeScript managed with npm; its targets start with site-.
 
 SOURCE   ?= pirha-aluevaltuusto
 DATA_DIR ?= data
@@ -10,7 +11,12 @@ BACKFILL := $(UV) run vahti-backfill --data-dir $(DATA_DIR)
 
 .DEFAULT_GOAL := help
 .PHONY: help setup test lint format check backfill backfill-one backfill-all \
-        sources status clean clean-data _contact
+        sources status clean clean-data _contact \
+        site-setup site-dev site-build site-preview site-check
+
+# The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
+# (for example to a Postgres URL).
+SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vahti.sqlite}"
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -50,8 +56,23 @@ sources: ## List configured sources
 status: ## Summarise what is in DATA_DIR/vahti.sqlite
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite
 
+site-setup: ## Install the site's npm dependencies from package-lock.json
+	npm --prefix site ci
+
+site-dev: ## Run the site locally with live reload
+	cd site && $(SITE_DB) npm run dev
+
+site-build: ## Build the static site into site/dist
+	cd site && $(SITE_DB) npm run build
+
+site-preview: site-build ## Build, then serve site/dist locally
+	cd site && npm run preview
+
+site-check: ## Type-check and test the site, as CI does
+	cd site && npm run check && npm test
+
 clean: ## Remove caches and build leftovers (keeps data)
-	rm -rf .pytest_cache .ruff_cache build *.egg-info
+	rm -rf .pytest_cache .ruff_cache build *.egg-info site/dist site/.astro
 	find . -path ./.venv -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
 
 clean-data: ## Delete DATA_DIR (downloaded files and index); asks first

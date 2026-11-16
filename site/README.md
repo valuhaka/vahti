@@ -1,0 +1,59 @@
+# Vahti site
+
+Astro (TypeScript), static output, managed with npm. Needs Node 22.23.4 or
+newer (`.nvmrc`).
+
+```sh
+make site-setup     # npm ci
+make site-dev       # http://localhost:4321, reads data/vahti.sqlite
+make site-build     # static pages in site/dist
+make site-check     # astro check + vitest
+```
+
+Pages are built once, at build time, from whatever the database holds. With
+no database the pages still build and say that no results are available.
+
+## Languages
+
+Finnish, Swedish, English, in that order. Finnish is served at `/`, Swedish
+at `/sv/`, English at `/en/`.
+
+```
+src/i18n/
+  locales.ts   locale list and order, names, Intl tags
+  fi.ts        Finnish strings: the source of truth
+  sv.ts        Swedish, same keys as fi.ts
+  en.ts        English, same keys as fi.ts
+  index.ts     getDictionary(), localisedName(), date and number formatting
+```
+
+To add a string, add it to `fi.ts` under the section it belongs to, then to
+`sv.ts` and `en.ts`. The other dictionaries are typed from `fi.ts`, so a
+missing or extra key fails `npm run check`, and `tests/i18n.test.ts` checks
+the same at runtime.
+
+Names stored in the database (`name_fi`, `name_sv`) are picked with
+`localisedName()`: Swedish where present, otherwise Finnish. The schema has
+no English names, so English shows the Finnish name.
+
+## Data
+
+`src/lib/db/` is a read-only data layer over the pipeline's store:
+
+```
+client.ts    SqlClient interface; openDatabase() picks a driver from VAHTI_DATABASE_URL
+sqlite.ts    better-sqlite3, read-only
+postgres.ts  postgres.js, for Supabase later
+queries.ts   every query the site runs
+types.ts     row types
+```
+
+`VAHTI_DATABASE_URL` is either a SQLite path (optionally `sqlite:`-prefixed)
+or a `postgres://` URL. Unset, it is `../data/vahti.sqlite`, where the
+backfill writes. Queries use `?` placeholders and SQL both engines accept;
+the Postgres driver rewrites the placeholders.
+
+The landing page shows the latest votes with `vote.status = 'valid'`. The
+`vote` and `agenda_item` tables arrive with build step 5, so until then the
+list is empty and only the counts of collected organisations, bodies,
+meetings and documents appear.

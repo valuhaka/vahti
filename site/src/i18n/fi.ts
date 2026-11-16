@@ -1,0 +1,49 @@
+/**
+ * Finnish UI strings: the source of truth.
+ *
+ * Add or change a key here first. `Dictionary` is derived from this object,
+ * so `sv.ts` and `en.ts` stop type-checking until they have the same keys.
+ */
+export const fi = {
+  site: {
+    name: 'Vahti',
+    tagline: 'Miten valtuutetut äänestävät kunnissa ja hyvinvointialueilla',
+  },
+  nav: {
+    skipToContent: 'Siirry sisältöön',
+    language: 'Kieli',
+  },
+  home: {
+    title: 'Äänestystulokset',
+    intro:
+      'Vahti kokoaa kuntien ja hyvinvointialueiden pöytäkirjoista äänestykset ja sen, miten kukin valtuutettu äänesti. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
+  },
+  stats: {
+    heading: 'Aineisto',
+    organisations: 'Organisaatiot',
+    bodies: 'Toimielimet',
+    meetings: 'Kokoukset',
+    documents: 'Asiakirjat',
+  },
+  votes: {
+    heading: 'Viimeisimmät äänestykset',
+    empty: 'Äänestystuloksia ei ole vielä julkaistu.',
+    noDatabase: 'Tietokantaan ei saatu yhteyttä, joten tuloksia ei voida näyttää.',
+    date: 'Päivämäärä',
+    body: 'Toimielin',
+    question: 'Asia',
+    yes: 'Jaa',
+    no: 'Ei',
+    blank: 'Tyhjä',
+    absent: 'Poissa',
+    source: 'Pöytäkirja',
+  },
+  footer: {
+    sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin.',
+  },
+} as const;
+
+type Widen<T> = { readonly [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
+
+/** Shape every translation must match: same keys as `fi`, any string values. */
+export type Dictionary = Widen<typeof fi>;
