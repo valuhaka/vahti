@@ -16,7 +16,7 @@ Postgres URL). Dev dependencies: `typescript`, `@types/node`.
 
 ## How it builds
 
-`scripts/build.ts` opens the database once, renders one page per language
+`scripts/build.ts` opens the database once, renders the pages for each language
 with plain template functions, and writes:
 
 ```
@@ -24,6 +24,7 @@ dist/
   index.html          Finnish
   sv/index.html       Swedish
   en/index.html       English
+  meetings/{id}/      one page per meeting (and under sv/, en/)
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
 ```
@@ -37,8 +38,8 @@ scripts/
   serve.ts      local static server for dist/ (not used in production)
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
-  render/       html.ts (escaping tagged template), layout.ts, home.ts
-  client/       browser code, vanilla TypeScript (table-sort.ts)
+  render/       html.ts (escaping tagged template), layout.ts, home.ts, meeting.ts
+  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts)
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is
@@ -90,7 +91,27 @@ or a `postgres://` URL. Unset, it is `../data/vahti.sqlite`, where the
 backfill writes. Queries use `?` placeholders and SQL both engines accept;
 the Postgres driver rewrites the placeholders.
 
-The landing page shows the latest votes with `vote.status = 'valid'`. The
-`vote` and `agenda_item` tables arrive with build step 5, so until then the
-list is empty and only the counts of collected organisations, bodies,
-meetings and documents appear.
+## Pages
+
+| Path (fi; sv and en under `/sv/`, `/en/`) | Content |
+|---|---|
+| `/` | Every collected meeting with its number of agenda items and possible votes; published votes (from step 5); counts of what is collected |
+| `/meetings/{id}/` | The meeting's agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, the item text, and a "possible vote" flag with the matched keywords |
+
+The meeting pages come from build step 2 (`make process` in the repo root).
+Before that has run, the meetings are listed with zero items. Possible votes
+are keyword matches, not checked results, and the pages say so. "Show only
+possible votes" on a meeting page is a small progressive enhancement
+(`src/client/item-filter.ts`).
+
+The latest-votes table shows rows with `vote.status = 'valid'`. The `vote`
+table arrives with build step 5, so until then it says no results are
+published.
+
+## Style
+
+Plain-document look after luka.ainias.net: the browser's default serif face,
+default link colours, no boxes or brand colour. Colours are CSS system
+colours (`Canvas`, `CanvasText`, `LinkText`, ...), so light and dark mode
+follow the reader's setting like an unstyled page. All of it is in
+`static/style.css`.
