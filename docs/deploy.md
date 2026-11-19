@@ -66,6 +66,9 @@ make site publish ─────────┘            │                 
    make db site role
    ```
 
+   Run it with `VAHTI_DATABASE_URL` pointing at Supabase (it refuses a
+   local database, whose string would be useless for the deploy). A value
+   in your shell wins over `.env`, so check with `echo $VAHTI_DATABASE_URL`.
    It prints a connection string for the user `vahti_site.<ref>`, which can
    read only the published tables (organisation, body, meeting, document,
    agenda_item, vote, ballot). Store it as the GitHub secret

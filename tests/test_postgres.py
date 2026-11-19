@@ -219,3 +219,18 @@ def test_import_from_another_postgres(store, pg_url, monkeypatch):  # noqa: F811
     finally:
         with psycopg.connect(ADMIN, autocommit=True) as admin:
             admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+def test_site_role_refuses_a_local_database(monkeypatch, capsys):
+    from pipeline.db_cli import is_local
+
+    assert is_local("postgresql://postgres:postgres@localhost:54322/postgres")
+    assert is_local("postgresql://postgres@127.0.0.1:5432/postgres")
+    assert not is_local(
+        "postgresql://postgres.abcd:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    )
+    monkeypatch.setenv(
+        "VAHTI_DATABASE_URL", "postgresql://postgres:postgres@localhost:54322/postgres"
+    )
+    assert db_main(["site-role"]) == 2
+    assert "points at this machine" in capsys.readouterr().err
