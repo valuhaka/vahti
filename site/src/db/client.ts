@@ -57,7 +57,48 @@ export async function openDatabase(
     const { openSqlite } = await import('./sqlite.ts');
     return openSqlite(target.path);
   } catch (error) {
-    console.warn(`[vahti] database unavailable (${target.engine}): ${(error as Error).message}`);
+    console.warn(`[vahti] database unavailable (${target.engine}): ${describeError(error, target)}`);
     return null;
   }
+}
+
+/** Where a target points, without credentials: host:port/db or the file path. */
+export function describeTarget(target: Target): string {
+  if (target.engine === 'sqlite') return target.path;
+  try {
+    const u = new URL(target.url);
+    const user = decodeURIComponent(u.username || '?');
+    return `${user}@${u.hostname}:${u.port || '5432'}${u.pathname}`;
+  } catch {
+    return '(unparseable postgres URL; check that the password is URL-encoded)';
+  }
+}
+
+/**
+ * A connection error as one line. Node reports a failed connect to every
+ * address of a host as an AggregateError with an empty message, so the codes
+ * of the inner errors are listed; known Supabase mistakes get a hint.
+ */
+export function describeError(error: unknown, target: Target): string {
+  const e = error as Error & { code?: string; errors?: unknown[]; address?: string };
+  const parts: string[] = [];
+  if (e?.message) parts.push(e.message);
+  if (e?.code && !e.message?.includes(e.code)) parts.push(e.code);
+  for (const inner of e?.errors ?? []) {
+    const i = inner as { code?: string; message?: string; address?: string; port?: number };
+    parts.push(i.code ? `${i.code}${i.address ? ` ${i.address}${i.port ? `:${i.port}` : ''}` : ''}` : String(i.message));
+  }
+  if (parts.length === 0) parts.push(String(error) || 'unknown error');
+  let text = `${parts.join('; ')} [${describeTarget(target)}]`;
+  const where = describeTarget(target);
+  if (target.engine === 'postgres') {
+    if (/@db\.[^.]+\.supabase\.co:/.test(where)) {
+      text += ' (hint: db.<ref>.supabase.co is the direct connection, IPv6 only; use the Session pooler string from Connect)';
+    } else if (/Tenant or user not found/i.test(text)) {
+      text += ' (hint: on the Supabase pooler the user is <role>.<project-ref>, e.g. vahti_site.abcd)';
+    } else if (/password authentication failed|28P01/i.test(text)) {
+      text += ' (hint: wrong password, or one with special characters not URL-encoded; `make db site role` prints an encoded string)';
+    }
+  }
+  return text;
 }
