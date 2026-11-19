@@ -4,7 +4,8 @@
 ``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
 project).
 
-``import`` copies a SQLite index (``data/vahti.sqlite``) into that database,
+``import`` copies a SQLite index (``data/vahti.sqlite``), or another
+Postgres given by URL (the local one, to push it to Supabase), into that database,
 one time, keeping every id so the raw files and links stay valid. The SQLite
 file is first brought up to date (the vote tables of the first step 3
 version are moved into ``vote``/``ballot``). The target must be empty unless
@@ -63,7 +64,24 @@ def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = F
     """Copy every Vahti table from the SQLite file into ``target``."""
     index = Index(source)  # creates missing tables and adds new columns
     extract_votes.ensure_schema(index.db)  # moves extracted_vote rows into vote
-    src = index.db
+    try:
+        return copy_tables(index.db, target, replace=replace)
+    finally:
+        index.close()
+
+
+def import_postgres(source_url: str, target: dbmod.PgConnection, *, replace: bool = False) -> dict:
+    """Copy every Vahti table from another Postgres (e.g. the local one from
+    ``make db up``) into ``target`` (e.g. the Supabase project)."""
+    src = dbmod.connect_postgres(source_url)  # brings its schema up to date first
+    try:
+        return copy_tables(src, target, replace=replace)
+    finally:
+        src.close()
+
+
+def copy_tables(src: dbmod.Connection, target: dbmod.PgConnection, *, replace: bool) -> dict:
+    """Copy the Vahti tables, keeping ids; the target must be empty unless ``replace``."""
     try:
         have = dbmod.tables(target)
         missing = [t for t in TABLES if t not in have]
@@ -93,8 +111,6 @@ def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = F
     except BaseException:
         target.rollback()
         raise
-    finally:
-        index.close()
 
 
 def site_url(admin_url: str, role: str, password: str) -> str:
@@ -134,8 +150,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vahti-db", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply supabase/migrations to VAHTI_DATABASE_URL")
-    p_imp = sub.add_parser("import", help="copy a vahti.sqlite into VAHTI_DATABASE_URL")
-    p_imp.add_argument("sqlite", type=Path, help="the SQLite file, e.g. data/vahti.sqlite")
+    p_imp = sub.add_parser(
+        "import", help="copy a vahti.sqlite, or another Postgres, into VAHTI_DATABASE_URL"
+    )
+    p_imp.add_argument(
+        "source", help="the SQLite file (data/vahti.sqlite) or a postgresql:// URL to copy from"
+    )
     p_imp.add_argument("--replace", action="store_true", help="empty the target tables first")
     p_role = sub.add_parser("site-role", help="create the site's read-only login role")
     p_role.add_argument("--name", default="vahti_site", help="role name (default vahti_site)")
@@ -169,11 +189,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"  {site_url(url, args.name, password)}")
             return 0
-        if not args.sqlite.exists():
-            print(f"No SQLite file at {args.sqlite}", file=sys.stderr)
-            return 1
-        counts = import_sqlite(args.sqlite, target, replace=args.replace)
-        print(f"Imported {args.sqlite} into {where}:")
+        if dbmod.is_postgres_url(args.source):
+            if args.source.strip() == url.strip():
+                print("The source and VAHTI_DATABASE_URL are the same database.", file=sys.stderr)
+                return 2
+            label = re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", args.source)
+            counts = import_postgres(args.source, target, replace=args.replace)
+        else:
+            label = args.source
+            if not Path(args.source).exists():
+                print(f"No SQLite file at {args.source}", file=sys.stderr)
+                return 1
+            counts = import_sqlite(Path(args.source), target, replace=args.replace)
+        print(f"Imported {label} into {where}:")
         for table, n in counts.items():
             print(f"  {table:<16} {n:>7}")
         return 0

@@ -22,7 +22,7 @@ Last updated: 16 November 2026 (county councils).
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
-| – | Hosting: site on Cloudflare (Workers static assets), data on Supabase, deploy from GitHub Actions | In review; accounts and secrets still to set up ([docs/deploy.md](deploy.md)) |
+| – | Hosting: site on Cloudflare (Workers static assets), data on Supabase, deploy from GitHub Actions | In review; going live at havain.org ([docs/deploy.md](deploy.md)) |
 | 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke counties` on a real machine |
 | – | Make commands grouped (`make site dev`), `make doctor`, `make init` and `make pipeline` (collect, process and extract votes in one idempotent run) | In review |
 
@@ -488,6 +488,11 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
   `VAHTI_PIPELINE_SCHEDULE` is `on`, or by hand. Codex extraction stays
   local. Raw files persist only in the Actions cache; R2 is the lasting
   home when needed.
+- **Domain: havain.org** (19 November 2026), a Workers custom domain in
+  `site/wrangler.jsonc`; `www` redirects to it with a Cloudflare rule.
+- **Moving data to Supabase**: `make db import` copies the SQLite file and
+  `make db push` the local Postgres (`vahti-db import <postgresql URL>`),
+  both into an empty database with ids kept.
 - **Not done**: the sample representative page is still published; no
   preview deploys for branches; no R2 for raw files.
 
