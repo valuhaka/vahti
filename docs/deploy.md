@@ -49,12 +49,17 @@ make site publish ─────────┘            │                 
 
    ```sh
    make db migrate          # supabase/migrations/ -> the project
-   make db import           # one-off: copies data/vahti.sqlite into it
+   make db push             # one-off: your local Postgres (make db up) -> Supabase
+   # or, if your data is still in the SQLite file:
+   make db import           # one-off: data/vahti.sqlite -> Supabase
    make status              # now reads Supabase
    ```
 
-   If you have been on the local Postgres from `make db up` instead of the
-   SQLite file, dump and restore it, or ask for an import from Postgres.
+   `make db push` reads the local database at
+   `postgresql://postgres:postgres@localhost:54322/postgres`, so start it
+   first (`make db up`), and keep `VAHTI_DATABASE_URL` set to Supabase in
+   the same shell. Both copy every Vahti table with its ids and refuse a
+   target that already has rows; `ARGS=--replace` empties it first.
 4. Create the site's read-only login:
 
    ```sh
@@ -88,27 +93,47 @@ ever paused, restore it from the dashboard.
 2. Copy your **Account ID** (on the Workers & Pages overview, or the
    account home page, right-hand side).
 3. **My Profile > API Tokens > Create Token**, template **Edit Cloudflare
-   Workers**. Limit it to your account (and to your zone, if you add a
-   domain later). Copy the token; it is shown once.
+   Workers**. Set Account Resources to your account and Zone Resources to
+   `havain.org`. Copy the token; it is shown once. If a deploy later fails
+   on the domain with a permissions error, edit the token and add
+   **Zone > DNS > Edit** for `havain.org`.
 
-The first deploy creates the Worker `vahti`; the site is then at
-`https://vahti.<your-subdomain>.workers.dev`.
+The first deploy creates the Worker `vahti`, served at `https://havain.org`
+and at `https://vahti.<your-subdomain>.workers.dev`.
 
-### Your own domain (optional)
+Do not connect the GitHub repository to the Worker in Cloudflare
+(Workers & Pages > vahti > Settings > Build). Deploys go through GitHub
+Actions (`deploy.yml`), which has the database secret; Cloudflare's own
+Git builds would run without it and fail. If it is connected, use
+**Disconnect** there.
 
-1. Add the domain to Cloudflare (**Add a domain**, free plan) and change the
-   nameservers at your registrar to the two Cloudflare gives you. For a
-   `.fi` domain that is in your registrar's control panel. Wait until
-   Cloudflare says the domain is active.
-2. In `site/wrangler.jsonc`, uncomment `routes` and set the host name, e.g.
-   `{ "pattern": "vahti.fi", "custom_domain": true }`, and commit. The next
-   deploy creates the DNS record and certificate. (Or add it by hand:
-   Workers & Pages > vahti > Settings > Domains & Routes > Add > Custom
-   domain.)
-3. To keep the `workers.dev` address from being indexed once the domain
-   works, set `"workers_dev": false` in the same file.
+### The domain: havain.org
+
+`site/wrangler.jsonc` routes `havain.org` to the Worker as a custom domain.
+The deploy creates the DNS record and the certificate itself, but only if
+the domain is already an active zone in the same Cloudflare account, so
+before the first deploy:
+
+1. **Add a domain** in Cloudflare, `havain.org`, free plan. If the
+   registrar is not Cloudflare, change the domain's nameservers at the
+   registrar to the two Cloudflare shows, and wait until Cloudflare says
+   the domain is active (minutes to a few hours).
+2. Remove any existing `A`, `AAAA` or `CNAME` record for `havain.org`
+   itself (the apex) in Cloudflare's DNS tab, for example one the import
+   copied from the old host; a custom domain cannot be added over one.
+   Mail records (`MX`, `TXT`) can stay.
+3. Optional: send `www.havain.org` to the site. In DNS add a proxied
+   `CNAME www -> havain.org`, then **Rules > Redirect Rules > Create**,
+   template "Redirect from WWW to root", status 301.
+
+Once `https://havain.org` works, set `"workers_dev": false` in
+`site/wrangler.jsonc` so the site has one address.
 
 ## 3. GitHub secrets
+
+The deploy workflow runs from `master`, so it works once this branch is
+merged. To go live before that, deploy from your machine: `npx wrangler
+login`, then `make site deploy` (step 4).
 
 In the repository, **Settings > Secrets and variables > Actions > New
 repository secret**:

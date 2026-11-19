@@ -99,7 +99,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         smoke smoke-counties smoke-all \
         process process-text process-ocr process-split process-filter \
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
-        db db-up db-up-native db-down db-migrate db-import db-import-replace db-psql db-site-role \
+        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
         _contact _db-ready _where \
@@ -245,6 +245,9 @@ db-import: ## One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (must 
 
 db-import-replace: ## As db import, but empties the target's Vahti tables first
 	$(DBCLI) import --replace $(DATA_DIR)/vahti.sqlite $(ARGS)
+
+db-push: ## One-off: copy the local Postgres (make db up) into VAHTI_DATABASE_URL (must be empty)
+	$(DBCLI) import $(LOCAL_DB_URL) $(ARGS)
 
 db-psql: ## Open psql on VAHTI_DATABASE_URL
 	psql "$$VAHTI_DATABASE_URL"

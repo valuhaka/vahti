@@ -185,3 +185,37 @@ def test_site_role_reads_published_tables_only(pg_url):
         db.close()
         with psycopg.connect(ADMIN, autocommit=True) as admin:
             admin.execute("DROP ROLE IF EXISTS vahti_site_test")
+
+
+@needs_pg
+def test_import_from_another_postgres(store, pg_url, monkeypatch):  # noqa: F811
+    """`make db push`: the local Postgres copied into an empty one, ids kept."""
+    import psycopg
+
+    from pipeline.db_cli import import_postgres
+
+    # Fill the source from the step 2 fixture store, through the SQLite import.
+    tmp_path, index = store
+    index.close()
+    src = dbmod.connect_postgres(pg_url)
+    import_sqlite(tmp_path / "vahti.sqlite", src)
+    expected = {t: src.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+    src.close()
+
+    name = f"vahti_test_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(ADMIN, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+    from urllib.parse import urlsplit, urlunsplit
+
+    target_url = urlunsplit(urlsplit(ADMIN)._replace(path=f"/{name}"))
+    try:
+        target = dbmod.connect_postgres(target_url)
+        counts = import_postgres(pg_url, target)
+        assert counts == expected
+        assert any(counts.values())
+        with pytest.raises(SystemExit):
+            import_postgres(pg_url, target)  # not empty any more
+        target.close()
+    finally:
+        with psycopg.connect(ADMIN, autocommit=True) as admin:
+            admin.execute(f"DROP DATABASE {name} WITH (FORCE)")

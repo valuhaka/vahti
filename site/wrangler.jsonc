@@ -14,9 +14,13 @@
     // Unknown paths get the nearest 404.html: /sv/... the Swedish one.
     "not_found_handling": "404-page"
   },
-  // The workers.dev address works from the first deploy. For your own
-  // domain, add it to Cloudflare first, then uncomment and set it:
-  // "routes": [{ "pattern": "vahti.example.fi", "custom_domain": true }],
+  // havain.org must be an active zone in the same Cloudflare account (its
+  // nameservers pointed at Cloudflare) before the first deploy; the deploy
+  // then creates the DNS record and certificate. www.havain.org is not
+  // served by the Worker: redirect it to havain.org (docs/deploy.md).
+  "routes": [{ "pattern": "havain.org", "custom_domain": true }],
+  // The workers.dev address stays on as a fallback; set false once
+  // havain.org works.
   "workers_dev": true,
   "preview_urls": false
 }
