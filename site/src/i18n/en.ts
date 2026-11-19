@@ -34,6 +34,11 @@ export const en: Dictionary = {
     intro:
       'Vahti collects the votes recorded in municipal and wellbeing-county minutes and shows how each representative voted. Every result links to the original minutes.',
   },
+  notFound: {
+    title: 'Page not found',
+    text: 'There is no page at this address. It may have moved, or the address may be mistyped.',
+    home: 'Go to the front page',
+  },
   stats: {
     heading: 'Figures',
     meetings: 'Meetings',

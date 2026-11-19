@@ -87,7 +87,7 @@ def _extract(index: Index, args) -> int:
 
 def _list(index: Index, args) -> int:
     lines = extract_votes.list_votes(index.db, args.status, args.limit)
-    print("\n".join(lines) if lines else "No extracted votes. Run `make extract-votes` first.")
+    print("\n".join(lines) if lines else "No extracted votes. Run `make votes extract` first.")
     return 0
 
 
@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "check":
         return _check(args)
     if not dbmod.exists(args.data_dir):
-        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make backfill` first.",
+        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make pipeline` first.",
               file=sys.stderr)  # fmt: skip
         return 1
     index = Index.open(args.data_dir)

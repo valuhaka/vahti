@@ -453,7 +453,7 @@ def skipped_report(db: Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
     if not n_items:
         return "no agenda items: run `make process` first"
     if not n_cand:
-        return f"none of {n_items} agenda items is a vote candidate (see `make candidates`)"
+        return f"none of {n_items} agenda items is a vote candidate (see `make votes candidates`)"
     done = db.execute(
         "SELECT ve.status, count(*) FROM agenda_item ai"
         " JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"

@@ -101,7 +101,7 @@ def explain(db: Connection, data_dir: Path, ref: str) -> str:
     if not docs and not items:
         return (
             f"Nothing stored for {ref!r} (content id {content_id}). The page was not"
-            " collected: run `make backfill`, or check that its meeting is in"
+            " collected: run `make collect`, or check that its meeting is in"
             " `make status`."
         )
 

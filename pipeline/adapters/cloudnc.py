@@ -29,7 +29,7 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..http import PoliteClient
-from .base import DocumentRef, FetchedDocument, Meeting, Source
+from .base import DocumentRef, FetchedDocument, Meeting, Source, find_body
 
 log = logging.getLogger(__name__)
 
@@ -141,6 +141,20 @@ def _filename(content_disposition: str | None) -> str | None:
     return m.group(1).strip() if m else None
 
 
+BODY_HREF = re.compile(r"/Toimielimet/([^/]+)/?$", re.IGNORECASE)
+
+
+def parse_body_list(html: str, page_url: str) -> list[tuple[str, str]]:
+    """(name, url) of every body linked from a ``/fi-FI/Toimielimet`` page."""
+    tree = HTMLParser(html)
+    out: dict[str, str] = {}
+    for a in tree.css("a[href]"):
+        url = urldefrag(urljoin(page_url, a.attributes.get("href") or "")).url
+        if BODY_HREF.search(urlsplit(url).path) and url not in out:
+            out[url] = _text(a)
+    return [(name, url) for url, name in out.items()]
+
+
 class CloudNCAdapter:
     platform = "cloudnc"
 
@@ -148,7 +162,21 @@ class CloudNCAdapter:
         self.client = client
 
     def body_url(self, source: Source) -> str:
-        return urljoin(source.base_url.rstrip("/") + "/", source.body_path.lstrip("/"))
+        """The body page. Without a ``body_path`` the body is looked up by
+        name on the site's ``/fi-FI/Toimielimet`` list."""
+        if source.body_path:
+            return urljoin(source.base_url.rstrip("/") + "/", source.body_path.lstrip("/"))
+        listing = urljoin(source.base_url.rstrip("/") + "/", "fi-FI/Toimielimet")
+        resp = self.client.get(listing)
+        bodies = parse_body_list(resp.text, str(resp.url))
+        found = find_body(bodies, [source.body_name_fi, source.body_name_sv or ""])
+        if not found:
+            names = ", ".join(n for n, _ in bodies) or "none"
+            raise LookupError(
+                f"{source.org}: no body named {source.body_name_fi!r} on {listing}"
+                f" (bodies listed: {names})"
+            )
+        return found
 
     def list_meetings(self, source: Source) -> Iterator[Meeting]:
         url = self.body_url(source)

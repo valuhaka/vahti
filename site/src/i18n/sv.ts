@@ -34,6 +34,11 @@ export const sv: Dictionary = {
     intro:
       'Vahti samlar omröstningarna i kommunernas och välfärdsområdenas protokoll och visar hur varje ledamot röstade. Varje resultat länkar till det ursprungliga protokollet.',
   },
+  notFound: {
+    title: 'Sidan hittades inte',
+    text: 'Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är adressen felstavad.',
+    home: 'Till startsidan',
+  },
   stats: {
     heading: 'Siffror',
     meetings: 'Sammanträden',

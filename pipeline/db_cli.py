@@ -1,7 +1,7 @@
-"""Database commands: ``vahti-db migrate`` and ``vahti-db import``.
+"""Database commands: ``vahti-db migrate``, ``import`` and ``site-role``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
-``VAHTI_DATABASE_URL`` (the local one from ``make db-up``, or a Supabase
+``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
 project).
 
 ``import`` copies a SQLite index (``data/vahti.sqlite``) into that database,
@@ -9,14 +9,23 @@ one time, keeping every id so the raw files and links stay valid. The SQLite
 file is first brought up to date (the vote tables of the first step 3
 version are moved into ``vote``/``ballot``). The target must be empty unless
 ``--replace`` is given, which empties the Vahti tables first.
+
+``site-role`` creates (or resets the password of) a login role that is a
+member of ``vahti_reader``, the read-only role from the migrations, and
+prints the connection string the site build should use. The password comes
+from ``VAHTI_SITE_DB_PASSWORD`` or is generated, and is only ever printed.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
+import re
+import secrets
 import sys
 from pathlib import Path
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from . import db as dbmod
 from . import extract_votes
@@ -59,7 +68,7 @@ def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = F
         have = dbmod.tables(target)
         missing = [t for t in TABLES if t not in have]
         if missing:
-            raise SystemExit(f"target lacks tables {missing}; run `make db-migrate` first")
+            raise SystemExit(f"target lacks tables {missing}; run `make db migrate` first")
         if replace:
             target.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
         else:
@@ -88,6 +97,39 @@ def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = F
         index.close()
 
 
+def site_url(admin_url: str, role: str, password: str) -> str:
+    """``admin_url`` with ``role`` and ``password`` as the user. Supabase's
+    pooler names the project after a dot (``postgres.<ref>``); that is kept."""
+    parts = urlsplit(admin_url)
+    user = parts.username or "postgres"
+    project = user.split(".", 1)[1] if "." in user else None
+    host = parts.hostname or "localhost"
+    if ":" in host:
+        host = f"[{host}]"
+    netloc = f"{role}{'.' + project if project else ''}:{quote(password, safe='')}@{host}"
+    if parts.port:
+        netloc += f":{parts.port}"
+    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+def create_site_role(target: dbmod.PgConnection, role: str, password: str) -> bool:
+    """Create ``role`` as a login member of ``vahti_reader``, or reset its
+    password. Returns True when the role was new."""
+    if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", role):
+        raise SystemExit(f"role name {role!r}: use lower-case letters, digits and _")
+    exists = target.execute("SELECT 1 FROM pg_roles WHERE rolname = ?", (role,)).fetchone()
+    verb = "ALTER ROLE %I LOGIN PASSWORD %L" if exists else "CREATE ROLE %I LOGIN PASSWORD %L"
+    # The templates go in as parameters: the driver would read their % signs.
+    ddl, grant = target.execute(
+        "SELECT format(?::text, ?::text, ?::text), format(?::text, ?::text)",
+        (verb, role, password, "GRANT vahti_reader TO %I", role),
+    ).fetchone()
+    target.commit()
+    # Formatted by the server (%I, %L), sent without placeholder conversion.
+    target.executescript(f"{ddl}; {grant};")
+    return not exists
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vahti-db", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -95,13 +137,15 @@ def main(argv: list[str] | None = None) -> int:
     p_imp = sub.add_parser("import", help="copy a vahti.sqlite into VAHTI_DATABASE_URL")
     p_imp.add_argument("sqlite", type=Path, help="the SQLite file, e.g. data/vahti.sqlite")
     p_imp.add_argument("--replace", action="store_true", help="empty the target tables first")
+    p_role = sub.add_parser("site-role", help="create the site's read-only login role")
+    p_role.add_argument("--name", default="vahti_site", help="role name (default vahti_site)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     url = dbmod.database_url()
     if not url:
         print(
-            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db-up` prints the local one).",
+            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db up` prints the local one).",
             file=sys.stderr,
         )
         return 2
@@ -111,6 +155,19 @@ def main(argv: list[str] | None = None) -> int:
         applied = dbmod.apply_migrations(target)
         if args.cmd == "migrate":
             print(f"{where}: applied {', '.join(applied)}" if applied else f"{where}: up to date")
+            return 0
+        if args.cmd == "site-role":
+            password = os.environ.get("VAHTI_SITE_DB_PASSWORD") or secrets.token_urlsafe(24)
+            new = create_site_role(target, args.name, password)
+            print(
+                f"{'Created' if new else 'Updated the password of'} role {args.name}"
+                " (read-only, member of vahti_reader)."
+            )
+            print(
+                "Site build connection string; store it as the GitHub secret"
+                " VAHTI_SITE_DATABASE_URL:"
+            )
+            print(f"  {site_url(url, args.name, password)}")
             return 0
         if not args.sqlite.exists():
             print(f"No SQLite file at {args.sqlite}", file=sys.stderr)

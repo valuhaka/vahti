@@ -5,10 +5,10 @@ bundler. Needs Node 22.18 or newer: Node runs the TypeScript build scripts
 directly (type stripping) and reads SQLite with the built-in `node:sqlite`.
 
 ```sh
-make site-setup     # npm ci
-make site-dev       # build, serve http://localhost:4321, rebuild on changes
-make site-build     # static pages in site/dist
-make site-check     # tsc + node --test
+make site setup     # npm ci
+make site dev       # build, serve http://localhost:4321, rebuild on changes
+make site build     # static pages in site/dist
+make site check     # tsc + node --test
 ```
 
 Runtime dependency: `postgres` (only loaded when `VAHTI_DATABASE_URL` is a
