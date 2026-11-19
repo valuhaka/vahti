@@ -101,6 +101,12 @@ ever paused, restore it from the dashboard.
 The first deploy creates the Worker `vahti`, served at `https://havain.org`
 and at `https://vahti.<your-subdomain>.workers.dev`.
 
+Do not connect the GitHub repository to the Worker in Cloudflare
+(Workers & Pages > vahti > Settings > Build). Deploys go through GitHub
+Actions (`deploy.yml`), which has the database secret; Cloudflare's own
+Git builds would run without it and fail. If it is connected, use
+**Disconnect** there.
+
 ### The domain: havain.org
 
 `site/wrangler.jsonc` routes `havain.org` to the Worker as a custom domain.
