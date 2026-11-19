@@ -1,0 +1,22 @@
+// Cloudflare Workers static assets: the built site in dist/ served as plain
+// files, with no Worker script. `make site-deploy` (or the deploy workflow)
+// builds dist/ from the database and runs `wrangler deploy` here.
+// Account and token come from the environment (CLOUDFLARE_ACCOUNT_ID,
+// CLOUDFLARE_API_TOKEN) or `npx wrangler login`; nothing secret goes here.
+// See docs/deploy.md.
+{
+  "name": "vahti",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // /meetings/12/ serves meetings/12/index.html; /meetings/12 redirects to it.
+    "html_handling": "auto-trailing-slash",
+    // Unknown paths get the nearest 404.html: /sv/... the Swedish one.
+    "not_found_handling": "404-page"
+  },
+  // The workers.dev address works from the first deploy. For your own
+  // domain, add it to Cloudflare first, then uncomment and set it:
+  // "routes": [{ "pattern": "vahti.example.fi", "custom_domain": true }],
+  "workers_dev": true,
+  "preview_urls": false
+}

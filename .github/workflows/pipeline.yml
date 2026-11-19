@@ -1,0 +1,90 @@
+# Collect new meetings and run step 2 (text, agenda items, vote filter)
+# against the Supabase database, then the deploy workflow rebuilds the site.
+# Step 3 (vote extraction through Codex) stays on your own machine.
+# See docs/deploy.md.
+#
+# Off until you turn it on: the daily run only happens when the repository
+# variable VAHTI_PIPELINE_SCHEDULE is "on". "Run workflow" in the Actions tab
+# works either way.
+#
+# Secrets: VAHTI_DATABASE_URL (the Supabase session pooler string, the
+# writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).
+#
+# Raw files (PDFs, pages) are kept between runs in the Actions cache only,
+# under data/raw/. The database rows are what matter; see docs/deploy.md for
+# what that means for re-extracting old documents.
+name: pipeline
+on:
+  schedule:
+    - cron: "15 2 * * *" # 04:15 or 05:15 in Helsinki
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Source ids, space separated; empty = every enabled source"
+        required: false
+        default: ""
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    if: github.event_name == 'workflow_dispatch' || vars.VAHTI_PIPELINE_SCHEDULE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      VAHTI_DATABASE_URL: ${{ secrets.VAHTI_DATABASE_URL }}
+      VAHTI_CONTACT: ${{ secrets.VAHTI_CONTACT }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$VAHTI_DATABASE_URL" ] || [ -z "$VAHTI_CONTACT" ]; then
+            echo "::error::Set the secrets VAHTI_DATABASE_URL and VAHTI_CONTACT (docs/deploy.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+
+      - name: Restore the raw store
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Collect new meetings
+        id: backfill
+        # One failed meeting should not stop step 2 for the others; it is
+        # retried on the next run and shown as a warning here.
+        continue-on-error: true
+        env:
+          SOURCES: ${{ inputs.sources }}
+        run: uv run vahti-backfill --data-dir data $SOURCES
+
+      - name: Step 2 (extract, split, filter)
+        run: make process
+
+      - name: Save the raw store
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            make --no-print-directory status 2>&1 | tail -n 40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.backfill.outcome }}" = "failure" ]; then
+            echo "::warning::Some meetings failed to collect; see run_log.error. They are retried next run."
+          fi

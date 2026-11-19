@@ -4,7 +4,7 @@ Every stage of the pipeline reads and writes one database. ``connect``
 picks it:
 
 - ``VAHTI_DATABASE_URL=postgresql://...`` (or ``postgres://``): Postgres,
-  for example a Supabase project or the local one from ``make db-up``. The
+  for example a Supabase project or the local one from ``make db up``. The
   schema is the SQL files in ``supabase/migrations/``, applied on connect
   when they have not been (``apply_migrations``) and recorded in
   ``supabase_migrations.schema_migrations``, the table the Supabase CLI

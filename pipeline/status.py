@@ -16,7 +16,7 @@ def summary(target: Path | dbmod.Connection) -> str:
     """Summary of a SQLite file, or of an open connection."""
     if isinstance(target, Path):
         if not target.exists():
-            return f"No index at {target}. Run `make backfill` first."
+            return f"No index at {target}. Run `make pipeline` first."
         db = dbmod.connect_sqlite(target)
         try:
             return _summary(db)
