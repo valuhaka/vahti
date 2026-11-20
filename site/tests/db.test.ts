@@ -205,3 +205,26 @@ describe('sqlite store', () => {
     await db.close();
   });
 });
+
+describe('describeError', () => {
+  it('lists the inner errors of an empty AggregateError and hides the password', async () => {
+    const { describeError, parseTarget } = await import('../src/db/client.ts');
+    const inner = Object.assign(new Error('connect ENETUNREACH'), {
+      code: 'ENETUNREACH',
+      address: '2a05:d016::1',
+      port: 5432,
+    });
+    const target = parseTarget('postgresql://postgres:s3cret@db.abcd.supabase.co:5432/postgres');
+    const text = describeError(new AggregateError([inner], ''), target);
+    assert.match(text, /ENETUNREACH 2a05:d016::1:5432/);
+    assert.match(text, /postgres@db\.abcd\.supabase\.co:5432/);
+    assert.match(text, /Session pooler/);
+    assert.doesNotMatch(text, /s3cret/);
+  });
+
+  it('hints at the pooler user name', async () => {
+    const { describeError, parseTarget } = await import('../src/db/client.ts');
+    const target = parseTarget('postgresql://vahti_site:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres');
+    assert.match(describeError(new Error('Tenant or user not found'), target), /vahti_site\.abcd/);
+  });
+});

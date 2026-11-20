@@ -5,6 +5,11 @@
  * (see the `build` script in package.json).
  *
  *   node scripts/build.ts            # reads VAHTI_DATABASE_URL or ../data/vahti.sqlite
+ *
+ * With VAHTI_REQUIRE_DATA=1 (set by `make site deploy` and the deploy
+ * workflow) the build fails instead of writing the empty state when the
+ * database cannot be reached or has no meetings, so a broken connection is
+ * never published over the live site.
  */
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -25,6 +30,7 @@ import { renderHome } from '../src/render/home.ts';
 import { LEVELS } from '../src/levels.ts';
 import { RESERVED_SEGMENTS, levelFile, localeFile, meetingFile, personFile, regionFile } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
+import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderPeople, renderPerson } from '../src/render/person.ts';
 import { SAMPLE_BALLOTS, SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
@@ -38,8 +44,16 @@ interface SiteData extends HomeData {
   ballots: Map<number, VoteBallot[]>;
 }
 
+/** VAHTI_REQUIRE_DATA=1 (or true): a build for publishing, which must have data. */
+export function requireData(value: string | undefined = process.env.VAHTI_REQUIRE_DATA): boolean {
+  return /^(1|true|yes)$/i.test(value?.trim() ?? '');
+}
+
 async function loadData(): Promise<SiteData> {
   const db = await openDatabase();
+  if (!db && requireData()) {
+    throw new Error('VAHTI_REQUIRE_DATA is set but the database is unavailable (see the warning above)');
+  }
   if (!db) return { overview: null, votes: [], meetings: [], regions: [], items: new Map(), ballots: new Map() };
   try {
     if ((await db.hasTable('extracted_vote')) && !(await db.hasTable('vote'))) {
@@ -48,6 +62,9 @@ async function loadData(): Promise<SiteData> {
       );
     }
     const meetings = await listMeetings(db);
+    if (meetings.length === 0 && requireData()) {
+      throw new Error('VAHTI_REQUIRE_DATA is set but the database has no meetings');
+    }
     const items = new Map<number, AgendaItem[]>();
     const ballots = new Map<number, VoteBallot[]>();
     for (const m of meetings) {
@@ -82,6 +99,7 @@ export async function build(): Promise<void> {
   let pages = 0;
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderHome(locale, data));
+    await write(notFoundFile(locale), renderNotFound(locale));
     pages += 1;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, data, { kind: 'level', level }));

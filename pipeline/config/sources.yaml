@@ -5,22 +5,57 @@
 # term only; the wellbeing-county councils elected in April 2025 started on
 # 1 June 2025. Override with --since on the command line.
 #
-# platform: cloudnc and dynasty are document platforms (adapters in
+# platform: cloudnc, dynasty and tweb are document platforms (adapters in
 # pipeline/adapters/); eduskunta is a structured import (pipeline/eduskunta.py).
+#
+# body_path locates the body on its platform. On Dynasty, a body_path without
+# "page=meetings&id=" (e.g. /cgi/DREQUEST.PHP) and on CloudNC an empty one
+# make the adapter look the body up by body_name_fi on the site's list of
+# bodies; the log says which id it found, to copy back here.
+#
+# enabled: false keeps a body in the registry while its platform has no
+# adapter; note says what is missing. `make sources` and `make smoke-counties`
+# list them, and the backfill skips them.
+#
 # org is the organisation's slug, used in raw store paths and as the site's
 # URL segment (/pirha/, /luvn/, /eduskunta/): lowercase a-z, 0-9 and hyphens.
 # org_kind is 'municipality', 'county' or 'parliament'; the site groups
 # regions by it.
+#
+# Wellbeing services counties (hyvinvointialueet): all 21 councils
+# (aluevaltuusto), in the official order. Helsinki is not a wellbeing county
+# (the city council runs its health and social services) and HUS's council
+# is appointed by its members, not elected, so neither is listed here; the
+# city council would be a municipality row. Platforms and URLs were checked
+# in November 2026; run `make smoke-counties` to see which still work.
 
 sources:
-  - id: pirha-aluevaltuusto
-    org: pirha
-    org_name_fi: Pirkanmaan hyvinvointialue
-    org_name_sv: Birkalands välfärdsområde
+  # Itä-Uusimaa. CloudNC. In November 2026 the council page listed
+  # meetings only up to 11.3.2025; if the smoke test finds nothing since June
+  # 2025, the council has moved to another system.
+  - id: itauusimaa-aluevaltuusto
+    org: itauusimaa
+    org_name_fi: Itä-Uudenmaan hyvinvointialue
+    org_name_sv: Östra Nylands välfärdsområde
     org_kind: county
     platform: cloudnc
-    base_url: https://pirha.cloudnc.fi
+    base_url: https://itauusimaa.cloudnc.fi
     body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Keski-Uusimaa (Keusote). CloudNC.
+  - id: keusote-aluevaltuusto
+    org: keusote
+    org_name_fi: Keski-Uudenmaan hyvinvointialue
+    org_name_sv: Mellersta Nylands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://keuh.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
     since: 2025-06-01
@@ -39,6 +74,262 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
+    since: 2025-06-01
+
+  # Vantaa ja Kerava (Vakehyva). CloudNC.
+  - id: vakehyva-aluevaltuusto
+    org: vakehyva
+    org_name_fi: Vantaan ja Keravan hyvinvointialue
+    org_name_sv: Vanda och Kervo välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://vakehyva.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Varsinais-Suomi (Varha). Tweb on Triplan's cloud; the body is found by
+  # name on the minutes search page.
+  - id: varha-aluevaltuusto
+    org: varha
+    org_name_fi: Varsinais-Suomen hyvinvointialue
+    org_name_sv: Egentliga Finlands välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://varha-julkaisu.triplancloud.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    since: 2025-06-01
+
+  # Satakunta. CloudNC.
+  - id: satasote-aluevaltuusto
+    org: satasote
+    org_name_fi: Satakunnan hyvinvointialue
+    org_name_sv: Satakunta välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://sata.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Kanta-Häme (Oma Häme). Dynasty 10, body id 9.
+  - id: omahame-aluevaltuusto
+    org: omahame
+    org_name_fi: Kanta-Hämeen hyvinvointialue
+    org_name_sv: Egentliga Tavastlands välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://kantahameenhva.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=9
+    since: 2025-06-01
+
+  # Pirkanmaa (Pirha). CloudNC.
+  - id: pirha-aluevaltuusto
+    org: pirha
+    org_name_fi: Pirkanmaan hyvinvointialue
+    org_name_sv: Birkalands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://pirha.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Päijät-Häme. The county's site did not show where minutes are published.
+  - id: paijatha-aluevaltuusto
+    org: paijatha
+    org_name_fi: Päijät-Hämeen hyvinvointialue
+    org_name_sv: Päijänne-Tavastlands välfärdsområde
+    org_kind: county
+    platform: unknown
+    base_url: https://paijatha.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    since: 2025-06-01
+    enabled: false
+    note: publication system not found yet; see paijatha.fi/tietoa-meista/paatoksenteko/aluevaltuusto/
+
+  # Kymenlaakso. Tweb, self-hosted on port 8443.
+  - id: kymenhva-aluevaltuusto
+    org: kymenhva
+    org_name_fi: Kymenlaakson hyvinvointialue
+    org_name_sv: Kymmenedalens välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://julkaisut.kymenhva.fi:8443
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    since: 2025-06-01
+
+  # Etelä-Karjala (Eksote, now ekhva.fi). Meetings are published from M-Files,
+  # which has no adapter yet.
+  - id: eksote-aluevaltuusto
+    org: eksote
+    org_name_fi: Etelä-Karjalan hyvinvointialue
+    org_name_sv: Södra Karelens välfärdsområde
+    org_kind: county
+    platform: mfiles
+    base_url: https://mfiles.ekhva.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /kokoukset/ekhva/21
+    since: 2025-06-01
+    enabled: false
+    note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
+
+  # Etelä-Savo (Eloisa). Dynasty 10, body id 3.
+  - id: eloisa-aluevaltuusto
+    org: eloisa
+    org_name_fi: Etelä-Savon hyvinvointialue
+    org_name_sv: Södra Savolax välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://etela-savonhva.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
+    since: 2025-06-01
+
+  # Pohjois-Savo. Dynasty 10, body id 1.
+  - id: pshva-aluevaltuusto
+    org: pshva
+    org_name_fi: Pohjois-Savon hyvinvointialue
+    org_name_sv: Norra Savolax välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://pshva.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
+    since: 2025-06-01
+
+  # Pohjois-Karjala (Siun sote). Dynasty 10 under /VateJulk/, body id 550.
+  # The site was reached over plain http.
+  - id: siunsote-aluevaltuusto
+    org: siunsote
+    org_name_fi: Pohjois-Karjalan hyvinvointialue
+    org_name_sv: Norra Karelens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: http://dynastyjulkaisu.pohjoiskarjala.net
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /VateJulk/cgi/DREQUEST.PHP?page=meetings&id=550
+    since: 2025-06-01
+
+  # Keski-Suomi (Hyvaks). Dynasty 10, body id 7.
+  - id: hyvaks-aluevaltuusto
+    org: hyvaks
+    org_name_fi: Keski-Suomen hyvinvointialue
+    org_name_sv: Mellersta Finlands välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://hyvaks-d10julk.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=7
+    since: 2025-06-01
+
+  # Etelä-Pohjanmaa. Tweb.
+  - id: hyvaep-aluevaltuusto
+    org: hyvaep
+    org_name_fi: Etelä-Pohjanmaan hyvinvointialue
+    org_name_sv: Södra Österbottens välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://hyvaep-julkaisu.tweb.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    since: 2025-06-01
+
+  # Pohjanmaa (Österbottens välfärdsområde). Dynasty 10, body id 11 on the
+  # Finnish site; the Swedish documents are on ovph-d10julk-swe.oncloudos.com.
+  - id: pohjanmaa-aluevaltuusto
+    org: pohjanmaa
+    org_name_fi: Pohjanmaan hyvinvointialue
+    org_name_sv: Österbottens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://ovph-d10julk.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=11
+    since: 2025-06-01
+
+  # Keski-Pohjanmaa (Soite). Dynasty 10; the body is listed as "Keski-Pohjanmaan
+  # aluevaltuusto" (id 9314), with the Swedish council as id 9611.
+  - id: soite-aluevaltuusto
+    org: soite
+    org_name_fi: Keski-Pohjanmaan hyvinvointialue
+    org_name_sv: Mellersta Österbottens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://kpshp-hva.oncloudos.com
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=9314
+    since: 2025-06-01
+
+  # Pohjois-Pohjanmaa (Pohde). CloudNC.
+  - id: pohde-aluevaltuusto
+    org: pohde
+    org_name_fi: Pohjois-Pohjanmaan hyvinvointialue
+    org_name_sv: Norra Österbottens välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://pohde.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Kainuu. CloudNC.
+  - id: kainuu-aluevaltuusto
+    org: kainuu
+    org_name_fi: Kainuun hyvinvointialue
+    org_name_sv: Kajanalands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://kainuunhyvinvointialue.cloudnc.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+
+  # Lappi (Lapha). Tweb on Triplan's cloud from 2026; earlier minutes are on
+  # lapha-julkaisu.tweb.fi.
+  - id: lapha-aluevaltuusto
+    org: lapha
+    org_name_fi: Lapin hyvinvointialue
+    org_name_sv: Lapplands välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://lapinhva-julkaisu.triplancloud.fi
+    body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
+    body_kind: council
     since: 2025-06-01
 
   # Eduskunta plenary votes from the open data API (avoindata.eduskunta.fi).

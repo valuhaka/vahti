@@ -41,6 +41,11 @@ export const sv: Dictionary = {
       'Omröstningarna hämtas oförändrade från riksdagens öppna data: siffrorna och de namngivna rösterna är riksdagens egna.',
     meetingsIntro: 'Plenum där det röstades, och de ärenden som röstades om vid varje plenum.',
   },
+  notFound: {
+    title: 'Sidan hittades inte',
+    text: 'Det finns ingen sida på den här adressen. Den kan ha flyttats, eller så är adressen felstavad.',
+    home: 'Till startsidan',
+  },
   stats: {
     heading: 'Siffror',
     meetings: 'Sammanträden',

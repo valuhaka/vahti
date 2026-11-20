@@ -6,6 +6,7 @@ import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
+import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderPeople, renderPerson } from '../src/render/person.ts';
 import { SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
@@ -439,5 +440,20 @@ describe('representative page', () => {
     assert.match(page, /<a href="\/en\/person\/petteri-orpo\/">Petteri Orpo<\/a>/);
     assert.match(page, /<a href="\/en\/person\/">Representatives<\/a>/);
     assert.ok(RESERVED_SEGMENTS.includes('person'));
+  });
+});
+
+describe('not found page', () => {
+  it('is written where Cloudflare looks for it, per locale', () => {
+    assert.equal(notFoundFile('fi'), '404.html');
+    assert.equal(notFoundFile('sv'), 'sv/404.html');
+    assert.equal(notFoundFile('en'), 'en/404.html');
+  });
+
+  it('links back to the locale front page', () => {
+    const page = renderNotFound('sv');
+    assert.match(page, /<html lang="sv/);
+    assert.match(page, /Sidan hittades inte/);
+    assert.match(page, /<a href="\/sv\/">Till startsidan<\/a>/);
   });
 });

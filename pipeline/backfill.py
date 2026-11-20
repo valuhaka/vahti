@@ -54,7 +54,7 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
         if isinstance(since, str):
             since = dt.date.fromisoformat(since)
         source = Source(since=since, **row)
-        if source.platform not in PLATFORMS:
+        if source.enabled and source.platform not in PLATFORMS:
             raise ValueError(
                 f"source {sid}: unknown platform {source.platform!r};"
                 f" known: {', '.join(sorted(PLATFORMS))}"
@@ -146,6 +146,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--config", type=Path, help="alternative sources.yaml")
     p.add_argument(
+        "--kind",
+        choices=["county", "municipality", "parliament"],
+        help="with no source ids: only sources of this org_kind",
+    )
+    p.add_argument(
         "--since", type=dt.date.fromisoformat, help="override the earliest meeting date, YYYY-MM-DD"
     )
     p.add_argument(
@@ -167,10 +172,20 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     sources = load_sources(args.config)
-    wanted = args.sources or list(sources)
+    wanted = args.sources or [
+        sid
+        for sid, s in sources.items()
+        if s.enabled and (args.kind is None or s.org_kind == args.kind)
+    ]
     unknown = [s for s in wanted if s not in sources]
     if unknown:
         p.error(f"unknown source(s): {', '.join(unknown)}; known: {', '.join(sources)}")
+    disabled = [s for s in wanted if not sources[s].enabled]
+    if disabled:
+        p.error(
+            "not collected yet: "
+            + "; ".join(f"{s} ({sources[s].note or 'disabled'})" for s in disabled)
+        )
     if not args.contact:
         p.error("set a contact email with --contact or VAHTI_CONTACT")
 

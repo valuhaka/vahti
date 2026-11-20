@@ -1,7 +1,7 @@
 """Postgres (Supabase) support.
 
 The placeholder tests always run. The rest need a Postgres server: set
-VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `make db-up` prints)
+VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `make db up` prints)
 and each test gets a fresh database that is dropped afterwards. Without it
 they are skipped, so the offline suite still needs no server.
 """
@@ -145,3 +145,92 @@ def test_nul_bytes_are_dropped(pg_url):
     )
     assert pg.execute("SELECT error FROM run_log").fetchone()["error"] == "ab"
     pg.close()
+
+
+def test_site_url_keeps_the_supabase_project():
+    from pipeline.db_cli import site_url
+
+    url = "postgresql://postgres.abcd:secret@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    assert site_url(url, "vahti_site", "p/w") == (
+        "postgresql://vahti_site.abcd:p%2Fw@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    )
+    assert site_url("postgresql://postgres:postgres@localhost:54322/postgres", "r", "x") == (
+        "postgresql://r:x@localhost:54322/postgres"
+    )
+
+
+@needs_pg
+def test_site_role_reads_published_tables_only(pg_url):
+    import psycopg
+
+    from pipeline.db_cli import create_site_role, site_url
+
+    db = dbmod.connect_postgres(pg_url)
+    try:
+        create_site_role(db, "vahti_site_test", "first")
+        assert create_site_role(db, "vahti_site_test", "pw-test") is False
+        db.execute("DELETE FROM organisation")
+        db.execute(
+            "INSERT INTO organisation (slug, name_fi, kind, platform, base_url)"
+            " VALUES ('x', 'X', 'county', 'cloudnc', 'https://x')"
+        )
+        db.commit()
+        with psycopg.connect(site_url(pg_url, "vahti_site_test", "pw-test")) as reader:
+            assert reader.execute("SELECT slug FROM organisation").fetchall() == [("x",)]
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                reader.execute("SELECT 1 FROM llm_cache")
+    finally:
+        db.execute("DELETE FROM organisation")
+        db.commit()
+        db.close()
+        with psycopg.connect(ADMIN, autocommit=True) as admin:
+            admin.execute("DROP ROLE IF EXISTS vahti_site_test")
+
+
+@needs_pg
+def test_import_from_another_postgres(store, pg_url, monkeypatch):  # noqa: F811
+    """`make db push`: the local Postgres copied into an empty one, ids kept."""
+    import psycopg
+
+    from pipeline.db_cli import import_postgres
+
+    # Fill the source from the step 2 fixture store, through the SQLite import.
+    tmp_path, index = store
+    index.close()
+    src = dbmod.connect_postgres(pg_url)
+    import_sqlite(tmp_path / "vahti.sqlite", src)
+    expected = {t: src.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
+    src.close()
+
+    name = f"vahti_test_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(ADMIN, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+    from urllib.parse import urlsplit, urlunsplit
+
+    target_url = urlunsplit(urlsplit(ADMIN)._replace(path=f"/{name}"))
+    try:
+        target = dbmod.connect_postgres(target_url)
+        counts = import_postgres(pg_url, target)
+        assert counts == expected
+        assert any(counts.values())
+        with pytest.raises(SystemExit):
+            import_postgres(pg_url, target)  # not empty any more
+        target.close()
+    finally:
+        with psycopg.connect(ADMIN, autocommit=True) as admin:
+            admin.execute(f"DROP DATABASE {name} WITH (FORCE)")
+
+
+def test_site_role_refuses_a_local_database(monkeypatch, capsys):
+    from pipeline.db_cli import is_local
+
+    assert is_local("postgresql://postgres:postgres@localhost:54322/postgres")
+    assert is_local("postgresql://postgres@127.0.0.1:5432/postgres")
+    assert not is_local(
+        "postgresql://postgres.abcd:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
+    )
+    monkeypatch.setenv(
+        "VAHTI_DATABASE_URL", "postgresql://postgres:postgres@localhost:54322/postgres"
+    )
+    assert db_main(["site-role"]) == 2
+    assert "points at this machine" in capsys.readouterr().err

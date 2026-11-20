@@ -44,6 +44,11 @@ export const fi = {
       'Äänestykset tuodaan eduskunnan avoimesta datasta sellaisinaan: luvut ja nimetyt äänet ovat eduskunnan julkaisemat.',
     meetingsIntro: 'Täysistunnot, joissa äänestettiin, ja kunkin istunnon äänestetyt asiakohdat.',
   },
+  notFound: {
+    title: 'Sivua ei löytynyt',
+    text: 'Osoitteessa ei ole sivua. Se on voinut siirtyä, tai osoitteessa on kirjoitusvirhe.',
+    home: 'Etusivulle',
+  },
   stats: {
     heading: 'Luvut',
     meetings: 'Kokoukset',

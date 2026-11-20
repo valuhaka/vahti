@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..http import PoliteClient
-from .base import DocumentRef, FetchedDocument, Meeting, Source, decode_html
+from .base import DocumentRef, FetchedDocument, Meeting, Source, decode_html, find_body
 from .cloudnc import _filename, _parse_date, _status_from_label, _text
 
 log = logging.getLogger(__name__)
@@ -145,6 +145,17 @@ def parse_files(
     return list(out.values())
 
 
+def parse_body_list(html: str, page_url: str) -> list[tuple[str, str]]:
+    """(name, url) of every body on a ``page=meeting_handlers`` list."""
+    tree = HTMLParser(html)
+    out: dict[str, str] = {}
+    for a in tree.css("a[href]"):
+        url = urljoin(page_url, a.attributes.get("href") or "")
+        if dynasty_link(url, "meetings") and url not in out:
+            out[url] = _text(a)
+    return [(name, url) for url, name in out.items()]
+
+
 class DynastyAdapter:
     platform = "dynasty"
 
@@ -152,7 +163,27 @@ class DynastyAdapter:
         self.client = client
 
     def body_url(self, source: Source) -> str:
-        return urljoin(source.base_url.rstrip("/") + "/", source.body_path.lstrip("/"))
+        """The body's meeting list. A ``body_path`` without ``page=meetings``
+        (for example ``/cgi/DREQUEST.PHP``) means the body id is not known:
+        it is looked up by name on that site's list of bodies."""
+        url = urljoin(source.base_url.rstrip("/") + "/", source.body_path.lstrip("/"))
+        if dynasty_link(url, "meetings"):
+            return url
+        path = urlsplit(url).path
+        if not path.lower().endswith("drequest.php"):
+            path = path.rstrip("/") + "/cgi/DREQUEST.PHP"
+        handlers = urljoin(url, path) + "?page=meeting_handlers"
+        html, final = self._html(handlers)
+        bodies = parse_body_list(html, final)
+        found = find_body(bodies, [source.body_name_fi, source.body_name_sv or ""])
+        if not found:
+            names = ", ".join(n for n, _ in bodies) or "none"
+            raise LookupError(
+                f"{source.org}: no body named {source.body_name_fi!r} on {handlers}"
+                f" (bodies listed: {names})"
+            )
+        log.info("%s: %s is %s", source.org, source.body_name_fi, found)
+        return found
 
     def _html(self, url: str) -> tuple[str, str]:
         resp = self.client.get(url)

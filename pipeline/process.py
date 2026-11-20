@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)s %(name)s: %(message)s",
     )
     if not dbmod.exists(args.data_dir):
-        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make backfill` first.",
+        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make pipeline` first.",
               file=sys.stderr)  # fmt: skip
         return 1
     index = Index.open(args.data_dir)

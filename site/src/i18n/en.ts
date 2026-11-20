@@ -41,6 +41,11 @@ export const en: Dictionary = {
       'Votes are imported as published in Parliament\'s open data: the counts and named ballots are Parliament\'s own.',
     meetingsIntro: 'Plenary sessions with votes, and the agenda items voted on in each session.',
   },
+  notFound: {
+    title: 'Page not found',
+    text: 'There is no page at this address. It may have moved, or the address may be mistyped.',
+    home: 'Go to the front page',
+  },
   stats: {
     heading: 'Figures',
     meetings: 'Meetings',
