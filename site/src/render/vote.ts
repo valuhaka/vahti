@@ -23,6 +23,21 @@ export function outcomeText(vote: VoteSummary, locale: Locale): string | null {
   return means ? `${t[vote.outcome]} (${means})` : t[vote.outcome];
 }
 
+/**
+ * The vote's main label. Votes from a structured source (Eduskunta) have a
+ * terse question such as "26.01.50, mietintö / 5", so they lead with the
+ * agenda item's title instead; extracted votes lead with their question.
+ */
+export function voteLabel(vote: VoteSummary, separator = ' '): string {
+  const section = vote.section_no ? `§ ${vote.section_no}${separator}` : '';
+  return `${section}${vote.extracted_by === 'source' && vote.item_title ? vote.item_title : vote.question}`;
+}
+
+/** The question under a structured vote's item title; null for extracted votes. */
+export function voteSubtitle(vote: VoteSummary): string | null {
+  return vote.extracted_by === 'source' && vote.item_title && vote.item_title !== vote.question ? vote.question : null;
+}
+
 export function reviewBadge(vote: VoteSummary, locale: Locale): SafeHtml | false {
   return vote.status === 'needs_review' && html` <span class="badge">${getDictionary(locale).votes.needsReview}</span>`;
 }

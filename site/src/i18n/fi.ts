@@ -37,6 +37,13 @@ export const fi = {
     intro:
       'Vahti kokoaa kuntien ja hyvinvointialueiden pöytäkirjoista äänestykset ja sen, miten kukin valtuutettu äänesti. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
   },
+  parliament: {
+    intro:
+      'Eduskunnan täysistuntojen äänestykset ja jokaisen kansanedustajan ääni eduskunnan avoimesta datasta. Jokainen tulos linkittyy eduskunnan sivuille.',
+    votesIntro:
+      'Äänestykset tuodaan eduskunnan avoimesta datasta sellaisinaan: luvut ja nimetyt äänet ovat eduskunnan julkaisemat.',
+    meetingsIntro: 'Täysistunnot, joissa äänestettiin, ja kunkin istunnon äänestetyt asiakohdat.',
+  },
   notFound: {
     title: 'Sivua ei löytynyt',
     text: 'Osoitteessa ei ole sivua. Se on voinut siirtyä, tai osoitteessa on kirjoitusvirhe.',
@@ -150,7 +157,7 @@ export const fi = {
     source: 'Pöytäkirja',
   },
   footer: {
-    sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin.',
+    sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin sekä eduskunnan avoimeen dataan.',
   },
 } as const;
 

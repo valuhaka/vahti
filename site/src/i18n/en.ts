@@ -34,6 +34,13 @@ export const en: Dictionary = {
     intro:
       'Vahti collects the votes recorded in municipal and wellbeing-county minutes and shows how each representative voted. Every result links to the original minutes.',
   },
+  parliament: {
+    intro:
+      'Plenary votes of the Finnish Parliament and how each MP voted, from Parliament\'s open data. Every result links to Parliament\'s website.',
+    votesIntro:
+      'Votes are imported as published in Parliament\'s open data: the counts and named ballots are Parliament\'s own.',
+    meetingsIntro: 'Plenary sessions with votes, and the agenda items voted on in each session.',
+  },
   notFound: {
     title: 'Page not found',
     text: 'There is no page at this address. It may have moved, or the address may be mistyped.',
@@ -147,6 +154,6 @@ export const en: Dictionary = {
     source: 'Minutes',
   },
   footer: {
-    sources: 'Based on the public minutes of municipalities and wellbeing counties.',
+    sources: 'Based on the public minutes of municipalities and wellbeing counties, and on Parliament\'s open data.',
   },
 };

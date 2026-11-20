@@ -2,7 +2,7 @@ import { formatDate, getDictionary, localisedName, type Locale } from '../i18n/i
 import type { AgendaItem, MeetingSummary, VoteBallot, VoteSummary } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, localePath, meetingPath } from './layout.ts';
-import { CHOICES, countText, reviewBadge, voteBlock } from './vote.ts';
+import { CHOICES, countText, reviewBadge, voteBlock, voteLabel, voteSubtitle } from './vote.ts';
 
 /** "Yes 20 · No 55 · Blank 4 · Absent –" */
 function countsLine(vote: VoteSummary, locale: Locale): string {
@@ -73,7 +73,10 @@ export function renderMeeting(locale: Locale, data: MeetingData): string {
   const { meeting, items } = data;
   const votes = data.votes ?? [];
   const ballots = data.ballots ?? [];
-  const filterable = meeting.vote_candidates > 0 || votes.length > 0;
+  // The "only votes" filter hides nothing when every item has a vote (Eduskunta).
+  const filterable =
+    (meeting.vote_candidates > 0 || votes.length > 0) &&
+    items.some((i) => i.vote_candidate !== 1 && !votes.some((v) => v.agenda_item_id === i.id));
   const org = localisedName({ name_fi: meeting.organisation_fi, name_sv: meeting.organisation_sv }, locale);
   const title = meetingTitle(meeting, locale);
 
@@ -103,7 +106,7 @@ ${
 <ul class="vote-index">
 ${votes.map(
   (v) =>
-    html`<li><a href="#v${v.id}">§ ${v.section_no ?? ''} · ${v.question}</a> <span class="muted">${countsLine(v, locale)}</span>${reviewBadge(v, locale)}</li>\n`,
+    html`<li><a href="#v${v.id}">${voteLabel(v, ' · ')}</a>${voteSubtitle(v) && html` · ${voteSubtitle(v)}`} <span class="muted">${countsLine(v, locale)}</span>${reviewBadge(v, locale)}</li>\n`,
 )}</ul>`
 }
 <h2>${t.itemsHeading} (${items.length})</h2>
