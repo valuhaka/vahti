@@ -66,6 +66,9 @@ make site publish ─────────┘            │                 
    make db site role
    ```
 
+   Run it with `VAHTI_DATABASE_URL` pointing at Supabase (it refuses a
+   local database, whose string would be useless for the deploy). A value
+   in your shell wins over `.env`, so check with `echo $VAHTI_DATABASE_URL`.
    It prints a connection string for the user `vahti_site.<ref>`, which can
    read only the published tables (organisation, body, meeting, document,
    agenda_item, vote, ballot). Store it as the GitHub secret
@@ -208,3 +211,17 @@ database until you run `make votes extract`.
 - If one leaks: reset the database password (Supabase, Project Settings >
   Database) or the site role (`make db site role`), roll the Cloudflare
   token, and update the GitHub secrets.
+
+## When the deploy fails at "Build from the database"
+
+The log line `[vahti] database unavailable (postgres): ...` names the error
+and the host it tried (never the password). The usual causes:
+
+| Error | Cause | Fix |
+|---|---|---|
+| `ENETUNREACH` / `ENOTFOUND` with `db.<ref>.supabase.co` | The direct connection, which is IPv6 only; GitHub runners have no IPv6 | Use the **Session pooler** string (`...pooler.supabase.com:5432`) |
+| `Tenant or user not found` | On the pooler the user must be `<role>.<project-ref>` | Use the string `make db site role` prints, as is |
+| `password authentication failed` | Wrong password, or special characters not URL-encoded | Run `make db site role` again and store the new string |
+| `permission denied for table ...` | The site role predates a migration | `make db migrate`, then deploy again |
+
+Store the secret without quotes or a trailing newline.

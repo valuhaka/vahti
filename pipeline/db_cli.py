@@ -128,6 +128,12 @@ def site_url(admin_url: str, role: str, password: str) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
 
 
+def is_local(url: str) -> bool:
+    """Whether a Postgres URL points at this machine (e.g. the one from `make db up`)."""
+    host = (urlsplit(url).hostname or "localhost").lower()
+    return host in ("localhost", "::1", "0.0.0.0") or host.startswith("127.")
+
+
 def create_site_role(target: dbmod.PgConnection, role: str, password: str) -> bool:
     """Create ``role`` as a login member of ``vahti_reader``, or reset its
     password. Returns True when the role was new."""
@@ -159,6 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     p_imp.add_argument("--replace", action="store_true", help="empty the target tables first")
     p_role = sub.add_parser("site-role", help="create the site's read-only login role")
     p_role.add_argument("--name", default="vahti_site", help="role name (default vahti_site)")
+    p_role.add_argument(
+        "--allow-local", action="store_true", help="also create it on a local database"
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -166,6 +175,18 @@ def main(argv: list[str] | None = None) -> int:
     if not url:
         print(
             "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db up` prints the local one).",
+            file=sys.stderr,
+        )
+        return 2
+    if args.cmd == "site-role" and is_local(url) and not args.allow_local:
+        print(
+            f"VAHTI_DATABASE_URL points at this machine ({dbmod.describe(Path('data'))}),\n"
+            "so the string would not work for the deploy. Point it at Supabase for this\n"
+            "command (the Session pooler string from Connect), e.g.\n"
+            "  VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@"
+            "aws-0-eu-north-1.pooler.supabase.com:5432/postgres' make db site role\n"
+            "A variable set in your shell wins over .env; check with `echo $VAHTI_DATABASE_URL`.\n"
+            "Pass ARGS=--allow-local to create the role locally anyway.",
             file=sys.stderr,
         )
         return 2
