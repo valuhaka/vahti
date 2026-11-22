@@ -157,7 +157,7 @@ pipeline: _contact ## Get up to date: collect new meetings, process, extract vot
 	echo; $(MAKE) --no-print-directory status; \
 	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
 	if [ -n "$$failed" ]; then \
-	  echo; echo "Some meetings failed to collect (see above); the next run retries them."; exit 1; fi
+	  echo; echo "Some sources or meetings failed to collect (see above); the next run retries them."; exit 1; fi
 
 status: ## What is in the database: meetings, documents, items, votes, recent runs
 	@$(UV) run python -m pipeline.status $(DATA_DIR)/vahti.sqlite

@@ -21,7 +21,15 @@ USER_AGENT_TEMPLATE = "VahtiBot/0.1 (+mailto:{contact})"
 
 
 class RobotsDisallowed(Exception):
-    pass
+    """The site's robots.txt does not let VahtiBot fetch this URL."""
+
+    def __init__(self, url: str, rule: str | None = None) -> None:
+        self.url = url
+        self.rule = rule
+        msg = f"robots.txt disallows {url}"
+        if rule:
+            msg += f" (rule: {rule!r})"
+        super().__init__(msg)
 
 
 class Robots:
@@ -67,14 +75,23 @@ class Robots:
             regex = regex[:-2] + "$"
         return re.match(regex, path) is not None
 
-    def can_fetch(self, path: str) -> bool:
-        best: tuple[int, bool] | None = None
+    def _best(self, path: str) -> tuple[int, bool, str] | None:
+        best: tuple[int, bool, str] | None = None
         for allow, pattern in self.rules:
             if self._match(pattern, path):
-                cand = (len(pattern), allow)
-                if best is None or cand > best:
+                cand = (len(pattern), allow, pattern)
+                if best is None or cand[:2] > best[:2]:
                     best = cand
+        return best
+
+    def can_fetch(self, path: str) -> bool:
+        best = self._best(path)
         return True if best is None else best[1]
+
+    def blocking_rule(self, path: str) -> str | None:
+        """The Disallow pattern that blocks ``path``, or None if allowed."""
+        best = self._best(path)
+        return None if best is None or best[1] else f"Disallow: {best[2]}"
 
 
 class PoliteClient:
@@ -164,8 +181,9 @@ class PoliteClient:
     def get(self, url: str) -> httpx.Response:
         parts = urlsplit(url)
         path = parts.path + ("?" + parts.query if parts.query else "")
-        if not self._robots_for(url).can_fetch(path or "/"):
-            raise RobotsDisallowed(url)
+        rule = self._robots_for(url).blocking_rule(path or "/")
+        if rule:
+            raise RobotsDisallowed(url, rule)
         resp = self._raw_get(url)
         resp.raise_for_status()
         return resp

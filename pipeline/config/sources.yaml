@@ -91,7 +91,10 @@ sources:
     since: 2025-06-01
 
   # Varsinais-Suomi (Varha). Tweb on Triplan's cloud; the body is found by
-  # name on the minutes search page.
+  # name on the minutes search page. Off since November 2026: the site's
+  # robots.txt disallows the Tweb pages (/ktwebbin/...) for our bot, so the
+  # collect step was refused. Re-enable if robots.txt changes, or if a
+  # body_path page (pk_kokl_tweb.htm?+bid=N) turns out to be allowed.
   - id: varha-aluevaltuusto
     org: varha
     org_name_fi: Varsinais-Suomen hyvinvointialue
@@ -103,6 +106,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on varha-julkaisu.triplancloud.fi disallows the Tweb pages
 
   # Satakunta. CloudNC.
   - id: satasote-aluevaltuusto
