@@ -1,0 +1,157 @@
+{
+  "id": "synthetic-cloudnc-two-votes",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Esimerkin hyvinvointialue",
+    "body": "Aluehallitus",
+    "held_on": "2025-12-01",
+    "title": "§ 340 Talousarvio 2026 ja taloussuunnitelma 2027-2028"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Rantasen ja Koskisen muutosehdotukset",
+        "yes_means": "Rantasen ehdotus",
+        "no_means": "Koskisen ehdotus",
+        "stated_counts": {
+          "yes": 7,
+          "no": 5,
+          "blank": null,
+          "absent": null
+        },
+        "ballots": [
+          {
+            "name": "Aaltonen Kaisa",
+            "choice": "yes"
+          },
+          {
+            "name": "Heikkinen Juha",
+            "choice": "yes"
+          },
+          {
+            "name": "Hämäläinen Sari",
+            "choice": "yes"
+          },
+          {
+            "name": "Järvinen Mikko",
+            "choice": "yes"
+          },
+          {
+            "name": "Karjalainen Anu",
+            "choice": "yes"
+          },
+          {
+            "name": "Nurmi Antti",
+            "choice": "yes"
+          },
+          {
+            "name": "Rantanen Eeva",
+            "choice": "yes"
+          },
+          {
+            "name": "Koskinen Petri",
+            "choice": "no"
+          },
+          {
+            "name": "Laaksonen Tiina",
+            "choice": "no"
+          },
+          {
+            "name": "Lehtonen Ville",
+            "choice": "no"
+          },
+          {
+            "name": "Mäkinen Hanna",
+            "choice": "no"
+          },
+          {
+            "name": "Salonen Jari",
+            "choice": "no"
+          },
+          {
+            "name": "Väisänen Laura",
+            "choice": "absent"
+          }
+        ],
+        "source_quote": "Äänestyksessä annettiin 7 JAA-ääntä ja 5 EI-ääntä."
+      },
+      {
+        "question": "Pohjaehdotus vai Rantasen ehdotus",
+        "yes_means": "pohjaehdotus",
+        "no_means": "Rantasen ehdotus",
+        "stated_counts": {
+          "yes": 9,
+          "no": 3,
+          "blank": null,
+          "absent": null
+        },
+        "ballots": [
+          {
+            "name": "Aaltonen Kaisa",
+            "choice": "yes"
+          },
+          {
+            "name": "Heikkinen Juha",
+            "choice": "yes"
+          },
+          {
+            "name": "Hämäläinen Sari",
+            "choice": "yes"
+          },
+          {
+            "name": "Järvinen Mikko",
+            "choice": "yes"
+          },
+          {
+            "name": "Karjalainen Anu",
+            "choice": "yes"
+          },
+          {
+            "name": "Koskinen Petri",
+            "choice": "yes"
+          },
+          {
+            "name": "Laaksonen Tiina",
+            "choice": "yes"
+          },
+          {
+            "name": "Lehtonen Ville",
+            "choice": "yes"
+          },
+          {
+            "name": "Mäkinen Hanna",
+            "choice": "yes"
+          },
+          {
+            "name": "Nurmi Antti",
+            "choice": "no"
+          },
+          {
+            "name": "Rantanen Eeva",
+            "choice": "no"
+          },
+          {
+            "name": "Salonen Jari",
+            "choice": "no"
+          },
+          {
+            "name": "Väisänen Laura",
+            "choice": "absent"
+          }
+        ],
+        "source_quote": "Äänestyksessä annettiin 9 JAA-ääntä ja 3 EI-ääntä."
+      }
+    ]
+  }
+}
