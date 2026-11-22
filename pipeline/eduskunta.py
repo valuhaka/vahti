@@ -12,7 +12,15 @@ Tables used (``/api/v1/tables/<name>/rows?columnName=&columnValue=&perPage=&page
   ``AanestysId``. Counts are in ``AanestysTulosJaa/Ei/Tyhjia/Poissa/Yhteensa``.
 - ``SaliDBAanestysEdustaja``: one row per member and vote, keyed by the
   Finnish ``AanestysId``. ``EdustajaAanestys`` is 'Jaa', 'Ei', 'Tyhjää' or
-  'Poissa'.
+  'Poissa'. The primary key is ``EdustajaId``.
+
+Paging is not stable. The API pages without a fixed order, and for recent
+votes (2026) page 1 can repeat rows of page 0 and leave out others: one vote
+of 199 members came back as 100 + 99 rows of which 26 were repeats, so 26
+members were never seen. Importing that as is gave every recent vote wrong
+ballot counts and duplicate names. ``member_rows`` therefore collects rows
+by ``EdustajaId`` over several passes with different page sizes until it
+holds as many members as the vote's stated total.
 
 Every value comes back as a string, many padded with trailing spaces
 ("134       "). ``IstuntoPvm`` is midnight local time written as UTC
@@ -51,7 +59,10 @@ from .votes import Ballot, Vote, normalise_choice, save_vote
 log = logging.getLogger(__name__)
 
 WEB = "https://www.eduskunta.fi"
-PER_PAGE = 100
+PER_PAGE = 100  # the API refuses larger pages
+# Passes over a vote's member rows before giving up on a complete set (see
+# ``EduskuntaImporter.member_rows``).
+MEMBER_PASSES = 6
 FINNISH, SWEDISH = "1", "2"
 
 
@@ -198,20 +209,70 @@ class EduskuntaImporter:
         self.client = client
         self.per_page = per_page
 
-    def api_url(self, source: Source, table: str, column: str, value: str, page: int = 0) -> str:
+    def api_url(
+        self,
+        source: Source,
+        table: str,
+        column: str,
+        value: str,
+        page: int = 0,
+        per_page: int | None = None,
+    ) -> str:
         query = urlencode(
-            {"columnName": column, "columnValue": value, "perPage": self.per_page, "page": page}
+            {
+                "columnName": column,
+                "columnValue": value,
+                "perPage": per_page or self.per_page,
+                "page": page,
+            }
         )
         return f"{source.base_url.rstrip('/')}/api/v1/tables/{table}/rows?{query}"
 
-    def table_rows(self, source: Source, table: str, column: str, value: str) -> Iterator[dict]:
+    def table_rows(
+        self, source: Source, table: str, column: str, value: str, per_page: int | None = None
+    ) -> Iterator[dict]:
         page = 0
         while True:
-            payload = self.client.get(self.api_url(source, table, column, value, page)).json()
+            url = self.api_url(source, table, column, value, page, per_page)
+            payload = self.client.get(url).json()
             yield from rows(payload)
             if not payload.get("hasMore"):
                 return
             page += 1
+
+    def member_rows(self, source: Source, aanestys_id: str, expected: int | None) -> list[dict]:
+        """Every member row of one vote, once each, in ``EdustajaId`` order.
+
+        One pass over the pages can repeat some rows and miss others (module
+        docstring), so rows are keyed by ``EdustajaId`` and further passes,
+        each with a different page size so that the page boundaries move, add
+        the rows the earlier ones missed. Stops when ``expected`` rows (the
+        vote's ``AanestysTulosYhteensa``) are held, when ``expected`` is
+        unknown after one pass, or after ``MEMBER_PASSES`` passes; ``check``
+        then flags a vote that is still short.
+        """
+        p = self.per_page
+        sizes = list(dict.fromkeys(max(1, n) for n in (p, p - 1, p // 2, p - 3, p // 3, p - 7)))
+        seen: dict[str, dict] = {}
+        for attempt in range(MEMBER_PASSES):
+            per_page = sizes[attempt % len(sizes)]
+            for row in self.table_rows(
+                source, "SaliDBAanestysEdustaja", "AanestysId", aanestys_id, per_page=per_page
+            ):
+                key = _s(row.get("EdustajaId")) or _s(row.get("EdustajaHenkiloNumero"))
+                seen.setdefault(key or f"row{len(seen)}", row)
+            if expected is None or len(seen) >= expected:
+                break
+            log.info(
+                "Vote %s: %d of %d member rows after pass %d, paging again",
+                aanestys_id, len(seen), expected, attempt + 1,
+            )  # fmt: skip
+        else:
+            log.warning(
+                "Vote %s: only %d of %d member rows after %d passes",
+                aanestys_id, len(seen), expected, MEMBER_PASSES,
+            )  # fmt: skip
+        return sorted(seen.values(), key=lambda r: _int(r.get("EdustajaId")) or 0)
 
     def list_votes(
         self, source: Source, today: dt.date | None = None
@@ -258,10 +319,14 @@ class EduskuntaImporter:
                 if limit is not None and stats.votes >= limit:
                     break
                 external_id = f"eduskunta:{_s(row.get('AanestysId'))}"
+                # A vote that failed its check is fetched again: until this
+                # importer handled the API's unstable paging, every recent
+                # vote was stored with members missing (module docstring).
                 if (
                     not refresh
                     and db.execute(
-                        "SELECT 1 FROM vote WHERE external_id = ?", (external_id,)
+                        "SELECT 1 FROM vote WHERE external_id = ? AND status <> 'needs_review'",
+                        (external_id,),
                     ).fetchone()
                 ):
                     stats.skipped += 1
@@ -305,7 +370,7 @@ class EduskuntaImporter:
     ) -> None:
         db = index.db
         aanestys_id = _s(row.get("AanestysId")) or ""
-        members = list(self.table_rows(source, "SaliDBAanestysEdustaja", "AanestysId", aanestys_id))
+        members = self.member_rows(source, aanestys_id, _int(row.get("AanestysTulosYhteensa")))
         held_on = session_date(row)
         if held_on is None:
             raise ValueError(f"no session date for vote {aanestys_id}")

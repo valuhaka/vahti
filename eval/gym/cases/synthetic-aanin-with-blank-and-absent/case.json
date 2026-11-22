@@ -1,0 +1,38 @@
+{
+  "id": "synthetic-aanin-with-blank-and-absent",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Esimerkin hyvinvointialue",
+    "body": "Aluevaltuusto",
+    "held_on": "2025-06-16",
+    "title": "§ 54 Hallintosäännön muuttaminen"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Hallintosäännön muuttaminen",
+        "yes_means": "pohjaehdotus",
+        "no_means": "Karjalaisen ehdotus",
+        "stated_counts": {
+          "yes": 50,
+          "no": 29,
+          "blank": 3,
+          "absent": 7
+        },
+        "ballots": [],
+        "source_quote": "Aluevaltuusto hyväksyi pohjaehdotuksen äänin 50–29, 3 tyhjää, 7 poissa."
+      }
+    ]
+  }
+}

@@ -143,7 +143,8 @@ export async function build(): Promise<void> {
       const items = data.items.get(meeting.id) ?? [];
       const votes = data.votes.filter((v) => v.meeting_id === meeting.id);
       const ballots = data.ballots.get(meeting.id) ?? [];
-      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots }));
+      const region = data.regions.find((r) => r.slug === meeting.organisation_slug);
+      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots, region }));
       pages += 1;
     }
   }

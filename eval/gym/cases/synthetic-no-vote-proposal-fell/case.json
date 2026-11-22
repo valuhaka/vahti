@@ -1,0 +1,24 @@
+{
+  "id": "synthetic-no-vote-proposal-fell",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Esimerkin hyvinvointialue",
+    "body": "Aluevaltuusto",
+    "held_on": "2025-12-15",
+    "title": "§ 121 Valtuustoaloite lähiliikunnasta"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": []
+  }
+}

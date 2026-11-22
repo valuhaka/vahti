@@ -215,8 +215,15 @@ def members_for(aid: str, row: list) -> list[list]:
 
 
 class FakeApi:
-    def __init__(self, per_page: int = 100):
+    """The Eduskunta API over the fixtures. ``unstable`` mimics what the live
+    API does for recent votes: the first time a vote's member rows are paged,
+    page 1 repeats ``unstable`` rows of page 0 instead of the rows it should
+    hold, as seen for vote 56908 (26 repeats in 100 + 99 rows)."""
+
+    def __init__(self, per_page: int = 100, unstable: int = 0):
         self.per_page = per_page
+        self.unstable = unstable
+        self.paged: dict[str, int] = {}
         self.requests: list[str] = []
         self.years = {
             "2022": [json.loads((EDU / f"aanestys_2022_p{i}.json").read_text()) for i in (0, 1)],
@@ -243,8 +250,13 @@ class FakeApi:
         if parts.path.endswith("/SaliDBAanestysEdustaja/rows"):
             assert q["columnName"] == "AanestysId"
             rows = self.members.get(q["columnValue"], [])
-            per = self.per_page
+            per = int(q.get("perPage", self.per_page))
             chunk = rows[page * per : (page + 1) * per]
+            passes = self.paged.get(q["columnValue"], 0)
+            if page == 0:
+                self.paged[q["columnValue"]] = passes = passes + 1
+            if self.unstable and passes == 1 and page == 1:
+                chunk = rows[: self.unstable] + chunk[self.unstable :]
             return httpx.Response(
                 200,
                 json={
@@ -351,8 +363,11 @@ def test_eduskunta_import(tmp_path, eduskunta):
         stats = EduskuntaImporter(client).import_source(
             "eduskunta-taysistunto", eduskunta, store, index, today=today
         )
-    assert stats["votes"] == 0 and stats["skipped"] == 3
-    assert not any("Edustaja" in u for u in api.requests[before:])
+    # Vote 60001 failed its check, so it is fetched again in case its member
+    # rows were incomplete; the others are skipped.
+    assert stats["votes"] == 1 and stats["skipped"] == 2
+    later = [u for u in api.requests[before:] if "Edustaja" in u]
+    assert later and all("columnValue=60001" in u for u in later)
     assert "Votes:" in summary(tmp_path / "vahti.sqlite")
     index.close()
 
@@ -367,6 +382,60 @@ def test_eduskunta_member_rows_are_paged(tmp_path, eduskunta):
     assert index.db.execute("SELECT count(*) FROM ballot").fetchone()[0] == 199
     pages = [u for u in api.requests if "columnValue=50001" in u]
     assert len(pages) == 4
+    index.close()
+
+
+def test_eduskunta_unstable_paging(tmp_path, eduskunta):
+    """Page 1 repeats 26 rows of page 0 and leaves 26 members out; the import
+    pages again until it holds all 199 members, once each."""
+    api = FakeApi(per_page=100, unstable=26)
+    index = Index(tmp_path / "vahti.sqlite")
+    with client_for(api.handler) as client:
+        EduskuntaImporter(client).import_source(
+            "e", eduskunta, LocalRawStore(tmp_path), index, today=dt.date(2022, 12, 31), limit=1
+        )
+    db = index.db
+    v = db.execute("SELECT * FROM vote WHERE external_id = 'eduskunta:50001'").fetchone()
+    assert v["status"] == "valid", v["problems"]
+    tally = dict(
+        db.execute(
+            "SELECT choice, count(*) FROM ballot WHERE vote_id = ? GROUP BY choice", (v["id"],)
+        ).fetchall()
+    )
+    assert tally == {"yes": 134, "no": 34, "absent": 31}
+    pages = [u for u in api.requests if "columnValue=50001" in u]
+    assert "perPage=100" in pages[0] and "perPage=99" in pages[-1]
+    index.close()
+
+
+def test_eduskunta_reimports_flagged_votes(tmp_path, eduskunta):
+    """A vote stored short of members by the old importer is fixed on the next run."""
+    index = Index(tmp_path / "vahti.sqlite")
+    store = LocalRawStore(tmp_path)
+
+    class OnePass(EduskuntaImporter):  # the old behaviour: one pass, no dedupe
+        def member_rows(self, source, aanestys_id, expected):
+            return list(
+                self.table_rows(source, "SaliDBAanestysEdustaja", "AanestysId", aanestys_id)
+            )
+
+    with client_for(FakeApi(unstable=26).handler) as client:
+        OnePass(client).import_source(
+            "e", eduskunta, store, index, today=dt.date(2022, 12, 31), limit=1
+        )
+    v = index.db.execute("SELECT status, problems FROM vote WHERE external_id = 'eduskunta:50001'")
+    assert v.fetchone()[0] == "needs_review"
+
+    with client_for(FakeApi(unstable=26).handler) as client:
+        stats = EduskuntaImporter(client).import_source(
+            "e", eduskunta, store, index, today=dt.date(2022, 12, 31), limit=1
+        )
+    assert stats["votes"] == 1
+    v = index.db.execute("SELECT id, status FROM vote WHERE external_id = 'eduskunta:50001'")
+    vid, status = v.fetchone()
+    assert status == "valid"
+    n = index.db.execute("SELECT count(*) FROM ballot WHERE vote_id = ?", (vid,)).fetchone()[0]
+    assert n == 199
     index.close()
 
 

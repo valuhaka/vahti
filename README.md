@@ -88,6 +88,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make votes extract` | Step 3: extract votes from flagged items (`LIMIT=5`) |
 | `make votes explain ITEM=<url>` | Everything stored for one item, to find where a vote was lost |
 | `make votes` / `make votes review` | List extracted votes / only those that failed a check |
+| `make gym` / `make gym export N=20` | Score vote extraction against human-read cases / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
 | `make db up` / `make db up native` / `make db down` | Local Postgres in Docker / from Homebrew / stop it |
 | `make db migrate` / `make db import` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
 | `make site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |

@@ -1,0 +1,38 @@
+{
+  "id": "synthetic-swedish-omrostning",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Exempel välfärdsområde",
+    "body": "Välfärdsområdesfullmäktige",
+    "held_on": "2025-11-24",
+    "title": "§ 98 Servicenätverket för munhälsovård"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Servicenätverket för munhälsovård",
+        "yes_means": "styrelsens förslag",
+        "no_means": "Nyströms förslag",
+        "stated_counts": {
+          "yes": 41,
+          "no": 32,
+          "blank": 6,
+          "absent": 0
+        },
+        "ballots": [],
+        "source_quote": "Omröstningsresultat: 41 ja-röster, 32 nej-röster och 6 blanka röster."
+      }
+    ]
+  }
+}
