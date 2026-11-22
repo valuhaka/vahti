@@ -1239,3 +1239,30 @@ main > .hero {
     scroll-behavior: auto !important;
   }
 }
+
+/* --- Members (representatives browser and profile; src/render/person.ts) --- */
+
+.facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+}
+
+.facts div {
+  display: contents;
+}
+
+.facts dt {
+  color: var(--muted-color);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.person-seats tr.former,
+.person-parties tr.former {
+  color: var(--muted-color);
+}

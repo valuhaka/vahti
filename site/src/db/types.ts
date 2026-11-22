@@ -117,60 +117,110 @@ export interface Region {
 }
 
 /*
- * Representatives. These are the shapes the site will read once build step 5
- * adds `party`, `person`, `term`, `seat` and `ballot` (see docs/plan.md,
- * "Representative page"). Until then src/sample/people.ts fills them by hand
- * for the mock-up.
+ * Representatives: the people tables (pipeline/people.py, schema in
+ * pipeline/raw_store.py). One person is one human across every source.
  */
 
-/** A seat role; the site translates the code. */
-export type SeatRole = 'member' | 'chair' | 'vice_chair' | 'deputy' | 'prime_minister' | 'minister';
+/** A seat or role code (membership.role); the site translates it. */
+export type SeatRole = 'member' | 'chair' | 'vice_chair' | 'deputy' | 'prime_minister' | 'minister' | 'speaker';
 
 export type Choice = 'yes' | 'no' | 'blank' | 'absent';
 
-/** A link on a profile. `example` marks a placeholder that is not verified. */
-export interface PersonLink {
-  kind: 'email' | 'website';
-  url: string;
-  label: string;
-  example: boolean;
+/** A party row. */
+export interface Party {
+  slug: string;
+  name_fi: string;
+  name_sv: string | null;
+  name_en: string | null;
+  abbreviation_fi: string | null;
+  abbreviation_sv: string | null;
 }
 
-/** seat joined with body, organisation, term and party: one row of "roles". */
+/** A link on a profile (person_link). */
+export interface PersonLink {
+  kind: 'email' | 'phone' | 'website' | 'official' | 'social' | 'wikipedia';
+  url: string;
+  label: string | null;
+  /** 'eduskunta' (from the roster) | 'manual' (pipeline/config/people.yaml). */
+  source: string;
+  checked_on: string | null;
+}
+
+/** One seat or role (membership), with its party. */
 export interface PersonSeat {
-  organisation_slug: string;
-  /** organisation.kind, so a seat belongs to a level. */
+  /** organisation.slug when Vahti collects the organisation, so the seat links to its region. */
+  organisation_slug: string | null;
+  /** 'parliament' | 'county' | 'municipality' | 'government' | 'other'. */
   organisation_kind: string;
+  organisation_fi: string;
+  organisation_sv: string | null;
   body_fi: string;
   body_sv: string | null;
-  role: SeatRole;
-  party_fi: string | null;
-  party_sv: string | null;
+  role: string;
+  /** The role as the source names it, e.g. a minister's portfolio or a government's name. */
+  title: string | null;
   /** Electoral district for Eduskunta seats, else null. */
   constituency_fi: string | null;
   constituency_sv: string | null;
-  /** term.starts_on / term.ends_on years; ends null while open. */
-  term_starts: number;
-  term_ends: number | null;
+  party: Party | null;
+  /** YYYY-MM-DD; for source 'ballots', the first and last vote seen. ends_on null = current. */
+  starts_on: string | null;
+  ends_on: string | null;
+  /** 'eduskunta' | 'ballots' | 'manual'. */
+  source: string;
+}
+
+/** One stretch of party membership (party_membership). */
+export interface PartySpan {
+  party: Party;
+  /** Parliamentary group as named in Finnish, for Eduskunta; Swedish and English when known. */
+  group_name: string | null;
+  group_name_sv: string | null;
+  group_name_en: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  source: string;
 }
 
 export interface Person {
+  id: number;
+  /** Stable public id (uuid5 of the identity the person was first created from). */
+  uuid: string;
   /** URL segment of /person/{slug}/. */
   slug: string;
-  full_name: string;
-  /** Current party: party.name_fi, name_sv, abbreviation. */
-  party_fi: string | null;
-  party_sv: string | null;
-  party_abbreviation: string | null;
+  /** Calling name and family name: 'Petteri Orpo'. */
+  display_name: string;
+  /** Every given name in official order, when known: 'Antti Petteri'. */
+  given_names: string | null;
+  calling_name: string | null;
+  family_name: string;
+  /** Folded 'family given', for ordering. */
+  sort_key: string;
+  birth_date: string | null;
+  birth_place: string | null;
+  home_municipality: string | null;
+  profession: string | null;
+  /** Current party. */
+  party: Party | null;
+  /** 'eduskunta' (official roster) | 'ballot' (names in minutes only) | 'manual'. */
+  source: string;
+  /** Every spelling of the name seen in a source or listed by hand, for search and for "also written as". */
+  names: string[];
+  /** Other ids: { scheme: 'eduskunta', value: '1093' }; 'ballot:*' schemes are left out. */
+  identifiers: { scheme: string; value: string }[];
   links: PersonLink[];
+  /** Seats and roles, current first, then newest first. */
   seats: PersonSeat[];
-  /** True while the profile is hand-written sample data. */
-  sample: boolean;
+  /** Party history, newest first. */
+  parties: PartySpan[];
+  /** Ballots linked to the person, rejected votes left out. */
+  ballot_count: number;
 }
 
 /** One ballot of the person, joined with its vote, item and meeting. */
 export interface PersonBallot {
   vote_id: number;
+  meeting_id: number;
   held_on: string;
   organisation_slug: string;
   body_fi: string;
@@ -182,8 +232,11 @@ export interface PersonBallot {
   choice: Choice;
   /** Which side won: from stated counts, or the ballots when counts are missing. */
   outcome: 'yes' | 'no' | 'tie' | null;
-  /** Most common choice among the person's party in this vote, ignoring absent; null if no party. */
+  /** Most common choice among the person's party in this vote, ignoring absent; null if no party or a tie. */
   party_majority: Choice | null;
+  /** Party as printed on the ballot. */
+  party: string | null;
+  status: VoteStatus;
   source_url: string;
   source_page: number | null;
 }
