@@ -263,7 +263,8 @@ describe('hero and regions', () => {
 
     const page = renderHome('fi', data, { kind: 'region', region: tampere });
     assert.match(page, /<h1 id="hero-heading">Tampere<\/h1>/);
-    assert.match(page, /<p class="eyebrow">Kunnat<\/p>/);
+    // No subtitles: the breadcrumbs say which level the region is on.
+    assert.doesNotMatch(page, /class="eyebrow"|class="lead"/);
     assert.match(page, /<li><a href="\/municipalities\/">Kunnat<\/a><\/li>\n<li><span aria-current="page">Tampere<\/span><\/li>/);
     assert.match(page, /<dt>Kokoukset<\/dt><dd>1<\/dd>/);
     assert.match(page, /<title>Tampere · Vahti<\/title>/);
@@ -359,9 +360,10 @@ describe('levels', () => {
     const page = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'level', level: 'parliament' });
     assert.match(page, /eduskunnan avoimesta datasta/);
     assert.doesNotMatch(page, /Mahdolliset äänestykset/);
+    // The terse question is no longer shown as a subtitle under the item title.
+    assert.doesNotMatch(page, /26\.01\.50, mietintö/);
     assert.match(page, /<dt>Äänestykset<\/dt><dd>1<\/dd>/);
     assert.match(page, /#v20">§ 3\.2 Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
-    assert.match(page, /<p class="card-sub">26\.01\.50, mietintö \/ 5<\/p>/);
     // One organisation: the cards leave its name out.
     assert.match(page, /<p class="card-meta"><time datetime="2025-11-03">3\.11\.2025<\/time> · Täysistunto<\/p>/);
     // Parliament has the name search for MPs.

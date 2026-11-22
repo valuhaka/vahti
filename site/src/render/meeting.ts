@@ -74,7 +74,6 @@ export function renderMeeting(locale: Locale, data: MeetingData): string {
   const filterable =
     (meeting.vote_candidates > 0 || votes.length > 0) &&
     items.some((i) => i.vote_candidate !== 1 && !votes.some((v) => v.agenda_item_id === i.id));
-  const org = localisedName({ name_fi: meeting.organisation_fi, name_sv: meeting.organisation_sv }, locale);
   const title = meetingTitle(meeting, locale);
 
   const list =
@@ -105,7 +104,6 @@ ${items.map((item) =>
 
   const body = html`<section class="page-head" aria-labelledby="meeting-heading">
 <div class="page-head-text">
-<p class="eyebrow">${org}</p>
 <h1 id="meeting-heading">${title}</h1>
 <p><a href="${meeting.source_url}" rel="external">${t.source}</a></p>
 </div>

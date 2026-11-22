@@ -164,7 +164,7 @@ ${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(
 <div class="container">
 <a class="brand" href="${localePath(locale)}"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-name">${
     t.site.name
-  }</span><span class="brand-tagline">${t.site.tagline}</span></a>
+  }</span></a>
 <div class="header-tools">
 <ul class="languages" aria-label="${t.nav.language}">
 ${LOCALES.map(
