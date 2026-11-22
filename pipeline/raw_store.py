@@ -285,7 +285,9 @@ CREATE TABLE IF NOT EXISTS party_membership (
   id INTEGER PRIMARY KEY,
   person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
   party_id INTEGER NOT NULL REFERENCES party(id),
-  group_name TEXT,                 -- parliamentary group as named, for Eduskunta
+  group_name TEXT,                 -- parliamentary group as named in Finnish, for Eduskunta
+  group_name_sv TEXT,              -- ... in Swedish
+  group_name_en TEXT,              -- ... in English
   starts_on TEXT,                  -- YYYY-MM-DD; NULL = not known
   ends_on TEXT,                    -- NULL = current
   source TEXT NOT NULL             -- 'eduskunta' | 'ballots' | 'manual'
@@ -337,7 +339,12 @@ def _now() -> str:
 # Columns added after a table first shipped: (table, column, definition).
 # ``CREATE TABLE IF NOT EXISTS`` leaves an older table as it was, so these are
 # added on open.
-_ADDED_COLUMNS = (("vote", "problems", "TEXT"), ("ballot", "match", "TEXT"))
+_ADDED_COLUMNS = (
+    ("vote", "problems", "TEXT"),
+    ("ballot", "match", "TEXT"),
+    ("party_membership", "group_name_sv", "TEXT"),
+    ("party_membership", "group_name_en", "TEXT"),
+)
 
 
 def migrate(db: dbmod.Connection) -> None:

@@ -7,6 +7,12 @@
 # case-insensitively, without dots, trailing digits or spaces, so 'Kok.' and
 # 'kok01' both match 'kok'. A party written in a way not listed here gets a
 # row of its own named as written; add an alias to fold it in.
+#
+# group_words: words that name the party inside a longer text, such as an
+# Eduskunta parliamentary group in Finnish, Swedish or English ('Kansallisen
+# kokoomuksen eduskuntaryhmä', 'Parliamentary Group of the National
+# Coalition Party'). Compared folded (ä -> a), as whole words. A group name
+# never becomes a party of its own.
 
 parties:
   - slug: kok
@@ -16,6 +22,7 @@ parties:
     abbreviation_fi: KOK
     abbreviation_sv: SAML
     aliases: [kok, kokoomus, saml, samlingspartiet, kansallisen kokoomuksen eduskuntaryhmä]
+    group_words: [kokoomuksen, kokoomus, samlingspartiets, national coalition]
   - slug: ps
     name_fi: Perussuomalaiset
     name_sv: Sannfinländarna
@@ -23,6 +30,7 @@ parties:
     abbreviation_fi: PS
     abbreviation_sv: SAF
     aliases: [ps, perussuomalaiset, saf, sannfinländarna, perussuomalaisten eduskuntaryhmä]
+    group_words: [perussuomalaisten, sannfinlandarnas, finns party]
   - slug: sd
     name_fi: Suomen Sosialidemokraattinen Puolue
     name_sv: Finlands Socialdemokratiska Parti
@@ -31,6 +39,7 @@ parties:
     abbreviation_sv: SDP
     aliases: [sd, sdp, sos dem, sosialidemokraatit, socialdemokraterna,
               sosialidemokraattinen eduskuntaryhmä]
+    group_words: [sosialidemokraattinen, sosialidemokraattisen, socialdemokratiska, social democratic]
   - slug: kesk
     name_fi: Suomen Keskusta
     name_sv: Centern i Finland
@@ -38,6 +47,7 @@ parties:
     abbreviation_fi: KESK
     abbreviation_sv: C
     aliases: [kesk, keskusta, c, centern, keskustan eduskuntaryhmä]
+    group_words: [keskustan, centerns, centre party, center party]
   - slug: vihr
     name_fi: Vihreä liitto
     name_sv: Gröna förbundet
@@ -45,6 +55,7 @@ parties:
     abbreviation_fi: VIHR
     abbreviation_sv: GRÖNA
     aliases: [vihr, vihreät, vihreä liitto, gröna, gröna förbundet, vihreä eduskuntaryhmä]
+    group_words: [vihrea, vihreiden, grona riksdagsgruppen, green parliamentary group, green league]
   - slug: vas
     name_fi: Vasemmistoliitto
     name_sv: Vänsterförbundet
@@ -52,6 +63,7 @@ parties:
     abbreviation_fi: VAS
     abbreviation_sv: VF
     aliases: [vas, vasemmistoliitto, vf, vänsterförbundet, vasemmistoliiton eduskuntaryhmä]
+    group_words: [vasemmistoliiton, vansterforbundets, left alliance, left wing alliance]
   - slug: r
     name_fi: Suomen ruotsalainen kansanpuolue
     name_sv: Svenska folkpartiet i Finland
@@ -59,6 +71,7 @@ parties:
     abbreviation_fi: RKP
     abbreviation_sv: SFP
     aliases: [r, rkp, sfp, svenska folkpartiet, ruotsalainen eduskuntaryhmä]
+    group_words: [ruotsalainen eduskuntaryhma, svenska riksdagsgruppen, swedish parliamentary group, swedish people]
   - slug: kd
     name_fi: Suomen Kristillisdemokraatit
     name_sv: Finlands Kristdemokrater
@@ -66,6 +79,7 @@ parties:
     abbreviation_fi: KD
     abbreviation_sv: KD
     aliases: [kd, kristillisdemokraatit, kristdemokraterna, kristillisdemokraattinen eduskuntaryhmä]
+    group_words: [kristillisdemokraattinen, kristillisdemokraattisen, kristdemokratiska, christian democrat]
   - slug: liik
     name_fi: Liike Nyt
     name_sv: Rörelse Nu
@@ -73,6 +87,7 @@ parties:
     abbreviation_fi: LIIK
     abbreviation_sv: RN
     aliases: [liik, liike nyt, rn, rörelse nu, liike nyt -eduskuntaryhmä]
+    group_words: [liike nyt, rorelse nu, movement now]
   - slug: vkk
     name_fi: Valta kuuluu kansalle
     name_sv: Makten tillhör folket
@@ -80,6 +95,7 @@ parties:
     abbreviation_fi: VKK
     abbreviation_sv: VKK
     aliases: [vkk, valta kuuluu kansalle]
+    group_words: [valta kuuluu kansalle, power belongs to the people]
   - slug: sin
     name_fi: Sininen tulevaisuus
     name_sv: Blå framtid
@@ -87,6 +103,7 @@ parties:
     abbreviation_fi: SIN
     abbreviation_sv: SIN
     aliases: [sin, sininen tulevaisuus, siniset, sininen eduskuntaryhmä]
+    group_words: [sinisten, sininen tulevaisuus, blue reform, bla framtid]
   - slug: sit
     name_fi: Sitoutumaton
     name_sv: Obunden

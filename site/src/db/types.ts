@@ -173,8 +173,10 @@ export interface PersonSeat {
 /** One stretch of party membership (party_membership). */
 export interface PartySpan {
   party: Party;
-  /** Parliamentary group as named, for Eduskunta. */
+  /** Parliamentary group as named in Finnish, for Eduskunta; Swedish and English when known. */
   group_name: string | null;
+  group_name_sv: string | null;
+  group_name_en: string | null;
   starts_on: string | null;
   ends_on: string | null;
   source: string;

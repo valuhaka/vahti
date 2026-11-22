@@ -1,6 +1,6 @@
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { levelOf, LEVELS } from '../levels.ts';
-import type { Choice, Party, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
+import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, meetingPath, peoplePath, personPath, regionPath } from './layout.ts';
 
@@ -199,6 +199,13 @@ ${person.seats.some((s) => s.source === 'ballots') && html`<p class="muted">${p.
 </section>`;
 }
 
+/** The group's name in the page's language; Finnish is the default and the fallback. */
+function groupName(span: PartySpan, locale: Locale): string | null {
+  if (locale === 'sv' && span.group_name_sv) return span.group_name_sv;
+  if (locale === 'en' && span.group_name_en) return span.group_name_en;
+  return span.group_name;
+}
+
 function partiesSection(person: Person, locale: Locale): SafeHtml | false {
   const p = getDictionary(locale).person;
   if (person.parties.length < 2 && !person.parties.some((s) => s.group_name)) return false;
@@ -211,7 +218,7 @@ function partiesSection(person: Person, locale: Locale): SafeHtml | false {
 </thead>
 <tbody>
 ${person.parties.map(
-  (s) => html`<tr${s.ends_on !== null ? html` class="former"` : ''}><td>${partyLabel(s.party, locale)}</td><td>${s.group_name ?? html`<span class="muted">–</span>`}</td><td>${period(s, locale)}</td></tr>\n`,
+  (s) => html`<tr${s.ends_on !== null ? html` class="former"` : ''}><td>${partyLabel(s.party, locale)}</td><td>${groupName(s, locale) ?? html`<span class="muted">–</span>`}</td><td>${period(s, locale)}</td></tr>\n`,
 )}</tbody>
 </table>
 </div>

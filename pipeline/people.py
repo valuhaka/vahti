@@ -160,13 +160,19 @@ def party_alias(text: str | None) -> str:
 
 class PartyBook:
     """party rows by every alias in parties.yaml. ``resolve`` adds a party
-    that is written in a way it does not know."""
+    that is written in a way it does not know; ``resolve_group`` (Eduskunta
+    parliamentary groups, in any language) never does."""
 
     def __init__(self, db: Connection, path: Path = PARTIES_YAML) -> None:
         self.db = db
         self.by_alias: dict[str, int] = {}
+        # (folded words, party id): names that identify a party inside a longer
+        # text, e.g. 'kokoomuksen' in 'Kansallisen kokoomuksen eduskuntaryhmä'.
+        self.keywords: list[tuple[str, int]] = []
+        self.known_slugs: set[str] = set()
         config = yaml.safe_load(path.read_text()) or {}
         for p in config.get("parties", []):
+            self.known_slugs.add(p["slug"])
             pid = self._upsert(
                 p["slug"],
                 p["name_fi"],
@@ -185,6 +191,17 @@ class PartyBook:
             ]:
                 if alias:
                     self.by_alias.setdefault(party_alias(alias), pid)
+            for word in [
+                p["name_fi"],
+                p.get("name_sv"),
+                p.get("name_en"),
+                *p.get("aliases", []),
+                *p.get("group_words", []),
+            ]:
+                folded = fold(word)
+                if len(folded) >= 4:
+                    self.keywords.append((folded, pid))
+        self.keywords.sort(key=lambda kw: -len(kw[0]))
         for row in db.execute("SELECT id, slug FROM party"):
             self.by_alias.setdefault(party_alias(row[1]), row[0])
 
@@ -198,12 +215,60 @@ class PartyBook:
             (slug, name_fi, name_sv, name_en, abbr_fi, abbr_sv),
         ).fetchone()[0]
 
-    def resolve(self, written: str | None) -> int | None:
+    def known(self, written: str | None) -> int | None:
+        """A party from parties.yaml: by alias, else by a party's name inside
+        the text ('Parliamentary Group of the National Coalition Party')."""
         alias = party_alias(written)
         if not alias:
             return None
         if alias in self.by_alias:
             return self.by_alias[alias]
+        return self._by_keyword(written)
+
+    def _by_keyword(self, written: str | None) -> int | None:
+        text = f" {fold(written)} "
+        for words, pid in self.keywords:
+            if f" {words} " in text:
+                return pid
+        return None
+
+    def resolve_group(self, *texts: str | None) -> int | None:
+        """The party of an Eduskunta parliamentary group, from its code or its
+        name in any language. Never adds a party: a group name is not one."""
+        for text in texts:
+            pid = self.known(text)
+            if pid is not None:
+                return pid
+        return None
+
+    def fold_unknown(self) -> int:
+        """Move people off parties that were added from text naming a known
+        party (an older import added English group names as parties), and
+        delete those rows. Returns how many were folded."""
+        rows = self.db.execute("SELECT id, slug, name_fi FROM party").fetchall()
+        folded = 0
+        for pid, slug, name in rows:
+            if slug in self.known_slugs:
+                continue
+            target = self._by_keyword(name)
+            if target is None or target == pid:
+                continue
+            for table in ("person", "party_membership", "membership"):
+                self.db.execute(
+                    f"UPDATE {table} SET party_id = ? WHERE party_id = ?", (target, pid)
+                )
+            self.db.execute("DELETE FROM party WHERE id = ?", (pid,))
+            self.by_alias = {a: (target if p == pid else p) for a, p in self.by_alias.items()}
+            folded += 1
+        return folded
+
+    def resolve(self, written: str | None) -> int | None:
+        alias = party_alias(written)
+        if not alias:
+            return None
+        known = self.known(written)
+        if known is not None:
+            return known
         slug = slugify(alias)
         name = (written or "").strip()
         row = self.db.execute("SELECT id FROM party WHERE slug = ?", (slug,)).fetchone()
@@ -695,6 +760,9 @@ def update(db: Connection) -> dict[str, int]:
     from ballots. Offline and idempotent. Commits."""
     parties = PartyBook(db)
     stats: dict[str, int] = {}
+    folded = parties.fold_unknown()
+    if folded:
+        stats["parties_folded"] = folded
     for part in (
         link_eduskunta_ballots(db, parties),
         link_council_ballots(db, parties),
@@ -753,6 +821,11 @@ class Span:
     code: str | None = None
     role: str | None = None
     current: bool = False
+    # The same span in the Swedish and English documents, when read.
+    name_sv: str | None = None
+    name_en: str | None = None
+    role_sv: str | None = None
+    role_en: str | None = None
 
 
 @dataclass
@@ -929,7 +1002,9 @@ def save_member(db: Connection, m: Member, parties: PartyBook, today: str | None
     """Insert or update one MP and replace their Eduskunta-sourced rows."""
     today = today or dt.date.today().isoformat()
     pid = find_by_identifier(db, "eduskunta", m.number)
-    group_party = [(g, parties.resolve(g.code) or parties.resolve(g.name)) for g in m.groups]
+    group_party = [
+        (g, parties.resolve_group(g.code, g.name, g.name_sv, g.name_en)) for g in m.groups
+    ]
     current_party = next(
         (
             p
@@ -976,9 +1051,10 @@ def save_member(db: Connection, m: Member, parties: PartyBook, today: str | None
     for g, party_id in group_party:
         if party_id:
             db.execute(
-                "INSERT INTO party_membership (person_id, party_id, group_name, starts_on, ends_on,"
-                " source) VALUES (?, ?, ?, ?, ?, 'eduskunta')",
-                (pid, party_id, g.name, g.starts_on, g.ends_on),
+                "INSERT INTO party_membership (person_id, party_id, group_name, group_name_sv,"
+                " group_name_en, starts_on, ends_on, source)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'eduskunta')",
+                (pid, party_id, g.name, g.name_sv, g.name_en, g.starts_on, g.ends_on),
             )
 
     def party_on(day: str | None) -> int | None:
@@ -1038,13 +1114,15 @@ def save_member(db: Connection, m: Member, parties: PartyBook, today: str | None
             t.ends_on,
         )
     for c in m.committees:
+        if not (c.name or c.name_sv or c.name_en):
+            continue
         insert(
             "parliament",
             org_id,
             org_fi,
             org_sv,
-            c.name,
-            None,
+            c.name or c.name_sv or c.name_en,
+            c.name_sv,
             role_code(c.role),
             c.role,
             None,
@@ -1058,9 +1136,9 @@ def save_member(db: Connection, m: Member, parties: PartyBook, today: str | None
             None,
             "Valtioneuvosto",
             "Statsrådet",
-            g.role or "Valtioneuvosto",
-            None,
-            role_code(g.role),
+            g.role or g.role_sv or g.role_en or "Valtioneuvosto",
+            g.role_sv,
+            role_code(g.role or g.role_sv or g.role_en),
             g.name,
             None,
             party_on(g.starts_on if g.ends_on else None),
@@ -1096,25 +1174,84 @@ def member_rows(client, base_url: str = EDUSKUNTA_API, per_page: int = 100) -> I
         page += 1
 
 
+LANGUAGE_MARKERS = {
+    "fi": ("eduskuntaryhma", "vaalipiiri", "valiokunta"),
+    "sv": ("riksdagsgrupp", "valkrets", "utskott"),
+    "en": ("parliamentary group", "electoral district", "committee", "constituency"),
+}
+
+
+def xml_language(member: Member) -> str | None:
+    """'fi', 'sv' or 'en' from the words in a member's group, constituency
+    and committee names; None when they say nothing."""
+    text = " ".join(
+        fold(s.name) for s in (*member.groups, *member.constituencies, *member.committees) if s.name
+    )
+    scores = {lang: sum(text.count(w) for w in words) for lang, words in LANGUAGE_MARKERS.items()}
+    best = max(scores, key=lambda lang: scores[lang])
+    return best if scores[best] > 0 else None
+
+
+def _align(base: list[Span], other: list[Span], lang: str) -> None:
+    """Copy names from the same spans in another language's document: the
+    documents list them in the same order."""
+    if len(base) != len(other):
+        return
+    for b, o in zip(base, other, strict=True):
+        setattr(b, f"name_{lang}", o.name)
+        setattr(b, f"role_{lang}", o.role)
+
+
 def member_from_row(row: dict) -> Member | None:
-    """A Member from a MemberOfParliament row: the XML when readable, else
-    the plain columns (personId, firstname, lastname, party)."""
-    xml = row.get("XmlDataFi") or row.get("XmlData")
-    member = parse_member_xml(xml) if xml else None
-    if member is not None:
-        return member
-    number = str(row.get("personId") or "").strip()
-    family = str(row.get("lastname") or "").strip()
+    """A Member from a MemberOfParliament row: the XML documents when
+    readable (Finnish first, with Swedish and English names alongside),
+    else the plain columns (personId, firstname, lastname, party).
+
+    Each document's language is read from its words rather than trusted
+    from the column name, so a Finnish name is never taken from an English
+    document. Names only found in another language leave the Finnish one
+    empty."""
+    columns = {str(k).lower(): v for k, v in row.items()}
+    parsed: dict[str, Member] = {}
+    for column in ("xmldatafi", "xmldata", "xmldatasv", "xmldataen"):
+        xml = columns.get(column)
+        member = parse_member_xml(xml) if xml else None
+        if member is None:
+            continue
+        lang = xml_language(member) or {"xmldatasv": "sv", "xmldataen": "en"}.get(column, "fi")
+        parsed.setdefault(lang, member)
+    base = parsed.get("fi") or parsed.get("sv") or parsed.get("en")
+    if base is not None:
+        for lang in ("sv", "en"):
+            other = parsed.get(lang)
+            if other is None:
+                continue
+            for field_name in ("groups", "constituencies", "committees", "government"):
+                _align(getattr(base, field_name), getattr(other, field_name), lang)
+        if "fi" not in parsed:
+            # Structure from another language; keep its names only as translations.
+            lang = "sv" if base is parsed.get("sv") else "en"
+            for field_name in ("groups", "constituencies", "committees", "government"):
+                for s in getattr(base, field_name):
+                    setattr(s, f"name_{lang}", s.name)
+                    setattr(s, f"role_{lang}", s.role)
+                    s.name = None
+                    if field_name == "government":
+                        s.role = None
+        return base
+    number = str(columns.get("personid") or "").strip()
+    family = str(columns.get("lastname") or "").strip()
     if not number or not family:
         return None
-    first = str(row.get("firstname") or "").strip() or None
-    party = str(row.get("party") or "").strip() or None
+    first = str(columns.get("firstname") or "").strip() or None
+    party = str(columns.get("party") or "").strip() or None
     return Member(
         number=number,
         family_name=family,
         given_names=first,
         calling_name=first,
-        groups=[Span(party, None, None, code=party, current=True)] if party else [],
+        # The party column's language is not known: keep it as a code only.
+        groups=[Span(None, None, None, code=party, current=True)] if party else [],
     )
 
 

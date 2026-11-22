@@ -379,3 +379,89 @@ def test_role_codes(text, code):
 def test_yaml_files_load():
     assert Path(people.PEOPLE_YAML).exists()
     assert people.apply_overrides  # people.yaml with an empty list is valid
+
+
+def _translated(xml: str, lang: str) -> str:
+    """member_9001.xml with its group, constituency, committee and ministry
+    names in Swedish or English, as the XmlDataSv / XmlDataEn documents give."""
+    names = {
+        "sv": [("Kansallisen kokoomuksen eduskuntaryhmä", "Samlingspartiets riksdagsgrupp"),
+               ("Sinisten eduskuntaryhmä", "Blå framtids riksdagsgrupp"),
+               ("Pirkanmaan vaalipiiri", "Birkalands valkrets"),
+               ("Hämeen vaalipiiri", "Tavastlands valkrets"),
+               ("Valtiovarainvaliokunta", "Finansutskottet"),
+               ("Liikenne- ja viestintäministeri", "Kommunikationsminister")],
+        "en": [("Kansallisen kokoomuksen eduskuntaryhmä",
+                "Parliamentary Group of the National Coalition Party"),
+               ("Sinisten eduskuntaryhmä", "Blue Reform Parliamentary Group"),
+               ("Pirkanmaan vaalipiiri", "Electoral District of Pirkanmaa"),
+               ("Hämeen vaalipiiri", "Electoral District of Häme"),
+               ("Valtiovarainvaliokunta", "Finance Committee"),
+               ("Liikenne- ja viestintäministeri", "Minister of Transport and Communications")],
+    }[lang]  # fmt: skip
+    for fi, other in names:
+        xml = xml.replace(fi, other)
+    return xml
+
+
+def test_roster_names_are_finnish_with_translations(tmp_path):
+    xml = (EDU / "member_9001.xml").read_text()
+    row = {"personId": "9001", "lastname": "Esimerkki", "firstname": "Aino",
+           "XmlDataEn": _translated(xml, "en"), "XmlDataSv": _translated(xml, "sv"),
+           "XmlDataFi": xml}  # fmt: skip
+    m = people.member_from_row(row)
+    assert [(g.name, g.name_sv, g.name_en) for g in m.groups][0] == (
+        "Kansallisen kokoomuksen eduskuntaryhmä",
+        "Samlingspartiets riksdagsgrupp",
+        "Parliamentary Group of the National Coalition Party",
+    )
+    assert m.committees[0].name_sv == "Finansutskottet"
+
+    # An English document in the Finnish column is recognised as English:
+    # no Finnish names are taken from it, and the parties still resolve.
+    english_only = {
+        "personId": "9001",
+        "lastname": "Esimerkki",
+        "XmlDataFi": _translated(xml, "en"),
+    }
+    m = people.member_from_row(english_only)
+    assert [g.name for g in m.groups] == [None, None]
+    assert m.groups[0].name_en == "Parliamentary Group of the National Coalition Party"
+
+    db = Index(tmp_path / "vahti.sqlite").db
+    book = people.PartyBook(db)
+    pid = people.save_member(db, m, book)
+    rows = db.execute(
+        "SELECT pa.slug, pm.group_name, pm.group_name_en FROM party_membership pm"
+        " JOIN party pa ON pa.id = pm.party_id WHERE pm.person_id = ? ORDER BY pm.starts_on",
+        (pid,),
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("sin", None, "Blue Reform Parliamentary Group"),
+        ("kok", None, "Parliamentary Group of the National Coalition Party"),
+    ]
+    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == 12  # only parties.yaml
+
+
+def test_group_names_never_become_parties(tmp_path):
+    db = Index(tmp_path / "vahti.sqlite").db
+    book = people.PartyBook(db)
+    kok = book.resolve("kok")
+    for text in (
+        "Parliamentary Group of the National Coalition Party",
+        "Kansallisen kokoomuksen eduskuntaryhmä",
+        "Samlingspartiets riksdagsgrupp",
+    ):
+        assert book.resolve_group(None, text) == kok, text  # fmt: skip
+    assert book.resolve_group("xyz", "Some Unknown Group") is None
+    # A party an older import added from an English group name is folded back.
+    bad = book._upsert("parliamentary-group-of-the-finns-party",
+                       "Parliamentary Group of the Finns Party", None, None, "X", None)  # fmt: skip
+    pid = people.create_person(db, ("eduskunta", "1"), family_name="Koe", source="eduskunta",
+                               party_id=bad)  # fmt: skip
+    stats = people.update(db)
+    assert stats["parties_folded"] == 1
+    slug = db.execute(
+        "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (pid,)
+    ).fetchone()[0]
+    assert slug == "ps"

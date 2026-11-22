@@ -371,8 +371,12 @@ export async function listPeople(db: SqlClient): Promise<Person[]> {
     const { person_id, party_id, ...seat } = r;
     people.get(Number(person_id))?.seats.push({ ...seat, party: party(party_id) });
   }
+  const translated = await db.hasColumn('party_membership', 'group_name_sv');
   for (const r of await db.all<Omit<PartySpan, 'party'> & { person_id: number; party_id: number }>(
-    'SELECT person_id, party_id, group_name, starts_on, ends_on, source FROM party_membership',
+    `SELECT person_id, party_id, group_name,
+            ${translated ? 'group_name_sv, group_name_en' : 'NULL AS group_name_sv, NULL AS group_name_en'},
+            starts_on, ends_on, source
+       FROM party_membership`,
   )) {
     const { person_id, party_id, ...span } = r;
     const p = party(party_id);

@@ -461,8 +461,8 @@ describe('representative page', () => {
       },
     ],
     parties: [
-      { party: kok, group_name: 'Kansallisen kokoomuksen eduskuntaryhmä', starts_on: '2017-06-01', ends_on: null, source: 'eduskunta' },
-      { party: sin, group_name: 'Sinisten eduskuntaryhmä', starts_on: '2015-04-20', ends_on: '2017-05-31', source: 'eduskunta' },
+      { party: kok, group_name: 'Kansallisen kokoomuksen eduskuntaryhmä', group_name_sv: 'Samlingspartiets riksdagsgrupp', group_name_en: 'Parliamentary Group of the National Coalition Party', starts_on: '2017-06-01', ends_on: null, source: 'eduskunta' },
+      { party: sin, group_name: 'Sinisten eduskuntaryhmä', group_name_sv: null, group_name_en: null, starts_on: '2015-04-20', ends_on: '2017-05-31', source: 'eduskunta' },
     ],
     ballot_count: 2,
   };
@@ -520,6 +520,8 @@ describe('representative page', () => {
     assert.match(page, /<td><a href="\/eduskunta\/">Eduskunta: Valtiovarainvaliokunta<\/a><\/td>\n<td>Varapuheenjohtaja<\/td>/);
     assert.match(page, /<td>Valtioneuvosto<\/td>\n<td>Liikenne- ja viestintäministeri \(Esimerkin hallitus\)<\/td>/);
     assert.match(page, /<td>Sinisten eduskuntaryhmä<\/td>/);
+    assert.match(page, /<td>Kansallisen kokoomuksen eduskuntaryhmä<\/td>/);
+    assert.doesNotMatch(page, /Parliamentary Group/);
     assert.match(page, /<dt>Kirjoitettu myös<\/dt><dd>Maria Esimerkki<\/dd>/);
     assert.match(page, /<dt>Eduskunnan henkilönumero<\/dt><dd>9001<\/dd>/);
     assert.match(page, /<code>6f1c1a52-0000-5000-8000-000000000007<\/code>/);
@@ -542,9 +544,13 @@ describe('representative page', () => {
     assert.match(sv, /<p>Samlingspartiet \(SAML\)<\/p>/);
     assert.match(sv, /<p>Riksdagen, Birkalands valkrets<\/p>/);
     assert.match(sv, /<td>Vice ordförande<\/td>/);
+    assert.match(sv, /<td>Samlingspartiets riksdagsgrupp<\/td>/);
+    // Without a Swedish name the Finnish one is shown.
+    assert.match(sv, /<td>Sinisten eduskuntaryhmä<\/td>/);
     const en = renderPerson('en', { person: aino, ballots: [] });
     assert.match(en, /<p>National Coalition Party \(KOK\)<\/p>/);
     assert.match(en, /No votes have been collected yet\./);
+    assert.match(en, /<td>Parliamentary Group of the National Coalition Party<\/td>/);
     assert.match(en, /<option value="">All bodies<\/option>/);
   });
 
