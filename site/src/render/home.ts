@@ -118,7 +118,6 @@ ${
   areas.length > 0 &&
   html`<div class="finder">
 <h2>${t.home.areaHeading}</h2>
-<p>${t.home.areaText}</p>
 ${regionSelect(areas, ALL, locale)}
 </div>
 `
@@ -131,7 +130,6 @@ function personFinder(locale: Locale): SafeHtml {
   const t = getDictionary(locale).home;
   return html`<form class="finder" role="search" method="get" action="${peoplePath(locale)}">
 <h2>${t.personHeading}</h2>
-<p>${t.personText}</p>
 <label for="person-q">${t.personLabel}</label>
 <div class="search-row">
 <input type="search" id="person-q" name="q" autocomplete="name">
@@ -152,7 +150,6 @@ ${LEVELS.map((l) => {
   const votes = data.votes.filter((v) => slugs.has(v.organisation_slug)).length;
   return html`<li><a class="level-card" href="${levelPath(locale, l)}">
 <span class="level-name">${t.levels[l].name}</span>
-<span class="level-desc">${t.levels[l].desc}</span>
 <span class="level-meta">${
     slugs.size === 0
       ? html`<span class="soon">${t.levels.comingSoon}</span>`
@@ -253,7 +250,6 @@ ${home && meetingRows.length > shownMeetings.length && html`<p class="note">${t.
     top = html`<section class="band hero-band" aria-labelledby="hero-heading">
 <div class="container">
 <h1 id="hero-heading">${t.home.title}</h1>
-<p class="lead">${t.home.intro}</p>
 ${finders(data, locale)}
 </div>
 </section>
@@ -261,16 +257,6 @@ ${levelCards(data, locale)}`;
   } else {
     const levelName = level && t.levels[level].name;
     const title = scope.kind === 'region' ? localisedName(scope.region, locale) : (levelName ?? '');
-    const intro =
-      scope.kind === 'level'
-        ? emptyLevel
-          ? t.levels.empty
-          : parliament
-            ? t.parliament.intro
-            : t.levels[scope.level].desc
-        : parliament
-          ? t.parliament.intro
-          : null;
     if (scope.kind === 'region' && level) {
       breadcrumbs = [{ href: levelPath(locale, level), label: t.levels[level].name }, { href: '', label: title }];
     } else {
@@ -279,8 +265,8 @@ ${levelCards(data, locale)}`;
     const picker = hasPicker && regionSelect(data.regions, scope, locale);
     top = html`<section class="page-head" aria-labelledby="hero-heading">
 <div class="page-head-text">
-${scope.kind === 'region' && levelName && html`<p class="eyebrow">${levelName}</p>\n`}<h1 id="hero-heading">${title}</h1>
-${intro && html`<p class="lead">${intro}</p>\n`}${data.overview && !emptyLevel && figures(meetingRows.length, voteRows.length, locale)}
+<h1 id="hero-heading">${title}</h1>
+${emptyLevel && html`<p class="notice">${t.levels.empty}</p>\n`}${data.overview && !emptyLevel && figures(meetingRows.length, voteRows.length, locale)}
 </div>
 ${picker}
 </section>
@@ -296,7 +282,6 @@ ${votes}
 </section>
 <section id="meetings" aria-labelledby="meetings-heading">
 <h2 id="meetings-heading">${home ? t.meetings.latest : t.meetings.heading}</h2>
-<p>${parliament ? t.parliament.meetingsIntro : t.meetings.intro}</p>
 ${meetings}
 </section>`
 }`;

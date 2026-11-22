@@ -100,7 +100,7 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | For a voter: a search band with two finders, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then cards for the three levels with what each decides and how many votes it has, then the 10 latest votes as cards and the 10 latest meetings |
+| `/` | For a voter: a search band with two finders, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then cards for the three levels with how many votes each has, then the 10 latest votes as cards and the 10 latest meetings |
 | `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts and a region drop-down, then its 30 latest votes and every meeting. Eduskunta also gets the name search. A level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
@@ -152,7 +152,9 @@ entry underlined in blue, breadcrumbs on every page below the front page,
 blue links and buttons, and white panels with a soft shadow on a light grey
 page. Colours are tokens at the top of `static/style.css`; night mode
 redefines them. Vote results use green (yes), red (no) and greys (blank,
-absent), always next to the numbers. All styling is in `static/style.css`.
+absent), always next to the numbers. Text is light (300) and headings
+regular (400), with 500 for emphasis. Headings stand alone: no subtitle,
+tagline or intro line under them. All styling is in `static/style.css`.
 
 Night mode is the `night-mode` class on `<html>`. A small inline script in
 the head sets it before the first paint from the saved choice or the system
