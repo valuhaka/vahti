@@ -1,14 +1,9 @@
 import { formatDate, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import type { AgendaItem, MeetingSummary, VoteBallot, VoteSummary } from '../db/index.ts';
+import type { AgendaItem, MeetingSummary, Region, VoteBallot, VoteSummary } from '../db/index.ts';
+import { levelOf } from '../levels.ts';
 import { html, type SafeHtml } from './html.ts';
-import { layout, localePath, meetingPath } from './layout.ts';
-import { CHOICES, countText, reviewBadge, voteBlock, voteLabel, voteSubtitle } from './vote.ts';
-
-/** "Yes 20 · No 55 · Blank 4 · Absent –" */
-function countsLine(vote: VoteSummary, locale: Locale): string {
-  const t = getDictionary(locale).votes;
-  return CHOICES.map((c) => `${t[c]} ${countText(vote.counts[c], locale)}`).join(' · ');
-}
+import { layout, levelPath, meetingPath, regionPath, type Crumb } from './layout.ts';
+import { voteBlock, voteList } from './vote.ts';
 
 export interface MeetingData {
   meeting: MeetingSummary;
@@ -16,6 +11,8 @@ export interface MeetingData {
   /** The meeting's votes and their ballots; empty before step 3. */
   votes?: readonly VoteSummary[];
   ballots?: readonly VoteBallot[];
+  /** The meeting's organisation, for the breadcrumbs (level, region). */
+  region?: Region;
 }
 
 /** Link to a page of a PDF; browsers' built-in viewers honour #page=N. */
@@ -97,26 +94,41 @@ ${items.map((item) =>
   ),
 )}</ol>`;
 
-  const body = html`<p><a href="${localePath(locale)}">← ${t.back}</a></p>
-<h1>${title}</h1>
-<p>${org}. <a href="${meeting.source_url}" rel="external">${t.source}</a></p>
+  const level = data.region ? levelOf(data.region.kind) : null;
+  const breadcrumbs: Crumb[] = [
+    ...(level ? [{ href: levelPath(locale, level), label: dict.levels[level].name }] : []),
+    ...(data.region && !(level === 'parliament')
+      ? [{ href: regionPath(locale, data.region.slug), label: localisedName(data.region, locale) }]
+      : []),
+    { href: '', label: title },
+  ];
+
+  const body = html`<section class="page-head" aria-labelledby="meeting-heading">
+<div class="page-head-text">
+<p class="eyebrow">${org}</p>
+<h1 id="meeting-heading">${title}</h1>
+<p><a href="${meeting.source_url}" rel="external">${t.source}</a></p>
+</div>
+</section>
 ${
   votes.length > 0 &&
-  html`<h2>${dict.stats.votes} (${votes.length})</h2>
-<ul class="vote-index">
-${votes.map(
-  (v) =>
-    html`<li><a href="#v${v.id}">${voteLabel(v, ' · ')}</a>${voteSubtitle(v) && html` · ${voteSubtitle(v)}`} <span class="muted">${countsLine(v, locale)}</span>${reviewBadge(v, locale)}</li>\n`,
-)}</ul>`
+  html`<section aria-labelledby="votes-heading">
+<h2 id="votes-heading">${t.votesHeading} (${votes.length})</h2>
+${voteList(votes, locale, { place: false })}
+</section>`
 }
-<h2>${t.itemsHeading} (${items.length})</h2>
-${list}`;
+<section aria-labelledby="items-heading">
+<h2 id="items-heading">${t.itemsHeading} (${items.length})</h2>
+${list}
+</section>`;
 
   return layout({
     locale,
     title,
     body,
     scripts: filterable ? ['item-filter'] : [],
+    breadcrumbs,
+    section: level ?? undefined,
     pathFor: (l) => meetingPath(l, meeting.id),
   });
 }

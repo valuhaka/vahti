@@ -7,13 +7,14 @@
 export const fi = {
   site: {
     name: 'Vahti',
-    tagline: 'Miten valtuutetut äänestävät kunnissa ja hyvinvointialueilla',
+    tagline: 'Miten päättäjät äänestävät eduskunnassa, hyvinvointialueilla ja kunnissa',
   },
   nav: {
     skipToContent: 'Siirry sisältöön',
     language: 'Kieli',
     main: 'Päävalikko',
-    meetings: 'Kokoukset',
+    home: 'Etusivu',
+    breadcrumbs: 'Murupolku',
     people: 'Edustajat',
   },
   theme: {
@@ -21,21 +22,42 @@ export const fi = {
     toLight: 'Päivätila',
   },
   region: {
-    label: 'Alue',
-    all: 'Kaikki alueet',
+    label: 'Valitse alue',
+    placeholder: 'Valitse listasta',
   },
   levels: {
     label: 'Taso',
+    heading: 'Päätöksenteon tasot',
     comingSoon: 'tulossa',
     empty: 'Tämän tason tietoja ei ole vielä kerätty. Ne lisätään myöhemmin.',
-    parliament: { name: 'Eduskunta', all: 'Koko eduskunta' },
-    county: { name: 'Sote-alueet', all: 'Kaikki sote-alueet' },
-    municipality: { name: 'Kunnat', all: 'Kaikki kunnat' },
+    parliament: {
+      name: 'Eduskunta',
+      all: 'Koko eduskunta',
+      desc: 'Täysistuntojen äänestykset ja jokaisen kansanedustajan ääni.',
+    },
+    county: {
+      name: 'Hyvinvointialueet',
+      all: 'Kaikki hyvinvointialueet',
+      desc: 'Aluevaltuustot päättävät sosiaali- ja terveyspalveluista sekä pelastustoimesta.',
+    },
+    municipality: {
+      name: 'Kunnat',
+      all: 'Kaikki kunnat',
+      desc: 'Kunnanvaltuustot päättävät esimerkiksi kouluista, kaavoituksesta ja kunnan taloudesta.',
+    },
   },
   home: {
-    title: 'Äänestystulokset',
+    title: 'Miten päättäjäsi äänestävät?',
     intro:
-      'Vahti kokoaa kuntien ja hyvinvointialueiden pöytäkirjoista äänestykset ja sen, miten kukin valtuutettu äänesti. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
+      'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset yhteen paikkaan. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
+    areaHeading: 'Oma alue',
+    areaText: 'Valitse hyvinvointialue tai kunta, niin näet sen viimeisimmät äänestykset.',
+    personHeading: 'Oma edustaja',
+    personText:
+      'Hae kansanedustajaa tai valtuutettua nimellä ja katso, miten hän on äänestänyt.',
+    personLabel: 'Edustajan nimi',
+    search: 'Hae',
+    browsePeople: 'Selaa kaikkia edustajia',
   },
   parliament: {
     intro:
@@ -52,19 +74,17 @@ export const fi = {
   stats: {
     heading: 'Luvut',
     meetings: 'Kokoukset',
-    agendaItems: 'Asiakohdat (§)',
-    voteCandidates: 'Mahdolliset äänestykset',
     votes: 'Äänestykset',
   },
   meetings: {
     heading: 'Kokoukset',
-    intro:
-      'Kunkin kokouksen pöytäkirja on jaettu asiakohtiin (§). Hakusanojen perusteella merkityt kohdat voivat sisältää äänestyksen; niitä ei ole vielä tarkistettu.',
+    latest: 'Viimeisimmät kokoukset',
+    latestNote: 'Kaikki kokoukset löytyvät tason ja alueen sivuilta.',
+    intro: 'Avaa kokous nähdäksesi sen asiakohdat ja äänestykset.',
     empty: 'Kokouksia ei ole vielä kerätty.',
     date: 'Päivämäärä',
     body: 'Toimielin',
     items: 'Asiakohdat',
-    candidates: 'Mahdolliset äänestykset',
     votes: 'Äänestykset',
     statusMinutes: 'Pöytäkirja',
     statusUnchecked: 'Tarkastamaton pöytäkirja',
@@ -72,7 +92,7 @@ export const fi = {
   },
   meeting: {
     title: 'Kokous',
-    back: 'Kaikki kokoukset',
+    votesHeading: 'Äänestykset tässä kokouksessa',
     source: 'Kokous julkaisijan sivulla',
     itemsHeading: 'Asiakohdat',
     noItems: 'Pöytäkirjaa ei ole vielä jaettu asiakohtiin.',
@@ -133,7 +153,7 @@ export const fi = {
   },
   votes: {
     heading: 'Viimeisimmät äänestykset',
-    intro: 'Äänestykset poimitaan pöytäkirjoista automaattisesti ja tarkistetaan: nimettyjen äänten on täsmättävä ilmoitettuihin lukuihin, ja lainauksen on löydyttävä pöytäkirjasta. Tarkistuksesta läpi menemättömät on merkitty.',
+    intro: 'Äänestykset poimitaan pöytäkirjoista automaattisesti ja tarkistetaan. Jos tarkistus ei mennyt läpi, äänestys on merkitty tarkistettavaksi.',
     meeting: 'Kokous',
     ballots: 'Nimetyt äänet',
     ballotsMissing: 'Pöytäkirjassa ei ole nimettyjä ääniä.',
@@ -158,6 +178,7 @@ export const fi = {
   },
   footer: {
     sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin sekä eduskunnan avoimeen dataan.',
+    code: 'Lähdekoodi',
   },
 } as const;
 

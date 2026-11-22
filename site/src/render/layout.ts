@@ -1,5 +1,5 @@
 import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
-import { LEVEL_SEGMENT, type Level } from '../levels.ts';
+import { LEVELS, LEVEL_SEGMENT, type Level } from '../levels.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
@@ -66,6 +66,15 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   ...Object.values(LEVEL_SEGMENT),
 ];
 
+/** One step of the breadcrumb trail; the last one is the current page and is not linked. */
+export interface Crumb {
+  href: string;
+  label: string;
+}
+
+/** Which main menu entry a page belongs to. */
+export type Section = 'home' | Level | 'people';
+
 interface LayoutProps {
   locale: Locale;
   title: string;
@@ -74,6 +83,13 @@ interface LayoutProps {
   scripts?: readonly string[];
   /** This page's path in any locale, for the language switcher; defaults to the home page. */
   pathFor?: (locale: Locale) => string;
+  /**
+   * The trail above the page content, without the front page (it is added).
+   * The last crumb is the page itself. Leave it out on the front page.
+   */
+  breadcrumbs?: readonly Crumb[];
+  /** The menu entry to mark as current; by default worked out from the page's path. */
+  section?: Section;
 }
 
 /**
@@ -88,9 +104,46 @@ try {
 } catch (e) {}
 </script>`);
 
-export function layout({ locale, title, body, scripts = [], pathFor = localePath }: LayoutProps): string {
+/** The source code, linked from the footer. */
+const REPOSITORY = 'https://github.com/valuhaka/vahti';
+
+/** The menu entry a page path belongs to, when the caller does not say. */
+function sectionOf(locale: Locale, path: string): Section | null {
+  if (path === localePath(locale)) return 'home';
+  if (path.startsWith(peoplePath(locale))) return 'people';
+  return LEVELS.find((l) => path === levelPath(locale, l)) ?? null;
+}
+
+function breadcrumbTrail(locale: Locale, crumbs: readonly Crumb[]): SafeHtml {
+  const t = getDictionary(locale).nav;
+  const all = [{ href: localePath(locale), label: t.home }, ...crumbs];
+  return html`<nav class="breadcrumbs" aria-label="${t.breadcrumbs}">
+<ol>
+${all.map((c, i) =>
+  i === all.length - 1
+    ? html`<li><span aria-current="page">${c.label}</span></li>\n`
+    : html`<li><a href="${c.href}">${c.label}</a></li>\n`,
+)}</ol>
+</nav>`;
+}
+
+export function layout({
+  locale,
+  title,
+  body,
+  scripts = [],
+  pathFor = localePath,
+  breadcrumbs = [],
+  section,
+}: LayoutProps): string {
   const t = getDictionary(locale);
   const allScripts = ['theme', ...scripts];
+  const current = section ?? sectionOf(locale, pathFor(locale));
+  const menu: [Section, string, string][] = [
+    ['home', localePath(locale), t.nav.home],
+    ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
+    ['people', peoplePath(locale), t.nav.people],
+  ];
   const page = html`<!doctype html>
 <html lang="${LOCALE_TAGS[locale]}">
 <head>
@@ -99,36 +152,53 @@ export function layout({ locale, title, body, scripts = [], pathFor = localePath
 <meta name="description" content="${t.site.tagline}">
 <title>${title} · ${t.site.name}</title>
 ${THEME_BOOT}
+<link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
 ${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(l)}">\n`)}${allScripts.map(
     (s) => html`<script type="module" src="/assets/${s}.js"></script>\n`,
   )}</head>
 <body>
 <a class="skip" href="#main">${t.nav.skipToContent}</a>
-<header id="main-header">
-<div class="header-inner">
-<ul class="languages abs-left" aria-label="${t.nav.language}">
+<header class="site-header">
+<div class="header-top">
+<div class="container">
+<a class="brand" href="${localePath(locale)}"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-name">${
+    t.site.name
+  }</span><span class="brand-tagline">${t.site.tagline}</span></a>
+<div class="header-tools">
+<ul class="languages" aria-label="${t.nav.language}">
 ${LOCALES.map(
   (l) =>
     html`<li><a href="${pathFor(l)}" lang="${l}" hreflang="${l}"${
       l === locale ? raw(' aria-current="page"') : ''
     }>${LOCALE_NAMES[l]}</a></li>\n`,
 )}</ul>
-<nav aria-label="${t.nav.main}">
-<a href="${localePath(locale)}">${t.site.name}</a>
-<a href="${localePath(locale)}#meetings">${t.nav.meetings}</a>
-<a href="${peoplePath(locale)}">${t.nav.people}</a>
-</nav>
-<button type="button" id="theme-toggle" class="icon-btn abs-right" hidden data-to-dark="${
-    t.theme.toDark
-  }" data-to-light="${t.theme.toLight}">${t.theme.toDark}</button>
+<button type="button" id="theme-toggle" class="text-btn" hidden data-to-dark="${t.theme.toDark}" data-to-light="${
+    t.theme.toLight
+  }">${t.theme.toDark}</button>
 </div>
+</div>
+</div>
+<nav class="main-nav" aria-label="${t.nav.main}">
+<div class="container">
+<ul>
+${menu.map(
+  ([key, href, label]) =>
+    html`<li><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
+)}</ul>
+</div>
+</nav>
 </header>
 <main id="main">
+${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
 ${body}
 </main>
-<footer>
+<footer class="site-footer">
+<div class="container">
+<p class="footer-brand"><span class="brand-mark" aria-hidden="true">V</span> ${t.site.name}</p>
 <p>${t.footer.sources}</p>
+<p><a href="${REPOSITORY}" rel="external">${t.footer.code}</a></p>
+</div>
 </footer>
 </body>
 </html>

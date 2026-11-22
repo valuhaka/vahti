@@ -1,6 +1,6 @@
 /**
  * The three levels of government the site covers, in display order:
- * Eduskunta (parliament), sote-alueet (wellbeing services counties) and
+ * Eduskunta (parliament), hyvinvointialueet (wellbeing services counties) and
  * kunnat (municipalities).
  *
  * A region (one organisation row) belongs to a level through

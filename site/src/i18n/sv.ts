@@ -4,13 +4,14 @@ import type { Dictionary } from './fi.ts';
 export const sv: Dictionary = {
   site: {
     name: 'Vahti',
-    tagline: 'Hur ledamöterna röstar i kommuner och välfärdsområden',
+    tagline: 'Hur beslutsfattarna röstar i riksdagen, välfärdsområdena och kommunerna',
   },
   nav: {
     skipToContent: 'Hoppa till innehållet',
     language: 'Språk',
     main: 'Huvudmeny',
-    meetings: 'Sammanträden',
+    home: 'Startsida',
+    breadcrumbs: 'Brödsmulor',
     people: 'Ledamöter',
   },
   theme: {
@@ -18,21 +19,42 @@ export const sv: Dictionary = {
     toLight: 'Ljust läge',
   },
   region: {
-    label: 'Område',
-    all: 'Alla områden',
+    label: 'Välj område',
+    placeholder: 'Välj i listan',
   },
   levels: {
     label: 'Nivå',
+    heading: 'Beslutsnivåer',
     comingSoon: 'kommer',
     empty: 'Uppgifter för den här nivån har inte samlats in ännu. De läggs till senare.',
-    parliament: { name: 'Riksdagen', all: 'Hela riksdagen' },
-    county: { name: 'Välfärdsområden', all: 'Alla välfärdsområden' },
-    municipality: { name: 'Kommuner', all: 'Alla kommuner' },
+    parliament: {
+      name: 'Riksdagen',
+      all: 'Hela riksdagen',
+      desc: 'Omröstningar i plenum och hur varje riksdagsledamot röstade.',
+    },
+    county: {
+      name: 'Välfärdsområden',
+      all: 'Alla välfärdsområden',
+      desc: 'Välfärdsområdesfullmäktige beslutar om social- och hälsovård och om räddningsväsendet.',
+    },
+    municipality: {
+      name: 'Kommuner',
+      all: 'Alla kommuner',
+      desc: 'Kommunfullmäktige beslutar till exempel om skolor, planläggning och kommunens ekonomi.',
+    },
   },
   home: {
-    title: 'Omröstningsresultat',
+    title: 'Hur röstar dina beslutsfattare?',
     intro:
-      'Vahti samlar omröstningarna i kommunernas och välfärdsområdenas protokoll och visar hur varje ledamot röstade. Varje resultat länkar till det ursprungliga protokollet.',
+      'Vahti samlar omröstningarna i riksdagen, välfärdsområdena och kommunerna på ett ställe. Varje resultat länkar till det ursprungliga protokollet.',
+    areaHeading: 'Ditt område',
+    areaText: 'Välj ett välfärdsområde eller en kommun för att se de senaste omröstningarna där.',
+    personHeading: 'Din representant',
+    personText:
+      'Sök en riksdagsledamot eller fullmäktigeledamot med namn och se hur hen har röstat.',
+    personLabel: 'Representantens namn',
+    search: 'Sök',
+    browsePeople: 'Bläddra bland alla ledamöter',
   },
   parliament: {
     intro:
@@ -49,19 +71,17 @@ export const sv: Dictionary = {
   stats: {
     heading: 'Siffror',
     meetings: 'Sammanträden',
-    agendaItems: 'Ärenden (§)',
-    voteCandidates: 'Möjliga omröstningar',
     votes: 'Omröstningar',
   },
   meetings: {
     heading: 'Sammanträden',
-    intro:
-      'Protokollet från varje sammanträde är uppdelat i ärenden (§). Ärenden som markerats utifrån sökord kan innehålla en omröstning; de har ännu inte granskats.',
+    latest: 'Senaste sammanträden',
+    latestNote: 'Alla sammanträden finns på nivåns och områdets sidor.',
+    intro: 'Öppna ett sammanträde för att se dess ärenden och omröstningar.',
     empty: 'Inga sammanträden har samlats in ännu.',
     date: 'Datum',
     body: 'Organ',
     items: 'Ärenden',
-    candidates: 'Möjliga omröstningar',
     votes: 'Omröstningar',
     statusMinutes: 'Protokoll',
     statusUnchecked: 'Ojusterat protokoll',
@@ -69,7 +89,7 @@ export const sv: Dictionary = {
   },
   meeting: {
     title: 'Sammanträde',
-    back: 'Alla sammanträden',
+    votesHeading: 'Omröstningar vid sammanträdet',
     source: 'Sammanträdet på utgivarens webbplats',
     itemsHeading: 'Ärenden',
     noItems: 'Protokollet har ännu inte delats upp i ärenden.',
@@ -130,7 +150,7 @@ export const sv: Dictionary = {
   },
   votes: {
     heading: 'Senaste omröstningar',
-    intro: 'Omröstningarna plockas automatiskt ur protokollen och kontrolleras: de namngivna rösterna ska stämma med de angivna siffrorna, och citatet ska finnas i protokollet. De som inte klarade kontrollen är märkta.',
+    intro: 'Omröstningarna plockas automatiskt ur protokollen och kontrolleras. Om kontrollen inte gick igenom är omröstningen märkt för granskning.',
     meeting: 'Sammanträde',
     ballots: 'Namngivna röster',
     ballotsMissing: 'Protokollet har inga namngivna röster.',
@@ -155,5 +175,6 @@ export const sv: Dictionary = {
   },
   footer: {
     sources: 'Uppgifterna bygger på kommunernas och välfärdsområdenas offentliga protokoll och på riksdagens öppna data.',
+    code: 'Källkod',
   },
 };

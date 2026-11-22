@@ -100,11 +100,11 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | A small hero (title, intro, region drop-down, counts of meetings, agenda items, possible votes and votes), then the 30 latest votes with their yes/no/blank/absent counts, each linking to the vote on its meeting page, then every collected meeting with its number of agenda items, possible votes and votes |
-| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | The same page for one level (Eduskunta, Sote-alueet, Kunnat); a level with no regions yet says its data is coming |
-| `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`; the region drop-down in the hero links these |
+| `/` | For a voter: a search band with two finders, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then cards for the three levels with what each decides and how many votes it has, then the 10 latest votes as cards and the 10 latest meetings |
+| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts and a region drop-down, then its 30 latest votes and every meeting. Eduskunta also gets the name search. A level with no regions yet says its data is coming |
+| `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
-| `/meetings/{id}/` | The meeting's votes with their counts, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, named ballots by choice; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
+| `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, named ballots by choice; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
 Before that has run, the meetings are listed with zero items. Possible votes
@@ -112,44 +112,50 @@ are keyword matches, not checked results, and the pages say so. "Show only
 possible votes" on a meeting page is a small progressive enhancement
 (`src/client/item-filter.ts`).
 
-The latest-votes table shows rows with `vote.status = 'valid'`. The `vote`
-table arrives with build step 5, so until then it says no results are
-published.
+A vote card gives the date and body, the agenda item (linking to the vote
+on its meeting page), the result in words, a bar with one segment per
+choice, and the yes / no / blank / absent counts. Votes that failed a
+check are listed too, marked "to check".
 
 ## Regions
 
 Each row of `organisation` is a region: it gets a page at its `slug` and an
 entry in the drop-down, so a new municipality or county appears once the
-pipeline has collected it, with no site change. "All regions" (the home
-page) is added to the drop-down once there is more than one. The drop-down
+pipeline has collected it, with no site change. The drop-down
 opens the chosen page with a few lines of `src/client/region-select.ts`;
 without JavaScript the same choices are shown as links. The build stops if
 a slug clashes with another path (`meetings`, `assets`, `sv`, `en`, `fi`).
 
 ## Levels
 
-The site covers three levels, in this order: Eduskunta, sote-alueet
+The site covers three levels, in this order: Eduskunta, hyvinvointialueet
 (wellbeing services counties) and kunnat (municipalities). `src/levels.ts`
 maps `organisation.kind` to a level: `parliament`, `county` and
-`municipality`. Tabs at the top of the hero link the level pages; the
-current one is underlined, and a level with no regions yet is marked
-"coming soon" and its page shows only that notice.
+`municipality`. The levels are entries of the main menu, between the front
+page and the representatives; a level page, its region pages and its
+meetings mark their level as current. On the front page each level also
+has a card, marked "coming soon" while it has no regions.
 
-The drop-down follows the page: on the home page it groups every region by
-level, and on a level or region page it lists that level's regions, with
-"All <level>" first once the level has more than one. Level URL segments
-are reserved, so no region slug can take them.
+The drop-down follows the page: on the front page it groups the wellbeing
+counties and municipalities by level and starts on a prompt (Eduskunta is
+not an area, so it is left out), and on a level or region page it lists
+that level's regions, with "All <level>" first. A level with one region
+has no drop-down. Level URL segments are reserved, so no region slug can
+take them.
 
 ## Style
 
-After luka.ainias.net, from the CSS of that site: light Helvetica body
-text, Georgia headings and navigation, one centred 600px column (800px for
-tables), thin rules, and agenda items as bordered cards with a soft shadow.
-The header has the languages on the left, the menu in the middle and a
-day / night toggle on the right; on narrow screens they stack.
+After suomi.fi and its design system: Source Sans 3 (self-hosted in
+`static/fonts/`, SIL Open Font License), a white header with the brand,
+languages and day / night toggle, the main menu under it with the current
+entry underlined in blue, breadcrumbs on every page below the front page,
+blue links and buttons, and white panels with a soft shadow on a light grey
+page. Colours are tokens at the top of `static/style.css`; night mode
+redefines them. Vote results use green (yes), red (no) and greys (blank,
+absent), always next to the numbers. All styling is in `static/style.css`.
 
 Night mode is the `night-mode` class on `<html>`. A small inline script in
 the head sets it before the first paint from the saved choice or the system
 setting, and `src/client/theme.ts` wires the toggle and remembers the choice.
 Without JavaScript the toggle stays hidden and the page follows the system
-setting. All styling is in `static/style.css`.
+setting.
