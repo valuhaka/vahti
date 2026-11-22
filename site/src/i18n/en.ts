@@ -4,13 +4,14 @@ import type { Dictionary } from './fi.ts';
 export const en: Dictionary = {
   site: {
     name: 'Vahti',
-    tagline: 'How representatives vote in municipalities and wellbeing counties',
+    tagline: 'How decision-makers vote in Parliament, wellbeing services counties and municipalities',
   },
   nav: {
     skipToContent: 'Skip to content',
     language: 'Language',
     main: 'Main menu',
-    meetings: 'Meetings',
+    home: 'Home',
+    breadcrumbs: 'Breadcrumb',
     people: 'Representatives',
   },
   theme: {
@@ -18,21 +19,42 @@ export const en: Dictionary = {
     toLight: 'Day mode',
   },
   region: {
-    label: 'Region',
-    all: 'All regions',
+    label: 'Choose an area',
+    placeholder: 'Choose from the list',
   },
   levels: {
     label: 'Level',
+    heading: 'Levels of government',
     comingSoon: 'coming soon',
     empty: 'Data for this level has not been collected yet. It will be added later.',
-    parliament: { name: 'Parliament', all: 'All of Parliament' },
-    county: { name: 'Wellbeing services counties', all: 'All wellbeing services counties' },
-    municipality: { name: 'Municipalities', all: 'All municipalities' },
+    parliament: {
+      name: 'Parliament',
+      all: 'All of Parliament',
+      desc: 'Plenary votes and how every MP voted.',
+    },
+    county: {
+      name: 'Wellbeing services counties',
+      all: 'All wellbeing services counties',
+      desc: 'Regional councils decide on health and social services and on rescue services.',
+    },
+    municipality: {
+      name: 'Municipalities',
+      all: 'All municipalities',
+      desc: 'Municipal councils decide on schools, zoning and the municipal budget, among other things.',
+    },
   },
   home: {
-    title: 'Voting results',
+    title: 'How do your representatives vote?',
     intro:
-      'Vahti collects the votes recorded in municipal and wellbeing-county minutes and shows how each representative voted. Every result links to the original minutes.',
+      'Vahti brings the votes of Parliament, wellbeing services counties and municipalities together in one place. Every result links to the original minutes.',
+    areaHeading: 'Your area',
+    areaText: 'Pick a wellbeing services county or a municipality to see its latest votes.',
+    personHeading: 'Your representative',
+    personText:
+      'Search for an MP or a councillor by name and see how they have voted.',
+    personLabel: 'Representative\'s name',
+    search: 'Search',
+    browsePeople: 'Browse all representatives',
   },
   parliament: {
     intro:
@@ -49,19 +71,17 @@ export const en: Dictionary = {
   stats: {
     heading: 'Figures',
     meetings: 'Meetings',
-    agendaItems: 'Agenda items (§)',
-    voteCandidates: 'Possible votes',
     votes: 'Votes',
   },
   meetings: {
     heading: 'Meetings',
-    intro:
-      'The minutes of each meeting are split into agenda items (§). Items flagged by keyword may contain a vote; they have not been checked yet.',
+    latest: 'Latest meetings',
+    latestNote: 'Every meeting is listed on its level and area pages.',
+    intro: 'Open a meeting to see its agenda items and votes.',
     empty: 'No meetings have been collected yet.',
     date: 'Date',
     body: 'Body',
     items: 'Items',
-    candidates: 'Possible votes',
     votes: 'Votes',
     statusMinutes: 'Minutes',
     statusUnchecked: 'Unchecked minutes',
@@ -69,7 +89,7 @@ export const en: Dictionary = {
   },
   meeting: {
     title: 'Meeting',
-    back: 'All meetings',
+    votesHeading: 'Votes at this meeting',
     source: 'Meeting on the publisher\'s site',
     itemsHeading: 'Agenda items',
     noItems: 'The minutes have not been split into agenda items yet.',
@@ -130,7 +150,7 @@ export const en: Dictionary = {
   },
   votes: {
     heading: 'Latest votes',
-    intro: 'Votes are extracted from the minutes automatically and checked: named ballots must add up to the stated counts, and the quote must appear in the minutes. Votes that failed a check are marked.',
+    intro: 'Votes are extracted from the minutes automatically and checked. A vote that failed a check is marked for review.',
     meeting: 'Meeting',
     ballots: 'Named ballots',
     ballotsMissing: 'The minutes list no named ballots.',
@@ -155,5 +175,6 @@ export const en: Dictionary = {
   },
   footer: {
     sources: 'Based on the public minutes of municipalities and wellbeing counties, and on Parliament\'s open data.',
+    code: 'Source code',
   },
 };
