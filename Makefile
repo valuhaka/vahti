@@ -17,7 +17,7 @@
 # a variable already set in your shell wins over .env.
 
 SELF   := $(firstword $(MAKEFILE_LIST))
-GROUPS := collect smoke process votes db site
+GROUPS := collect smoke process votes people db site
 
 # --- `make <group> <command>` --------------------------------------------------
 # `make site dev` runs site-dev, `make db up native` runs db-up-native: when the
@@ -72,6 +72,7 @@ VOTES    := $(UV) run vahti-votes --data-dir $(DATA_DIR)
 VOTE_BACKEND = --backend $(BACKEND) $(if $(MODEL),--model $(MODEL))
 DBCLI    := $(UV) run vahti-db
 SMOKE    := $(UV) run vahti-smoke
+PEOPLE   := $(UV) run vahti-people --data-dir $(DATA_DIR)
 DOCTOR = command -v $(UV) >/dev/null \
   || { echo "  FAIL  uv is not installed: brew install uv (or see docs.astral.sh/uv)"; exit 1; }; \
   $(UV) run --quiet python -m pipeline.doctor --data-dir $(DATA_DIR) --backend $(BACKEND) \
@@ -99,6 +100,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         smoke smoke-counties smoke-all \
         process process-text process-ocr process-split process-filter \
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
+        people people-update people-eduskunta people-eduskunta-all people-show \
         db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
@@ -149,6 +151,8 @@ pipeline: _contact ## Get up to date: collect new meetings, process, extract vot
 	echo; \
 	if [ -n "$(SKIP_VOTES)" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"; \
 	else echo "== 3/3 Extract votes ($(BACKEND))"; $(VOTES) extract $(VOTE_BACKEND) || exit 1; fi; \
+	echo; echo "== People: link ballots to representatives"; \
+	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
 	echo; $(MAKE) --no-print-directory status; \
 	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
 	if [ -n "$$failed" ]; then \
@@ -220,6 +224,18 @@ votes-check: ## Check that BACKEND is installed and logged in (Codex: with ChatG
 
 votes-explain: ## Everything stored for one item: ITEM="<page URL or content id>"
 	@$(VOTES) explain "$(ITEM)"
+
+##@ People (representatives)
+people: ## List people; ARGS="--org pirha --q virtanen"
+	@$(PEOPLE) list $(ARGS)
+people-update: ## Link ballots to people and derive seats and parties (offline)
+	$(PEOPLE) update
+people-eduskunta: _contact ## Fetch the Eduskunta roster for MPs with ballots, then update
+	$(PEOPLE) eduskunta $(ARGS)
+people-eduskunta-all: _contact ## The same for every MP since 1907
+	$(PEOPLE) eduskunta --all $(ARGS)
+people-show: ## Everything stored about one person: WHO=<slug, uuid or eduskunta:1093>
+	@$(PEOPLE) show "$(WHO)"
 
 ##@ Database
 

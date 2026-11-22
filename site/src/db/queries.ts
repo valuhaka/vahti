@@ -8,6 +8,12 @@ import type {
   Choice,
   MeetingSummary,
   Overview,
+  Party,
+  PartySpan,
+  Person,
+  PersonBallot,
+  PersonLink,
+  PersonSeat,
   Region,
   VoteBallot,
   VoteStatus,
@@ -282,4 +288,180 @@ export async function listBallots(db: SqlClient, meetingId: number): Promise<Vot
       ORDER BY x.vote_id, x.id`,
     [meetingId],
   );
+}
+
+// --- people -----------------------------------------------------------------------
+
+type PartyRow = Party & { id: number };
+
+/** Every party by id. */
+async function partiesById(db: SqlClient): Promise<Map<number, Party>> {
+  const rows = await db.all<PartyRow>(
+    'SELECT id, slug, name_fi, name_sv, name_en, abbreviation_fi, abbreviation_sv FROM party',
+  );
+  return new Map(rows.map(({ id, ...party }) => [Number(id), party]));
+}
+
+/** Current seats first, then the newest start first; unknown starts last. */
+function bySeatOrder(a: { starts_on: string | null; ends_on: string | null }, b: typeof a): number {
+  const current = Number(b.ends_on === null) - Number(a.ends_on === null);
+  return current || (b.starts_on ?? '').localeCompare(a.starts_on ?? '');
+}
+
+type PersonRow = Omit<Person, 'party' | 'names' | 'identifiers' | 'links' | 'seats' | 'parties' | 'ballot_count'> & {
+  party_id: number | null;
+};
+
+/**
+ * Every person with their names, ids, links, seats and party history, by
+ * family name. Empty before the people tables exist (pipeline/people.py).
+ */
+export async function listPeople(db: SqlClient): Promise<Person[]> {
+  for (const table of ['person', 'party', 'person_name', 'person_identifier', 'membership', 'party_membership', 'person_link']) {
+    if (!(await db.hasTable(table))) return [];
+  }
+  const parties = await partiesById(db);
+  const party = (id: number | string | null) => (id === null ? null : (parties.get(Number(id)) ?? null));
+  const rows = await db.all<PersonRow>(
+    `SELECT id, uuid, slug, display_name, given_names, calling_name, family_name, sort_key,
+            birth_date, birth_place, home_municipality, profession, party_id, source
+       FROM person`,
+  );
+  const people = new Map<number, Person>();
+  for (const { party_id, ...row } of rows) {
+    const id = Number(row.id);
+    people.set(id, {
+      ...row,
+      id,
+      party: party(party_id),
+      names: [],
+      identifiers: [],
+      links: [],
+      seats: [],
+      parties: [],
+      ballot_count: 0,
+    });
+  }
+
+  for (const r of await db.all<{ person_id: number; name: string }>(
+    'SELECT person_id, name FROM person_name ORDER BY person_id, name',
+  )) {
+    const p = people.get(Number(r.person_id));
+    if (p && !p.names.includes(r.name)) p.names.push(r.name);
+  }
+  for (const r of await db.all<{ person_id: number; scheme: string; value: string }>(
+    `SELECT person_id, scheme, value FROM person_identifier ORDER BY person_id, scheme, value`,
+  )) {
+    if (r.scheme.startsWith('ballot:')) continue;
+    people.get(Number(r.person_id))?.identifiers.push({ scheme: r.scheme, value: r.value });
+  }
+  for (const r of await db.all<PersonLink & { person_id: number }>(
+    'SELECT person_id, kind, url, label, source, checked_on FROM person_link ORDER BY person_id, id',
+  )) {
+    const { person_id, ...link } = r;
+    people.get(Number(person_id))?.links.push(link);
+  }
+  for (const r of await db.all<Omit<PersonSeat, 'party'> & { person_id: number; party_id: number | null }>(
+    `SELECT ms.person_id, o.slug AS organisation_slug, ms.organisation_kind, ms.organisation_fi,
+            ms.organisation_sv, ms.body_fi, ms.body_sv, ms.role, ms.title, ms.constituency_fi,
+            ms.constituency_sv, ms.party_id, ms.starts_on, ms.ends_on, ms.source
+       FROM membership ms
+       LEFT JOIN organisation o ON o.id = ms.organisation_id`,
+  )) {
+    const { person_id, party_id, ...seat } = r;
+    people.get(Number(person_id))?.seats.push({ ...seat, party: party(party_id) });
+  }
+  for (const r of await db.all<Omit<PartySpan, 'party'> & { person_id: number; party_id: number }>(
+    'SELECT person_id, party_id, group_name, starts_on, ends_on, source FROM party_membership',
+  )) {
+    const { person_id, party_id, ...span } = r;
+    const p = party(party_id);
+    if (p) people.get(Number(person_id))?.parties.push({ ...span, party: p });
+  }
+  if (await db.hasTable('vote')) {
+    for (const r of await db.all<{ person_id: number; n: number | string }>(
+      `SELECT x.person_id, COUNT(*) AS n
+         FROM ballot x JOIN vote v ON v.id = x.vote_id
+        WHERE x.person_id IS NOT NULL AND v.status <> 'rejected'
+        GROUP BY x.person_id`,
+    )) {
+      const p = people.get(Number(r.person_id));
+      if (p) p.ballot_count = Number(r.n);
+    }
+  }
+
+  const collator = new Intl.Collator('fi');
+  return [...people.values()]
+    .map((p) => ({ ...p, seats: p.seats.sort(bySeatOrder), parties: p.parties.sort(bySeatOrder) }))
+    .sort((a, b) => collator.compare(a.sort_key, b.sort_key) || a.id - b.id);
+}
+
+/** The most common non-absent choice in a list; null when empty or tied. */
+export function majorityOf(choices: readonly Choice[]): Choice | null {
+  const counts = new Map<Choice, number>();
+  for (const c of choices) if (c !== 'absent') counts.set(c, (counts.get(c) ?? 0) + 1);
+  let best: Choice | null = null;
+  let top = 0;
+  let tied = false;
+  for (const [c, n] of counts) {
+    if (n > top) [best, top, tied] = [c, n, false];
+    else if (n === top) tied = true;
+  }
+  return tied ? null : best;
+}
+
+/**
+ * Each person's ballots, newest first, joined with the vote they belong to.
+ * `votes` is the output of listVotes, so rejected votes are already out. The
+ * party majority is taken over every ballot of the vote with the same party
+ * as printed.
+ */
+export async function listPersonBallots(
+  db: SqlClient,
+  votes: readonly VoteSummary[],
+): Promise<Map<number, PersonBallot[]>> {
+  const out = new Map<number, PersonBallot[]>();
+  if (!(await db.hasTable('ballot')) || !(await db.hasColumn('ballot', 'person_id'))) return out;
+  const byId = new Map(votes.map((v) => [v.id, v]));
+  const rows = await db.all<{ vote_id: number; person_id: number | null; party: string | null; choice: Choice }>(
+    'SELECT vote_id, person_id, party, choice FROM ballot ORDER BY vote_id, id',
+  );
+  const partyChoices = new Map<string, Choice[]>();
+  for (const r of rows) {
+    if (!r.party) continue;
+    const key = `${r.vote_id}\u0000${r.party}`;
+    const list = partyChoices.get(key);
+    if (list) list.push(r.choice);
+    else partyChoices.set(key, [r.choice]);
+  }
+  for (const r of rows) {
+    if (r.person_id === null) continue;
+    const v = byId.get(Number(r.vote_id));
+    if (!v) continue;
+    const ballot: PersonBallot = {
+      vote_id: v.id,
+      meeting_id: v.meeting_id,
+      held_on: v.held_on,
+      organisation_slug: v.organisation_slug,
+      body_fi: v.body_fi,
+      body_sv: v.body_sv,
+      section_no: v.section_no,
+      question: v.question,
+      yes_means: v.yes_means,
+      no_means: v.no_means,
+      choice: r.choice,
+      outcome: v.outcome,
+      party_majority: r.party ? majorityOf(partyChoices.get(`${r.vote_id}\u0000${r.party}`) ?? []) : null,
+      party: r.party,
+      status: v.status,
+      source_url: v.source_url,
+      source_page: v.source_page,
+    };
+    const id = Number(r.person_id);
+    const list = out.get(id);
+    if (list) list.push(ballot);
+    else out.set(id, [ballot]);
+  }
+  for (const list of out.values()) list.sort((a, b) => b.held_on.localeCompare(a.held_on) || b.vote_id - a.vote_id);
+  return out;
 }

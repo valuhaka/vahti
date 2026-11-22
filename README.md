@@ -77,6 +77,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make collect history` | Every meeting the sites list, all years, not just the current term |
 | `make collect counties` | Every wellbeing-county council with an adapter |
 | `make smoke` / `make smoke counties` | Live check of `SOURCE` (else every source) / of every council: list the meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
+| `make people` | List representatives; `make people update` links ballots to people offline, `make people eduskunta` fetches the MP roster (`make pipeline` runs it) |
 | `make process` | Step 2: extract, split and filter, offline |
 | `make process text` | Text from new documents only (`ARGS="--redo error"` retries failures) |
 | `make process ocr` | Retry `needs_ocr` documents with local Tesseract |

@@ -1,0 +1,1144 @@
+"""People: one identity per representative, across every source.
+
+A person (table ``person``) is one human. Sources name people in different
+ways, so identity is built from what each source offers:
+
+- **Eduskunta** gives every MP a permanent person number (henkilönumero),
+  on every ballot (``ballot.person_external_id``) and in the member roster
+  (``MemberOfParliament``). Ballots link by that number
+  (``person_identifier`` scheme ``eduskunta``), never by name.
+- **Council minutes** give only a name as printed, sometimes with a party.
+  Finns have one or more given names, one of which is the calling name
+  (kutsumanimi); minutes may print the calling name, another given name, all
+  of them, or the family name first ("Virtanen Matti"). Names are compared
+  as *keys*: folded to lowercase ASCII, punctuation dropped, tokens sorted,
+  so word order and ä/a spelling do not matter. A person has a key for every
+  form seen (``person_name``). Within one organisation a name links to the
+  person with the same key, else to the only person whose name is a subset
+  or superset of it ("Matti Virtanen" and "Matti Juhani Virtanen"), else to
+  the only person with that family name when the minutes give a family name
+  alone. Otherwise a new person is created, identified by
+  ``ballot:<organisation slug>`` and the key. Names are never matched across
+  organisations automatically: the same name in two councils is often two
+  people. ``pipeline/config/people.yaml`` joins identities that are one
+  person (``same_as``), and adds aliases and links.
+
+Every person gets a ``uuid``: uuid5 of the identity it was first created
+from (``eduskunta:1093``, ``ballot:pirha:matti virtanen``), so a database
+rebuilt from the same sources gives the same ids. ``slug`` is the URL
+segment, the ASCII display name, with part of the uuid appended when two
+people share a name.
+
+Seats and roles (``membership``) and party history (``party_membership``)
+come from the Eduskunta roster where there is one (source ``eduskunta``);
+otherwise they are derived from the ballots (source ``ballots``): one row
+per body the person voted in, from the first to the last vote seen, and one
+row per party the person voted under.
+
+Entry points: ``update(db)`` (offline: link ballots, derive seats, apply
+people.yaml) and ``import_eduskunta_members(client, db)`` (fetches the
+roster). ``vahti-people`` (pipeline/people_cli.py) runs them.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+import re
+import unicodedata
+import uuid
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlencode
+
+import yaml
+
+from .db import Connection
+
+log = logging.getLogger(__name__)
+
+CONFIG = Path(__file__).resolve().parent / "config"
+PARTIES_YAML = CONFIG / "parties.yaml"
+PEOPLE_YAML = CONFIG / "people.yaml"
+GIVEN_NAMES = CONFIG / "given_names.txt"
+
+# uuid5 namespace for person ids. Never change it: ids are public.
+NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/valuhaka/vahti/person")
+
+EDUSKUNTA_API = "https://avoindata.eduskunta.fi"
+EDUSKUNTA_WEB = "https://www.eduskunta.fi"
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+
+
+# --- names ----------------------------------------------------------------------
+
+
+def fold(text: str | None) -> str:
+    """Lowercase ASCII words: 'Häkkinen-Ström, A.' -> 'hakkinen strom a'.
+
+    Parenthesised parts ('(kok)') are dropped; hyphens, dots and commas
+    separate words."""
+    if not text:
+        return ""
+    text = re.sub(r"\([^)]*\)", " ", text)
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c)).lower()
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return " ".join(text.split())
+
+
+def name_key(text: str | None) -> str:
+    """Order-insensitive key: 'Virtanen Matti' and 'Matti Virtanen' -> 'matti virtanen'."""
+    return " ".join(sorted(fold(text).split()))
+
+
+def slugify(text: str) -> str:
+    return "-".join(fold(text).split()) or "person"
+
+
+def split_written_name(name: str) -> tuple[str | None, str]:
+    """(given names, family name) of a name as printed, by the last word.
+
+    Minutes write either order; without other evidence the last word is
+    taken as the family name. 'Virtanen' alone gives (None, 'Virtanen')."""
+    words = re.sub(r"\([^)]*\)", " ", name).split()
+    if not words:
+        return None, name.strip()
+    if len(words) == 1:
+        return None, words[0]
+    return " ".join(words[:-1]), words[-1]
+
+
+def name_variants(
+    given_names: str | None, calling_name: str | None, family_name: str
+) -> list[tuple[str, str]]:
+    """Every (name, kind) a source may print for this person."""
+    out: list[tuple[str, str]] = []
+    given = (given_names or "").split()
+    if given:
+        out.append((f"{' '.join(given)} {family_name}", "official"))
+    if calling_name:
+        out.append((f"{calling_name} {family_name}", "calling"))
+    for g in given:
+        out.append((f"{g} {family_name}", "given"))
+    if not given and not calling_name:
+        out.append((family_name, "written"))
+    return out
+
+
+def iso_date(value: str | None) -> str | None:
+    """'03.11.1969', '1969-11-03', '1969-11-03T00:00:00' -> '1969-11-03'; else None."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    m = re.match(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$", text)
+    if m:
+        d, mth, y = (int(g) for g in m.groups())
+        try:
+            return dt.date(y, mth, d).isoformat()
+        except ValueError:
+            return None
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", text)
+    if m:
+        return m.group(0)
+    return None
+
+
+# --- parties --------------------------------------------------------------------
+
+
+def party_alias(text: str | None) -> str:
+    """'Kok.' -> 'kok', 'kok01' -> 'kok', 'SDP ' -> 'sdp'."""
+    return re.sub(r"\s*\d+$", "", fold(text)).strip()
+
+
+class PartyBook:
+    """party rows by every alias in parties.yaml. ``resolve`` adds a party
+    that is written in a way it does not know."""
+
+    def __init__(self, db: Connection, path: Path = PARTIES_YAML) -> None:
+        self.db = db
+        self.by_alias: dict[str, int] = {}
+        config = yaml.safe_load(path.read_text()) or {}
+        for p in config.get("parties", []):
+            pid = self._upsert(
+                p["slug"],
+                p["name_fi"],
+                p.get("name_sv"),
+                p.get("name_en"),
+                p.get("abbreviation_fi"),
+                p.get("abbreviation_sv"),
+            )
+            for alias in [
+                p["slug"],
+                p.get("abbreviation_fi"),
+                p.get("abbreviation_sv"),
+                p["name_fi"],
+                p.get("name_sv"),
+                *p.get("aliases", []),
+            ]:
+                if alias:
+                    self.by_alias.setdefault(party_alias(alias), pid)
+        for row in db.execute("SELECT id, slug FROM party"):
+            self.by_alias.setdefault(party_alias(row[1]), row[0])
+
+    def _upsert(self, slug, name_fi, name_sv, name_en, abbr_fi, abbr_sv) -> int:
+        return self.db.execute(
+            "INSERT INTO party (slug, name_fi, name_sv, name_en, abbreviation_fi, abbreviation_sv)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(slug) DO UPDATE SET name_fi=excluded.name_fi, name_sv=excluded.name_sv,"
+            " name_en=excluded.name_en, abbreviation_fi=excluded.abbreviation_fi,"
+            " abbreviation_sv=excluded.abbreviation_sv RETURNING id",
+            (slug, name_fi, name_sv, name_en, abbr_fi, abbr_sv),
+        ).fetchone()[0]
+
+    def resolve(self, written: str | None) -> int | None:
+        alias = party_alias(written)
+        if not alias:
+            return None
+        if alias in self.by_alias:
+            return self.by_alias[alias]
+        slug = slugify(alias)
+        name = (written or "").strip()
+        row = self.db.execute("SELECT id FROM party WHERE slug = ?", (slug,)).fetchone()
+        pid = row[0] if row else self._upsert(slug, name, None, None, name.upper(), None)
+        log.info("New party %r (slug %s); add it to parties.yaml if it is a known one", name, slug)
+        self.by_alias[alias] = pid
+        return pid
+
+
+# --- people ---------------------------------------------------------------------
+
+
+def person_uuid(identity: str) -> str:
+    return str(uuid.uuid5(NAMESPACE, identity))
+
+
+def _free_slug(db: Connection, base: str, uid: str) -> str:
+    slug = slugify(base)
+    if not db.execute("SELECT 1 FROM person WHERE slug = ?", (slug,)).fetchone():
+        return slug
+    return f"{slug}-{uid[:8]}"
+
+
+def find_by_identifier(db: Connection, scheme: str, value: str) -> int | None:
+    row = db.execute(
+        "SELECT person_id FROM person_identifier WHERE scheme = ? AND value = ?", (scheme, value)
+    ).fetchone()
+    return row[0] if row else None
+
+
+def add_identifier(db: Connection, person_id: int, scheme: str, value: str) -> None:
+    db.execute(
+        "INSERT INTO person_identifier (person_id, scheme, value) VALUES (?, ?, ?)"
+        " ON CONFLICT(scheme, value) DO NOTHING",
+        (person_id, scheme, value),
+    )
+
+
+def add_names(db: Connection, person_id: int, names: Iterable[tuple[str, str]]) -> None:
+    for name, kind in names:
+        key = name_key(name)
+        if key:
+            db.execute(
+                "INSERT INTO person_name (person_id, name_key, name, kind) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT(person_id, name_key) DO NOTHING",
+                (person_id, key, name.strip(), kind),
+            )
+
+
+def create_person(
+    db: Connection,
+    identity: tuple[str, str],
+    *,
+    family_name: str,
+    given_names: str | None = None,
+    calling_name: str | None = None,
+    source: str,
+    party_id: int | None = None,
+) -> int:
+    """A new person identified by ``identity`` (scheme, value). Does not commit."""
+    scheme, value = identity
+    uid = person_uuid(f"{scheme}:{value}")
+    display = " ".join(p for p in (calling_name or given_names, family_name) if p)
+    now = _now()
+    pid = db.execute(
+        "INSERT INTO person (uuid, slug, given_names, calling_name, family_name, display_name,"
+        " sort_key, party_id, source, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        (
+            uid,
+            _free_slug(db, display, uid),
+            given_names,
+            calling_name,
+            family_name,
+            display,
+            fold(f"{family_name} {calling_name or given_names or ''}"),
+            party_id,
+            source,
+            now,
+            now,
+        ),
+    ).fetchone()[0]
+    add_identifier(db, pid, scheme, value)
+    add_names(db, pid, name_variants(given_names, calling_name, family_name))
+    return pid
+
+
+# --- matching names in one organisation -------------------------------------------
+
+
+@dataclass
+class Candidate:
+    person_id: int
+    family: str
+    keys: set[str] = field(default_factory=set)
+
+
+@dataclass
+class Scope:
+    """The people already known in one organisation, for name matching."""
+
+    candidates: dict[int, Candidate] = field(default_factory=dict)
+
+    def add(self, person_id: int, family: str, key: str) -> None:
+        c = self.candidates.setdefault(person_id, Candidate(person_id, fold(family)))
+        if key:
+            c.keys.add(key)
+
+    def match(self, written: str) -> tuple[int, str] | None:
+        """(person id, how) for a name as printed, or None when no single
+        person fits."""
+        key = name_key(written)
+        if not key:
+            return None
+        exact = [c for c in self.candidates.values() if key in c.keys]
+        if len(exact) == 1:
+            return exact[0].person_id, "exact"
+        if len(exact) > 1:
+            return None
+        words = set(key.split())
+        if len(words) == 1:
+            (word,) = words
+            same = [c for c in self.candidates.values() if c.family == word]
+            return (same[0].person_id, "family") if len(same) == 1 else None
+        near = [
+            c
+            for c in self.candidates.values()
+            if any(
+                len(k.split()) > 1 and (words <= set(k.split()) or set(k.split()) <= words)
+                for k in c.keys
+            )
+        ]
+        return (near[0].person_id, "alias") if len(near) == 1 else None
+
+
+def load_scope(db: Connection, organisation_id: int, slug: str) -> Scope:
+    scope = Scope()
+    rows = db.execute(
+        "SELECT p.id, p.family_name, n.name_key FROM person p"
+        " JOIN person_name n ON n.person_id = p.id"
+        " WHERE p.id IN (SELECT person_id FROM person_identifier WHERE scheme = ?)"
+        " OR p.id IN (SELECT person_id FROM membership WHERE organisation_id = ?)",
+        (f"ballot:{slug}", organisation_id),
+    )
+    for r in rows:
+        scope.add(r[0], r[1], r[2])
+    return scope
+
+
+# --- linking ballots ----------------------------------------------------------------
+
+
+def link_eduskunta_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
+    """Give every Eduskunta ballot its person, by henkilönumero."""
+    rows = db.execute(
+        "SELECT b.person_external_id, MAX(b.name), MAX(b.party), COUNT(*) FROM ballot b"
+        " JOIN vote v ON v.id = b.vote_id"
+        " WHERE b.person_id IS NULL AND b.person_external_id IS NOT NULL"
+        " AND v.external_id LIKE ?"
+        " GROUP BY b.person_external_id",
+        ("eduskunta:%",),
+    ).fetchall()
+    created = linked = 0
+    for external_id, name, party, n in rows:
+        pid = find_by_identifier(db, "eduskunta", external_id)
+        if pid is None:
+            given, family = split_written_name(name)
+            pid = create_person(
+                db,
+                ("eduskunta", external_id),
+                family_name=family,
+                given_names=given,
+                calling_name=given,
+                source="ballot",
+                party_id=parties.resolve(party),
+            )
+            created += 1
+        add_names(db, pid, [(name, "written")])
+        db.execute(
+            "UPDATE ballot SET person_id = ?, match = 'identifier'"
+            " WHERE person_external_id = ? AND person_id IS NULL"
+            " AND vote_id IN (SELECT id FROM vote WHERE external_id LIKE ?)",
+            (pid, external_id, "eduskunta:%"),
+        )
+        linked += n
+    return {"people_created": created, "ballots_linked": linked}
+
+
+def known_given_names(db: Connection) -> set[str]:
+    """Folded common given names (config/given_names.txt) and those of every
+    person with a roster entry, to tell which end of a council name is the
+    given name."""
+    rows = db.execute(
+        "SELECT given_names, calling_name FROM person WHERE id IN"
+        " (SELECT person_id FROM person_identifier WHERE scheme = 'eduskunta')"
+    )
+    common = {
+        w
+        for line in GIVEN_NAMES.read_text().splitlines()
+        if not line.startswith("#")
+        for w in line.split()
+    }
+    return common | {w for r in rows for text in r for w in fold(text).split()}
+
+
+def written_order(name: str, givens: set[str]) -> str:
+    """The name in 'given family' order. Minutes print either 'Matti
+    Virtanen' or 'Virtanen Matti'; when the last word is a known given name
+    and the first is not, the name is turned around."""
+    words = re.sub(r"\([^)]*\)", " ", name).split()
+    if len(words) < 2:
+        return name.strip()
+    first, last = fold(words[0]), fold(words[-1])
+    if last in givens and first not in givens:
+        return " ".join([*words[1:], words[0]])
+    return " ".join(words)
+
+
+def _best_form(forms: dict[str, list], givens: set[str]) -> str:
+    """Of the spellings of one name key, the one to show: with ä/ö/å when
+    some have them (an ASCII spelling is usually a degraded one), else the
+    most used, preferring 'given family' order."""
+
+    def score(name: str) -> tuple:
+        natural = written_order(name, givens) == " ".join(name.split())
+        return (any(ord(c) > 127 for c in name), natural, len(forms[name]), name)
+
+    return written_order(max(forms, key=score), givens)
+
+
+def link_council_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
+    """Give every council ballot its person, by name within the organisation."""
+    rows = db.execute(
+        "SELECT b.id, b.name, b.party, o.id, o.slug FROM ballot b"
+        " JOIN vote v ON v.id = b.vote_id"
+        " JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+        " JOIN meeting m ON m.id = ai.meeting_id"
+        " JOIN body bo ON bo.id = m.body_id"
+        " JOIN organisation o ON o.id = bo.organisation_id"
+        " WHERE b.person_id IS NULL AND b.person_external_id IS NULL"
+        " AND v.status <> 'rejected'"
+        " ORDER BY o.id, m.held_on, b.id"
+    ).fetchall()
+    # organisation -> name key -> spelling -> [(ballot id, party)]
+    by_org: dict[tuple[int, str], dict[str, dict[str, list]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(list))
+    )
+    for ballot_id, name, party, org_id, slug in rows:
+        by_org[(org_id, slug)][name_key(name)][name].append((ballot_id, party))
+    givens = known_given_names(db) if by_org else set()
+    counts: dict[str, int] = defaultdict(int)
+    for (org_id, slug), keys in by_org.items():
+        scope = load_scope(db, org_id, slug)
+        # Longer names first, so "Matti Juhani Virtanen" exists before a bare "Virtanen".
+        for key in sorted(keys, key=lambda k: (-len(k.split()), k)):
+            forms = keys[key]
+            ballots = [b for f in forms.values() for b in f]
+            shown = _best_form(forms, givens)
+            found = scope.match(shown)
+            known = find_by_identifier(db, f"ballot:{slug}", key)
+            if found:
+                pid, how = found
+            elif known is not None:  # two people share the name; keep the one first seen with it
+                pid, how = known, "exact"
+            else:
+                given, family = split_written_name(shown)
+                party = next((p for _, p in reversed(ballots) if p), None)
+                pid = create_person(
+                    db,
+                    (f"ballot:{slug}", key),
+                    family_name=family,
+                    given_names=given,
+                    source="ballot",
+                    party_id=parties.resolve(party),
+                )
+                how = "new"
+                counts["people_created"] += 1
+            add_names(db, pid, [(f, "written") for f in forms])
+            family = db.execute("SELECT family_name FROM person WHERE id = ?", (pid,)).fetchone()[0]
+            scope.add(pid, family, key)
+            db.executemany(
+                "UPDATE ballot SET person_id = ?, match = ? WHERE id = ?",
+                [(pid, how, bid) for bid, _ in ballots],
+            )
+            counts["ballots_linked"] += len(ballots)
+            counts[f"match_{how}"] += len(ballots)
+    return dict(counts)
+
+
+# --- seats and parties from ballots ----------------------------------------------------
+
+
+def derive_from_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
+    """Rebuild the ``ballots`` rows of membership and party_membership.
+
+    People with an Eduskunta roster entry keep its parliament seats and party
+    history; ballots only add bodies the roster does not cover."""
+    db.execute("DELETE FROM membership WHERE source = 'ballots'")
+    db.execute("DELETE FROM party_membership WHERE source = 'ballots'")
+    roster_parliament = {
+        r[0]
+        for r in db.execute(
+            "SELECT DISTINCT person_id FROM membership"
+            " WHERE source = 'eduskunta' AND organisation_kind = 'parliament'"
+        )
+    }
+    roster_party = {
+        r[0]
+        for r in db.execute(
+            "SELECT DISTINCT person_id FROM party_membership WHERE source = 'eduskunta'"
+        )
+    }
+    last_vote = {
+        r[0]: r[1]
+        for r in db.execute(
+            "SELECT m.body_id, MAX(m.held_on) FROM meeting m"
+            " JOIN agenda_item ai ON ai.meeting_id = m.id"
+            " JOIN vote v ON v.agenda_item_id = ai.id"
+            " WHERE v.status <> 'rejected' GROUP BY m.body_id"
+        )
+    }
+    seats = db.execute(
+        "SELECT b.person_id, bo.id, o.id, o.kind, o.name_fi, o.name_sv, bo.name_fi, bo.name_sv,"
+        " MIN(m.held_on), MAX(m.held_on)"
+        " FROM ballot b JOIN vote v ON v.id = b.vote_id"
+        " JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+        " JOIN meeting m ON m.id = ai.meeting_id"
+        " JOIN body bo ON bo.id = m.body_id"
+        " JOIN organisation o ON o.id = bo.organisation_id"
+        " WHERE b.person_id IS NOT NULL AND v.status <> 'rejected'"
+        " GROUP BY b.person_id, bo.id, o.id, o.kind, o.name_fi, o.name_sv, bo.name_fi, bo.name_sv"
+    ).fetchall()
+    # The party a person last voted under, per body and overall.
+    spans = db.execute(
+        "SELECT b.person_id, m.body_id, b.party, MIN(m.held_on), MAX(m.held_on)"
+        " FROM ballot b JOIN vote v ON v.id = b.vote_id"
+        " JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+        " JOIN meeting m ON m.id = ai.meeting_id"
+        " WHERE b.person_id IS NOT NULL AND b.party IS NOT NULL AND v.status <> 'rejected'"
+        " GROUP BY b.person_id, m.body_id, b.party"
+    ).fetchall()
+    body_party: dict[tuple[int, int], tuple[str, int | None]] = {}
+    person_spans: dict[int, dict[int, list[str]]] = defaultdict(dict)
+    for person_id, body_id, party, first, last in spans:
+        party_id = parties.resolve(party)
+        if party_id is None:
+            continue
+        key = (person_id, body_id)
+        if key not in body_party or last > body_party[key][0]:
+            body_party[key] = (last, party_id)
+        span = person_spans[person_id].get(party_id)
+        if span is None:
+            person_spans[person_id][party_id] = [first, last]
+        else:
+            span[0], span[1] = min(span[0], first), max(span[1], last)
+
+    n_seats = 0
+    for person_id, body_id, org_id, kind, org_fi, org_sv, body_fi, body_sv, first, last in seats:
+        if kind == "parliament" and person_id in roster_parliament:
+            continue
+        party_id = body_party.get((person_id, body_id), (None, None))[1]
+        db.execute(
+            "INSERT INTO membership (person_id, organisation_id, organisation_kind,"
+            " organisation_fi, organisation_sv, body_fi, body_sv, role, party_id, starts_on,"
+            " ends_on, source)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'member', ?, ?, ?, 'ballots')",
+            (
+                person_id,
+                org_id,
+                kind,
+                org_fi,
+                org_sv,
+                body_fi,
+                body_sv,
+                party_id,
+                first,
+                None if last >= last_vote.get(body_id, last) else last,
+            ),
+        )
+        n_seats += 1
+
+    n_parties = 0
+    for person_id, by_party in person_spans.items():
+        if person_id in roster_party:
+            continue
+        ordered = sorted(by_party.items(), key=lambda kv: (kv[1][1], kv[1][0]))
+        for i, (party_id, (first, last)) in enumerate(ordered):
+            current = i == len(ordered) - 1
+            db.execute(
+                "INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source)"
+                " VALUES (?, ?, ?, ?, 'ballots')",
+                (person_id, party_id, first, None if current else last),
+            )
+            n_parties += 1
+        db.execute(
+            "UPDATE person SET party_id = ? WHERE id = ? AND source <> 'eduskunta'",
+            (ordered[-1][0], person_id),
+        )
+    return {"seats": n_seats, "party_spans": n_parties}
+
+
+# --- merging and people.yaml -----------------------------------------------------------
+
+
+def merge_people(db: Connection, keep: int, drop: int) -> None:
+    """Fold person ``drop`` into ``keep``: ballots, names, identifiers, links,
+    seats and party history move; ``drop`` is deleted. Does not commit."""
+    if keep == drop:
+        return
+    db.execute("UPDATE ballot SET person_id = ? WHERE person_id = ?", (keep, drop))
+    db.execute(
+        "INSERT INTO person_name (person_id, name_key, name, kind)"
+        " SELECT ?, name_key, name, kind FROM person_name WHERE person_id = ?"
+        " ON CONFLICT(person_id, name_key) DO NOTHING",
+        (keep, drop),
+    )
+    db.execute("UPDATE person_identifier SET person_id = ? WHERE person_id = ?", (keep, drop))
+    db.execute(
+        "INSERT INTO person_link (person_id, kind, url, label, source, checked_on)"
+        " SELECT ?, kind, url, label, source, checked_on FROM person_link WHERE person_id = ?"
+        " ON CONFLICT(person_id, url) DO NOTHING",
+        (keep, drop),
+    )
+    for table in ("membership", "party_membership"):
+        db.execute(f"UPDATE {table} SET person_id = ? WHERE person_id = ?", (keep, drop))
+    db.execute(
+        "UPDATE person SET party_id = COALESCE(party_id,"
+        " (SELECT party_id FROM person WHERE id = ?)) WHERE id = ?",
+        (drop, keep),
+    )
+    for table in ("person_name", "person_link"):
+        db.execute(f"DELETE FROM {table} WHERE person_id = ?", (drop,))
+    db.execute("DELETE FROM person WHERE id = ?", (drop,))
+
+
+def _identity(text: str) -> tuple[str, str]:
+    """'eduskunta:1093' -> ('eduskunta', '1093'); 'ballot:pirha:Matti Virtanen'
+    -> ('ballot:pirha', 'matti virtanen')."""
+    scheme, _, value = str(text).rpartition(":")
+    if not scheme:
+        raise ValueError(f"identity {text!r} needs a scheme, e.g. eduskunta:1093")
+    return scheme, name_key(value) if scheme.startswith("ballot:") else value.strip()
+
+
+def find_person(db: Connection, ref: str) -> int | None:
+    """A person by uuid, slug or identity ('eduskunta:1093')."""
+    row = db.execute("SELECT id FROM person WHERE uuid = ? OR slug = ?", (ref, ref)).fetchone()
+    if row:
+        return row[0]
+    if ":" in ref:
+        return find_by_identifier(db, *_identity(ref))
+    return None
+
+
+def apply_overrides(db: Connection, path: Path = PEOPLE_YAML) -> dict[str, int]:
+    """people.yaml: join identities (same_as), add aliases, identifiers, links."""
+    if not path.exists():
+        return {}
+    config = yaml.safe_load(path.read_text()) or {}
+    counts: dict[str, int] = defaultdict(int)
+    for entry in config.get("people") or []:
+        ref = str(entry.get("person", ""))
+        pid = find_person(db, ref)
+        if pid is None:
+            log.info("people.yaml: %s is not in the database yet", ref)
+            counts["not_found"] += 1
+            continue
+        for other in entry.get("same_as") or []:
+            oid = find_person(db, str(other))
+            if oid is not None and oid != pid:
+                merge_people(db, pid, oid)
+                counts["merged"] += 1
+        add_names(db, pid, [(a, "manual") for a in entry.get("aliases") or []])
+        for scheme, value in (entry.get("identifiers") or {}).items():
+            add_identifier(db, pid, scheme, str(value))
+        for link in entry.get("links") or []:
+            db.execute(
+                "INSERT INTO person_link (person_id, kind, url, label, source, checked_on)"
+                " VALUES (?, ?, ?, ?, 'manual', ?) ON CONFLICT(person_id, url) DO UPDATE"
+                " SET kind=excluded.kind, label=excluded.label, checked_on=excluded.checked_on",
+                (pid, link["kind"], link["url"], link.get("label"), link.get("checked_on")),
+            )
+        counts["applied"] += 1
+    return dict(counts)
+
+
+def update(db: Connection) -> dict[str, int]:
+    """Link every unlinked ballot to a person and rebuild what is derived
+    from ballots. Offline and idempotent. Commits."""
+    parties = PartyBook(db)
+    stats: dict[str, int] = {}
+    for part in (
+        link_eduskunta_ballots(db, parties),
+        link_council_ballots(db, parties),
+        # After linking, so same_as can join a person first seen in this run.
+        apply_overrides(db),
+        derive_from_ballots(db, parties),
+    ):
+        for k, v in part.items():
+            stats[k] = stats.get(k, 0) + v
+    db.commit()
+    return stats
+
+
+# --- Eduskunta member roster ---------------------------------------------------------------
+
+CONSTITUENCY_SV = {
+    "helsingin vaalipiiri": "Helsingfors valkrets",
+    "uudenmaan vaalipiiri": "Nylands valkrets",
+    "varsinais suomen vaalipiiri": "Egentliga Finlands valkrets",
+    "satakunnan vaalipiiri": "Satakunta valkrets",
+    "ahvenanmaan maakunnan vaalipiiri": "Ålands valkrets",
+    "ahvenanmaan vaalipiiri": "Ålands valkrets",
+    "hameen vaalipiiri": "Tavastlands valkrets",
+    "pirkanmaan vaalipiiri": "Birkalands valkrets",
+    "kaakkois suomen vaalipiiri": "Sydöstra Finlands valkrets",
+    "savo karjalan vaalipiiri": "Savolax-Karelens valkrets",
+    "vaasan vaalipiiri": "Vasa valkrets",
+    "keski suomen vaalipiiri": "Mellersta Finlands valkrets",
+    "oulun vaalipiiri": "Uleåborgs valkrets",
+    "lapin vaalipiiri": "Lapplands valkrets",
+}
+
+
+def role_code(text: str | None) -> str:
+    word = fold(text)
+    if "varapuheenjohtaja" in word:
+        return "vice_chair"
+    if word == "puheenjohtaja":
+        return "chair"
+    if word.startswith("varajasen"):
+        return "deputy"
+    if word in ("paaministeri", "statsminister"):
+        return "prime_minister"
+    if "ministeri" in word or "minister" in word:
+        return "minister"
+    if word == "puhemies" or word == "talman":
+        return "speaker"
+    return "member"
+
+
+@dataclass
+class Span:
+    name: str | None
+    starts_on: str | None
+    ends_on: str | None
+    code: str | None = None
+    role: str | None = None
+    current: bool = False
+
+
+@dataclass
+class Member:
+    """One MP from MemberOfParliament (the XmlDataFi column)."""
+
+    number: str
+    family_name: str
+    given_names: str | None = None
+    calling_name: str | None = None
+    birth_date: str | None = None
+    birth_place: str | None = None
+    home_municipality: str | None = None
+    profession: str | None = None
+    terms: list[Span] = field(default_factory=list)
+    constituencies: list[Span] = field(default_factory=list)
+    groups: list[Span] = field(default_factory=list)
+    committees: list[Span] = field(default_factory=list)
+    government: list[Span] = field(default_factory=list)
+    emails: list[str] = field(default_factory=list)
+    urls: list[str] = field(default_factory=list)
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child_text(el: ET.Element, *names: str) -> str | None:
+    for child in el:
+        if _local(child.tag) in names and child.text and child.text.strip():
+            return child.text.strip()
+    return None
+
+
+def _find(root: ET.Element, *names: str) -> Iterator[ET.Element]:
+    for el in root.iter():
+        if _local(el.tag) in names:
+            yield el
+
+
+def _first_text(root: ET.Element, *names: str) -> str | None:
+    for el in _find(root, *names):
+        if el.text and el.text.strip():
+            return el.text.strip()
+    return None
+
+
+def _spans(el: ET.Element, name: str | None, **extra) -> list[Span]:
+    """Date ranges of an element: its own AlkuPvm/LoppuPvm, or one per
+    Jasenyys child."""
+    own = Span(name, iso_date(_child_text(el, "AlkuPvm")), iso_date(_child_text(el, "LoppuPvm")))
+    jas = [j for j in el if _local(j.tag) == "Jasenyys"]
+    if not jas:
+        return [Span(**{**own.__dict__, **extra})]
+    out = []
+    for j in jas:
+        out.append(
+            Span(
+                name,
+                iso_date(_child_text(j, "AlkuPvm")) or own.starts_on,
+                iso_date(_child_text(j, "LoppuPvm")),
+                role=_child_text(j, "Rooli"),
+                **{k: v for k, v in extra.items() if k != "role"},
+            )
+        )
+    return out
+
+
+EMAIL = re.compile(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$")
+
+
+def parse_member_xml(xml: str) -> Member | None:
+    """The fields Vahti uses from a MemberOfParliament XmlDataFi document.
+
+    Read by element name wherever it sits, so a changed nesting does not
+    break the import; a missing element leaves its field empty."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as exc:
+        log.warning("Unreadable member XML: %s", exc)
+        return None
+    number = _first_text(root, "HenkiloNro")
+    family = _first_text(root, "Sukunimi")
+    if not number or not family:
+        return None
+    m = Member(
+        number=number,
+        family_name=family,
+        given_names=_first_text(root, "Etunimet", "Etunimi"),
+        calling_name=_first_text(root, "KutsumaNimi", "Kutsumanimi"),
+        birth_date=iso_date(_first_text(root, "SyntymaPvm")),
+        birth_place=_first_text(root, "SyntymaPaikka"),
+        home_municipality=_first_text(root, "Kotikunta"),
+        profession=_first_text(root, "Ammatti"),
+    )
+    for el in _find(root, "Edustajatoimi"):
+        m.terms += _spans(el, None)
+    for el in _find(root, "NykyinenVaalipiiri", "VaaliPiiri", "Vaalipiiri"):
+        name = _child_text(el, "Nimi")
+        if name:
+            m.constituencies += _spans(
+                el,
+                name,
+                code=_child_text(el, "Tunnus"),
+                current=_local(el.tag) == "NykyinenVaalipiiri",
+            )
+    for el in _find(root, "NykyinenEduskuntaryhma", "Eduskuntaryhma"):
+        name = _child_text(el, "Nimi")
+        if name:
+            m.groups += _spans(
+                el,
+                name,
+                code=_child_text(el, "Tunnus"),
+                current=_local(el.tag) == "NykyinenEduskuntaryhma",
+            )
+    for el in _find(root, "Toimielin"):
+        name = _child_text(el, "Nimi")
+        if name:
+            m.committees += _spans(el, name)
+    for el in _find(root, "Jasenyys"):
+        title = _child_text(el, "Ministeriys")
+        if title:
+            m.government.append(
+                Span(
+                    _child_text(el, "Nimi"),
+                    iso_date(_child_text(el, "AlkuPvm")),
+                    iso_date(_child_text(el, "LoppuPvm")),
+                    role=title,
+                )
+            )
+    for el in root.iter():
+        text = (el.text or "").strip()
+        if EMAIL.match(text) and text not in m.emails:
+            m.emails.append(text)
+        elif re.match(r"^https?://\S+$", text) and text not in m.urls:
+            m.urls.append(text)
+    # A current span with no end and the current-marker; fill missing current flags.
+    for spans in (m.constituencies, m.groups):
+        for s in spans:
+            s.current = s.current and s.ends_on is None
+    return m
+
+
+def link_kind(url: str) -> str:
+    host = re.sub(r"^https?://(www\.)?", "", url).split("/", 1)[0].lower()
+    if "wikipedia.org" in host:
+        return "wikipedia"
+    social = (
+        "facebook.",
+        "twitter.",
+        "x.com",
+        "instagram.",
+        "linkedin.",
+        "tiktok.",
+        "bsky.",
+        "threads.",
+        "youtube.",
+        "mastodon",
+    )
+    if any(s in host for s in social):
+        return "social"
+    if host.endswith("eduskunta.fi"):
+        return "official"
+    return "website"
+
+
+def _overlaps(span: Span, on: str | None) -> bool:
+    if on is None:
+        return span.ends_on is None
+    return (span.starts_on or "") <= on and (span.ends_on is None or on <= span.ends_on)
+
+
+def save_member(db: Connection, m: Member, parties: PartyBook, today: str | None = None) -> int:
+    """Insert or update one MP and replace their Eduskunta-sourced rows."""
+    today = today or dt.date.today().isoformat()
+    pid = find_by_identifier(db, "eduskunta", m.number)
+    group_party = [(g, parties.resolve(g.code) or parties.resolve(g.name)) for g in m.groups]
+    current_party = next(
+        (
+            p
+            for g, p in sorted(group_party, key=lambda gp: gp[0].starts_on or "", reverse=True)
+            if p and (g.current or g.ends_on is None)
+        ),
+        None,
+    )
+    if pid is None:
+        pid = create_person(
+            db,
+            ("eduskunta", m.number),
+            family_name=m.family_name,
+            given_names=m.given_names,
+            calling_name=m.calling_name,
+            source="eduskunta",
+            party_id=current_party,
+        )
+    calling = m.calling_name or (m.given_names or "").split(" ")[0] or None
+    display = " ".join(p for p in (calling, m.family_name) if p)
+    db.execute(
+        "UPDATE person SET given_names = ?, calling_name = ?, family_name = ?, display_name = ?,"
+        " sort_key = ?, birth_date = ?, birth_place = ?, home_municipality = ?, profession = ?,"
+        " party_id = COALESCE(?, party_id), source = 'eduskunta', updated_at = ? WHERE id = ?",
+        (
+            m.given_names,
+            calling,
+            m.family_name,
+            display,
+            fold(f"{m.family_name} {calling or ''}"),
+            m.birth_date,
+            m.birth_place,
+            m.home_municipality,
+            m.profession,
+            current_party,
+            _now(),
+            pid,
+        ),
+    )
+    add_names(db, pid, name_variants(m.given_names, calling, m.family_name))
+
+    for table in ("membership", "party_membership", "person_link"):
+        db.execute(f"DELETE FROM {table} WHERE person_id = ? AND source = 'eduskunta'", (pid,))
+    for g, party_id in group_party:
+        if party_id:
+            db.execute(
+                "INSERT INTO party_membership (person_id, party_id, group_name, starts_on, ends_on,"
+                " source) VALUES (?, ?, ?, ?, ?, 'eduskunta')",
+                (pid, party_id, g.name, g.starts_on, g.ends_on),
+            )
+
+    def party_on(day: str | None) -> int | None:
+        for g, p in group_party:
+            if p and _overlaps(g, day):
+                return p
+        return current_party if day is None else None
+
+    org = db.execute(
+        "SELECT id, name_fi, name_sv FROM organisation WHERE slug = 'eduskunta'"
+    ).fetchone()
+    org_id, org_fi, org_sv = (org[0], org[1], org[2]) if org else (None, "Eduskunta", "Riksdagen")
+
+    def insert(kind, org_id, o_fi, o_sv, b_fi, b_sv, role, title, district, party, start, end):
+        db.execute(
+            "INSERT INTO membership (person_id, organisation_id, organisation_kind,"
+            " organisation_fi, organisation_sv, body_fi, body_sv, role, title, constituency_fi,"
+            " constituency_sv,"
+            " party_id, starts_on, ends_on, source)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'eduskunta')",
+            (
+                pid,
+                org_id,
+                kind,
+                o_fi,
+                o_sv,
+                b_fi,
+                b_sv,
+                role,
+                title,
+                district,
+                CONSTITUENCY_SV.get(fold(district)) if district else None,
+                party,
+                start,
+                end,
+            ),
+        )
+
+    terms = m.terms or [Span(None, None, None)]
+    for t in terms:
+        on = t.starts_on if t.ends_on else None
+        district = next((c.name for c in m.constituencies if _overlaps(c, on)), None)
+        if district is None and t.ends_on is None:
+            district = next((c.name for c in m.constituencies if c.current), None)
+        insert(
+            "parliament",
+            org_id,
+            org_fi,
+            org_sv,
+            "Eduskunta",
+            "Riksdagen",
+            "member",
+            None,
+            district,
+            party_on(on),
+            t.starts_on,
+            t.ends_on,
+        )
+    for c in m.committees:
+        insert(
+            "parliament",
+            org_id,
+            org_fi,
+            org_sv,
+            c.name,
+            None,
+            role_code(c.role),
+            c.role,
+            None,
+            party_on(c.starts_on if c.ends_on else None),
+            c.starts_on,
+            c.ends_on,
+        )
+    for g in m.government:
+        insert(
+            "government",
+            None,
+            "Valtioneuvosto",
+            "Statsrådet",
+            g.role or "Valtioneuvosto",
+            None,
+            role_code(g.role),
+            g.name,
+            None,
+            party_on(g.starts_on if g.ends_on else None),
+            g.starts_on,
+            g.ends_on,
+        )
+
+    links = [
+        (f"{EDUSKUNTA_WEB}/FI/kansanedustajat/Sivut/{m.number}.aspx", "official", "eduskunta.fi")
+    ]
+    links += [(f"mailto:{e}", "email", e) for e in m.emails]
+    links += [(u, link_kind(u), re.sub(r"^https?://(www\.)?", "", u).rstrip("/")) for u in m.urls]
+    for url, kind, label in links:
+        db.execute(
+            "INSERT INTO person_link (person_id, kind, url, label, source, checked_on)"
+            " VALUES (?, ?, ?, ?, 'eduskunta', ?) ON CONFLICT(person_id, url) DO NOTHING",
+            (pid, kind, url, label, today),
+        )
+    return pid
+
+
+def member_rows(client, base_url: str = EDUSKUNTA_API, per_page: int = 100) -> Iterator[dict]:
+    """Every MemberOfParliament row (current and former MPs)."""
+    page = 0
+    while True:
+        query = urlencode({"perPage": per_page, "page": page})
+        payload = client.get(f"{base_url}/api/v1/tables/MemberOfParliament/rows?{query}").json()
+        cols = payload.get("columnNames") or []
+        for r in payload.get("rowData") or []:
+            yield dict(zip(cols, r, strict=False))
+        if not payload.get("hasMore"):
+            return
+        page += 1
+
+
+def member_from_row(row: dict) -> Member | None:
+    """A Member from a MemberOfParliament row: the XML when readable, else
+    the plain columns (personId, firstname, lastname, party)."""
+    xml = row.get("XmlDataFi") or row.get("XmlData")
+    member = parse_member_xml(xml) if xml else None
+    if member is not None:
+        return member
+    number = str(row.get("personId") or "").strip()
+    family = str(row.get("lastname") or "").strip()
+    if not number or not family:
+        return None
+    first = str(row.get("firstname") or "").strip() or None
+    party = str(row.get("party") or "").strip() or None
+    return Member(
+        number=number,
+        family_name=family,
+        given_names=first,
+        calling_name=first,
+        groups=[Span(party, None, None, code=party, current=True)] if party else [],
+    )
+
+
+def import_eduskunta_members(
+    client, db: Connection, *, base_url: str = EDUSKUNTA_API, only_known: bool = False
+) -> dict[str, int]:
+    """Fetch the MP roster and save every MP (or, with ``only_known``, only
+    those who already have ballots). Commits."""
+    parties = PartyBook(db)
+    known = {
+        r[0] for r in db.execute("SELECT value FROM person_identifier WHERE scheme = 'eduskunta'")
+    }
+    stats = {"members": 0, "skipped": 0, "unreadable": 0}
+    for row in member_rows(client, base_url):
+        member = member_from_row(row)
+        if member is None:
+            stats["unreadable"] += 1
+            continue
+        if only_known and member.number not in known:
+            stats["skipped"] += 1
+            continue
+        save_member(db, member, parties)
+        stats["members"] += 1
+        if stats["members"] % 100 == 0:
+            db.commit()
+    db.commit()
+    return stats

@@ -14,12 +14,14 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, VoteBallot } from '../src/db/index.ts';
+import type { AgendaItem, Person, PersonBallot, VoteBallot } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItems,
   listBallots,
   listMeetings,
+  listPeople,
+  listPersonBallots,
   listRegions,
   listVotes,
   openDatabase,
@@ -32,7 +34,6 @@ import { RESERVED_SEGMENTS, levelFile, localeFile, meetingFile, personFile, regi
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderPeople, renderPerson } from '../src/render/person.ts';
-import { SAMPLE_BALLOTS, SAMPLE_PEOPLE } from '../src/sample/people.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -42,6 +43,10 @@ interface SiteData extends HomeData {
   items: Map<number, AgendaItem[]>;
   /** Named ballots per meeting id. */
   ballots: Map<number, VoteBallot[]>;
+  /** Representatives (pipeline/people.py), by family name. */
+  people: Person[];
+  /** Each person's ballots by person id, newest first. */
+  personBallots: Map<number, PersonBallot[]>;
 }
 
 /** VAHTI_REQUIRE_DATA=1 (or true): a build for publishing, which must have data. */
@@ -54,7 +59,18 @@ async function loadData(): Promise<SiteData> {
   if (!db && requireData()) {
     throw new Error('VAHTI_REQUIRE_DATA is set but the database is unavailable (see the warning above)');
   }
-  if (!db) return { overview: null, votes: [], meetings: [], regions: [], items: new Map(), ballots: new Map() };
+  if (!db) {
+    return {
+      overview: null,
+      votes: [],
+      meetings: [],
+      regions: [],
+      items: new Map(),
+      ballots: new Map(),
+      people: [],
+      personBallots: new Map(),
+    };
+  }
   try {
     if ((await db.hasTable('extracted_vote')) && !(await db.hasTable('vote'))) {
       console.warn(
@@ -77,7 +93,13 @@ async function loadData(): Promise<SiteData> {
         throw new Error(`organisation slug "${r.slug}" cannot be a URL segment for its region page`);
       }
     }
-    return { overview: await getOverview(db), votes: await listVotes(db), meetings, regions, items, ballots };
+    const votes = await listVotes(db);
+    const people = await listPeople(db);
+    for (const p of people) {
+      if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`person slug "${p.slug}" cannot be a URL segment`);
+    }
+    const personBallots = await listPersonBallots(db, votes);
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, personBallots };
   } finally {
     await db.close();
   }
@@ -109,11 +131,11 @@ export async function build(): Promise<void> {
       await write(regionFile(locale, region.slug), renderHome(locale, data, { kind: 'region', region }));
       pages += 1;
     }
-    // Representative pages: sample profiles until build step 5 loads `person`.
-    await write(personFile(locale, null), renderPeople(locale, SAMPLE_PEOPLE));
+    // Representatives: the browser, and one page per person.
+    await write(personFile(locale, null), renderPeople(locale, data.people));
     pages += 1;
-    for (const person of SAMPLE_PEOPLE) {
-      const ballots = SAMPLE_BALLOTS.get(person.slug) ?? [];
+    for (const person of data.people) {
+      const ballots = data.personBallots.get(person.id) ?? [];
       await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
       pages += 1;
     }
@@ -129,7 +151,7 @@ export async function build(): Promise<void> {
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);
   const source = data.overview
-    ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes`
+    ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes, ${data.people.length} people`
     : 'no database';
   console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms -> ${DIST}`);
 }

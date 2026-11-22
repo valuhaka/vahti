@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up, in the shape of a MemberOfParliament XmlDataFi document: member 9001
+     of edustaja.json, with two given names, a calling name that is the second
+     one, a group change, a committee and a ministry. -->
+<Henkilo>
+  <HenkiloNro>9001</HenkiloNro>
+  <Sukunimi>Esimerkki</Sukunimi>
+  <Etunimet>Maria Aino</Etunimet>
+  <KutsumaNimi>Aino</KutsumaNimi>
+  <LajitteluNimi>Esimerkki Aino</LajitteluNimi>
+  <SyntymaPvm>03.11.1975</SyntymaPvm>
+  <SyntymaPaikka>Tampere</SyntymaPaikka>
+  <Kotikunta>Tampere</Kotikunta>
+  <Ammatti>diplomi-insinööri</Ammatti>
+  <Vaalipiirit>
+    <NykyinenVaalipiiri>
+      <Nimi>Pirkanmaan vaalipiiri</Nimi>
+      <Tunnus>06</Tunnus>
+      <AlkuPvm>17.04.2019</AlkuPvm>
+    </NykyinenVaalipiiri>
+    <EdellisetVaalipiirit>
+      <VaaliPiiri>
+        <Nimi>Hämeen vaalipiiri</Nimi>
+        <Tunnus>05</Tunnus>
+        <AlkuPvm>20.04.2015</AlkuPvm>
+        <LoppuPvm>16.04.2019</LoppuPvm>
+      </VaaliPiiri>
+    </EdellisetVaalipiirit>
+  </Vaalipiirit>
+  <Edustajatoimet>
+    <Edustajatoimi><AlkuPvm>20.04.2015</AlkuPvm><LoppuPvm>16.04.2019</LoppuPvm></Edustajatoimi>
+    <Edustajatoimi><AlkuPvm>17.04.2019</AlkuPvm><LoppuPvm/></Edustajatoimi>
+  </Edustajatoimet>
+  <Eduskuntaryhmat>
+    <NykyinenEduskuntaryhma>
+      <Nimi>Kansallisen kokoomuksen eduskuntaryhmä</Nimi>
+      <Tunnus>kok01</Tunnus>
+      <Jasenyys><AlkuPvm>01.06.2017</AlkuPvm><LoppuPvm/></Jasenyys>
+    </NykyinenEduskuntaryhma>
+    <EdellisetEduskuntaryhmat>
+      <Eduskuntaryhma>
+        <Nimi>Sinisten eduskuntaryhmä</Nimi>
+        <Tunnus>sin01</Tunnus>
+        <Jasenyys><AlkuPvm>20.04.2015</AlkuPvm><LoppuPvm>31.05.2017</LoppuPvm></Jasenyys>
+      </Eduskuntaryhma>
+    </EdellisetEduskuntaryhmat>
+  </Eduskuntaryhmat>
+  <Toimielinjasenyydet>
+    <Toimielin>
+      <Nimi>Valtiovarainvaliokunta</Nimi>
+      <Jasenyys><Rooli>varapuheenjohtaja</Rooli><AlkuPvm>05.05.2023</AlkuPvm><LoppuPvm/></Jasenyys>
+    </Toimielin>
+  </Toimielinjasenyydet>
+  <ValtioneuvostonJasenyydet>
+    <Jasenyys>
+      <Ministeriys>Liikenne- ja viestintäministeri</Ministeriys>
+      <Nimi>Esimerkin hallitus</Nimi>
+      <AlkuPvm>01.01.2020</AlkuPvm>
+      <LoppuPvm>31.12.2020</LoppuPvm>
+    </Jasenyys>
+  </ValtioneuvostonJasenyydet>
+  <Yhteystiedot>
+    <Sahkoposti>aino.esimerkki@example.org</Sahkoposti>
+    <Kotisivu>https://aino.example.org/</Kotisivu>
+    <Some>https://www.facebook.com/aino.esimerkki.example</Some>
+  </Yhteystiedot>
+</Henkilo>

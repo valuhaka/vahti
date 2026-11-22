@@ -369,38 +369,45 @@ about 200,000 prompt characters (about 50,000 tokens).
 - Measure validation pass rate and accuracy per backend, and votes per
   representative per year from the candidate counts.
 
-### Representative page (mock-up)
+### Representatives (people)
 
-`/person/{slug}/` on the site is a mock-up built from a hand-written sample
-profile (`site/src/sample/people.ts`, Petteri Orpo; links marked as
-examples are not checked) so we know what step 5 must load. Its shapes are
-in `site/src/db/types.ts` (`Person`, `PersonSeat`, `PersonLink`,
-`PersonBallot`). What the page needs, against stack doc section 4:
+Built: member identities and the representatives browser. Code in
+`pipeline/people.py` (`make people update`, `make people eduskunta`), tables
+in `pipeline/raw_store.py` and `supabase/migrations/20261122220000_people.sql`,
+pages in `site/src/render/person.ts`.
 
-| Page element | Source | Change to the stack schema |
-|---|---|---|
-| Name, URL | `person.full_name`, new `person.slug` | add `slug` (unique, ASCII, also for the URL); keep `given_name`, `family_name` for matching ballots |
-| Party | `party.name_fi`, `name_sv`, `abbreviation` via the current `seat` | none |
-| Email, homepage 1, homepage 2, … | today `person.email`, `person.website` (one each) | replace with `person_link (person_id, kind, url, label, source, checked_on)`, kind `email` or `website`, so a person can have several and each says where it came from |
-| Roles table: body, role, constituency, term | `seat` joined with `body`, `organisation`, `term`, `party` | `seat.role` codes: `member`, `chair`, `vice_chair`, `deputy`, `minister`, `prime_minister`; add `seat.constituency` (Eduskunta electoral district) |
-| Level of each seat | `organisation.kind` | `parliament` added alongside `county` and `municipality`. Government roles are shown but have no votes; `organisation.kind = 'government'` maps to no level |
-| Votes list: date, body, §, question, link to minutes and page | `vote` → `agenda_item` → `meeting` → `body`; `document.source_url`, `vote.source_page` | none; step 3's `vote` rows already have `question`, `yes_means`, `no_means`, stated counts, `source_quote` |
-| The person's vote | `ballot (vote_id, person_id, choice)` | add `ballot.name_as_written` (the name in the minutes; today `ballot.name`) and `ballot.match` (`exact`, `fuzzy`, `manual`) so the roster match can be audited |
-| Outcome of the vote | stated counts, else tallied ballots | derived; store as `vote.outcome` (`yes`, `no`, `tie`) when loading so the site does not recompute it |
-| Party majority, "against party" filter | most common non-absent choice among ballots whose seat has the same party on that date | derived at load time into `ballot.party_majority`, since it needs the seat valid on `meeting.held_on` |
-| Attendance | non-absent ballots / ballots | derived; needs a ballot row (choice `absent`) for every seat holder in every vote, so the roster must cover deputies who stood in |
+| Table | What |
+|---|---|
+| `person` | One human: `uuid` (stable, uuid5 of the first identity), `slug`, `given_names` (all, official order), `calling_name`, `family_name`, `display_name`, birth date and place, home municipality, profession, current `party_id`, `source` (`eduskunta` roster or `ballot`) |
+| `person_name` | Every spelling seen, by an order- and diacritic-insensitive key; used to match names in minutes |
+| `person_identifier` | `eduskunta:<henkilönumero>`, `ballot:<org>:<name key>`, `wikidata:...` |
+| `party`, `party_membership` | Parties (`pipeline/config/parties.yaml`, with every alias sources use) and each person's party history with dates |
+| `membership` | Seats and roles: Eduskunta terms with constituency, committees, ministries, council seats; `organisation_id` when Vahti collects the organisation |
+| `person_link` | Email, website, official profile, social, Wikipedia, each with its source and `checked_on` |
+| `ballot.person_id`, `ballot.match` | Linked person and how: `identifier`, `exact`, `alias`, `family`, `new` |
 
-Extraction implications for step 3 and 5:
+Matching rules: Eduskunta ballots link by person number, never by name.
+Council ballots link by name only within the same organisation: same key
+(word order, case and ä/a ignored), else the only person whose name is a
+subset or superset ("Matti Virtanen" / "Matti Juhani Virtanen"), else the
+only person with that family name when the minutes give a family name alone;
+otherwise a new person. The given-name end of a council name is guessed from
+`pipeline/config/given_names.txt` and the roster. Names are not matched
+across organisations automatically; `pipeline/config/people.yaml`
+(`same_as`) joins an MP and a councillor who are one person, and adds
+aliases, ids and links.
 
-- `ballot.name` must keep the name exactly as written; the roster
-  match turns it into `person_id`, and deputies (varajäsen) who stand in must
-  be in the roster too.
-- Eduskunta votes come with MP names and parliamentary group, not from
-  minutes; the loader should fill `ballot` directly and use the Eduskunta
-  person id as an external id (`person.external_id`, with
-  `person.external_source = 'eduskunta'`).
-- A vote listed only by stated counts (no ballots) shows in no
-  representative's list; the page counts only votes with ballots.
+Seats and party history come from the Eduskunta roster (`MemberOfParliament`
+XML) when fetched; otherwise they are derived from ballots (first and last
+vote seen, party as printed). The site's browser (`/person/`) searches all
+spellings, filters by party, area and constituency, hides former members by
+default and reads `?q=`, `?party=`, `?area=`, `?district=` from the URL.
+
+Not done: the roster importer was written against the documented XML
+element names and a made-up fixture; the sandbox could not reach
+avoindata.eduskunta.fi, so check it once with `make people eduskunta`.
+Council members come only from ballots until election results seed a roster
+(step 5), so deputies and members who never voted are missing.
 
 ## Wellbeing-county councils (in review)
 
@@ -493,7 +500,7 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
 - **Moving data to Supabase**: `make db import` copies the SQLite file and
   `make db push` the local Postgres (`vahti-db import <postgresql URL>`),
   both into an empty database with ids kept.
-- **Not done**: the sample representative page is still published; no
+- **Not done**: no
   preview deploys for branches; no R2 for raw files.
 
 ## Steps 4 to 7

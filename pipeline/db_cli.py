@@ -46,6 +46,13 @@ TABLES = (
     "run_log",
     "llm_cache",
     "vote_extraction",
+    "party",
+    "person",
+    "person_name",
+    "person_identifier",
+    "party_membership",
+    "membership",
+    "person_link",
 )
 # Tables with an identity id whose sequence must move past the copied ids.
 IDENTITY = (
@@ -57,6 +64,11 @@ IDENTITY = (
     "vote",
     "ballot",
     "run_log",
+    "party",
+    "person",
+    "party_membership",
+    "membership",
+    "person_link",
 )
 
 

@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AgendaItem, MeetingSummary, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import { levelOf } from '../src/levels.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
-import { renderPeople, renderPerson } from '../src/render/person.ts';
-import { SAMPLE_PEOPLE } from '../src/sample/people.ts';
+import { foldName, renderPeople, renderPerson } from '../src/render/person.ts';
 
 const vote: VoteSummary = {
   id: 1,
@@ -376,13 +375,96 @@ describe('levels', () => {
 
 
 describe('representative page', () => {
-  const orpo = SAMPLE_PEOPLE[0]!;
+  const kok: Party = {
+    slug: 'kok',
+    name_fi: 'Kansallinen Kokoomus',
+    name_sv: 'Samlingspartiet',
+    name_en: 'National Coalition Party',
+    abbreviation_fi: 'KOK',
+    abbreviation_sv: 'SAML',
+  };
+  const sin: Party = { ...kok, slug: 'sin', name_fi: 'Sininen tulevaisuus', name_sv: 'Blå framtid', name_en: 'Blue Reform', abbreviation_fi: 'SIN', abbreviation_sv: 'SIN' };
+  // Made up; the shape pipeline/people.py writes for an MP from the roster.
+  const aino: Person = {
+    id: 7,
+    uuid: '6f1c1a52-0000-5000-8000-000000000007',
+    slug: 'aino-esimerkki',
+    display_name: 'Aino Esimerkki',
+    given_names: 'Maria Aino',
+    calling_name: 'Aino',
+    family_name: 'Esimerkki',
+    sort_key: 'esimerkki aino',
+    birth_date: '1975-11-03',
+    birth_place: 'Tampere',
+    home_municipality: 'Tampere',
+    profession: 'diplomi-insinööri',
+    party: kok,
+    source: 'eduskunta',
+    names: ['Aino Esimerkki', 'Maria Aino Esimerkki', 'Maria Esimerkki', 'Esimerkki Aino'],
+    identifiers: [{ scheme: 'eduskunta', value: '9001' }],
+    links: [
+      { kind: 'email', url: 'mailto:aino@example.org', label: 'aino@example.org', source: 'eduskunta', checked_on: '2026-11-22' },
+      { kind: 'official', url: 'https://www.eduskunta.fi/FI/kansanedustajat/Sivut/9001.aspx', label: 'eduskunta.fi', source: 'eduskunta', checked_on: null },
+    ],
+    seats: [
+      {
+        organisation_slug: 'eduskunta', organisation_kind: 'parliament', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen',
+        body_fi: 'Eduskunta', body_sv: 'Riksdagen', role: 'member', title: null,
+        constituency_fi: 'Pirkanmaan vaalipiiri', constituency_sv: 'Birkalands valkrets', party: kok,
+        starts_on: '2019-04-17', ends_on: null, source: 'eduskunta',
+      },
+      {
+        organisation_slug: 'eduskunta', organisation_kind: 'parliament', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen',
+        body_fi: 'Valtiovarainvaliokunta', body_sv: null, role: 'vice_chair', title: 'varapuheenjohtaja',
+        constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2023-05-05', ends_on: null, source: 'eduskunta',
+      },
+      {
+        organisation_slug: null, organisation_kind: 'government', organisation_fi: 'Valtioneuvosto', organisation_sv: 'Statsrådet',
+        body_fi: 'Liikenne- ja viestintäministeri', body_sv: null, role: 'minister', title: 'Esimerkin hallitus',
+        constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2020-01-01', ends_on: '2020-12-31', source: 'eduskunta',
+      },
+      {
+        organisation_slug: 'pirha', organisation_kind: 'county', organisation_fi: 'Pirkanmaan hyvinvointialue', organisation_sv: null,
+        body_fi: 'Aluevaltuusto', body_sv: null, role: 'member', title: null,
+        constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2025-06-10', ends_on: null, source: 'ballots',
+      },
+    ],
+    parties: [
+      { party: kok, group_name: 'Kansallisen kokoomuksen eduskuntaryhmä', starts_on: '2017-06-01', ends_on: null, source: 'eduskunta' },
+      { party: sin, group_name: 'Sinisten eduskuntaryhmä', starts_on: '2015-04-20', ends_on: '2017-05-31', source: 'eduskunta' },
+    ],
+    ballot_count: 2,
+  };
+  const councillor: Person = {
+    ...aino,
+    id: 8,
+    uuid: '6f1c1a52-0000-5000-8000-000000000008',
+    slug: 'pekka-hakkinen',
+    display_name: 'Pekka Häkkinen',
+    given_names: 'Pekka',
+    calling_name: null,
+    family_name: 'Häkkinen',
+    sort_key: 'hakkinen pekka',
+    birth_date: null,
+    birth_place: null,
+    home_municipality: null,
+    profession: null,
+    party: null,
+    source: 'ballot',
+    names: ['Pekka Häkkinen', 'Häkkinen Pekka'],
+    identifiers: [],
+    links: [],
+    seats: [{ ...aino.seats[3]!, party: null, ends_on: '2025-09-01' }],
+    parties: [],
+    ballot_count: 0,
+  };
   const ballot: PersonBallot = {
     vote_id: 1,
+    meeting_id: 5,
     held_on: '2025-11-03',
     organisation_slug: 'eduskunta',
-    body_fi: 'Eduskunta',
-    body_sv: 'Riksdagen',
+    body_fi: 'Täysistunto',
+    body_sv: 'Plenum',
     section_no: '4',
     question: 'Talousarvio <2026>',
     yes_means: 'Valiokunnan mietintö',
@@ -390,56 +472,93 @@ describe('representative page', () => {
     choice: 'no',
     outcome: 'yes',
     party_majority: 'yes',
+    party: 'kok',
+    status: 'valid',
     source_url: 'https://example.org/ptk',
     source_page: 3,
   };
 
-  it('shows the sample profile, marked as a mock-up, with an empty votes list', () => {
-    const page = renderPerson('fi', { person: orpo, ballots: [] });
-    assert.match(page, /<h1 id="person-heading">Petteri Orpo<\/h1>/);
+  it('shows the profile: names, party, seats, party history, links and ids', () => {
+    const page = renderPerson('fi', { person: aino, ballots: [] });
+    assert.match(page, /<h1 id="person-heading">Aino Esimerkki<\/h1>/);
     assert.match(page, /<p>Kansallinen Kokoomus \(KOK\)<\/p>/);
-    assert.match(page, /class="mock-note">Malli:/);
-    assert.match(page, /<dt>Sähköposti<\/dt><dd><a href="mailto:petteri.orpo@eduskunta.fi">/);
-    assert.match(page, /<dt>Kotisivu 1<\/dt>/);
-    assert.match(page, /<dt>Kotisivu 2<\/dt>/);
-    assert.match(page, /<span class="soon">esimerkki<\/span>/);
-    assert.match(page, /<td>Pääministeri<\/td>/);
-    assert.match(page, /<td>Varsinais-Suomen vaalipiiri<\/td>/);
-    assert.match(page, /<td>2023–2027<\/td>/);
+    assert.match(page, /<p>Eduskunta, Pirkanmaan vaalipiiri<\/p>/);
+    assert.match(page, /<dt>Koko nimi<\/dt><dd>Maria Aino Esimerkki<\/dd>/);
+    assert.match(page, /<dt>Sähköposti<\/dt><dd><a href="mailto:aino@example.org">aino@example.org<\/a>/);
+    assert.match(page, /<dt>Profiili<\/dt><dd><a href="https:\/\/www.eduskunta.fi\/FI\/kansanedustajat\/Sivut\/9001.aspx" rel="external">/);
+    assert.match(page, /<td><a href="\/eduskunta\/">Eduskunta: Valtiovarainvaliokunta<\/a><\/td>\n<td>Varapuheenjohtaja<\/td>/);
+    assert.match(page, /<td>Valtioneuvosto<\/td>\n<td>Liikenne- ja viestintäministeri \(Esimerkin hallitus\)<\/td>/);
+    assert.match(page, /<td>Sinisten eduskuntaryhmä<\/td>/);
+    assert.match(page, /<dt>Kirjoitettu myös<\/dt><dd>Maria Esimerkki<\/dd>/);
+    assert.match(page, /<dt>Eduskunnan henkilönumero<\/dt><dd>9001<\/dd>/);
+    assert.match(page, /<code>6f1c1a52-0000-5000-8000-000000000007<\/code>/);
+    assert.match(page, /ensimmäinen ja viimeinen havaittu äänestys/);
+    assert.doesNotMatch(page, /class="mock-note"/);
     assert.match(page, /<dt>Läsnäolo<\/dt><dd>–<\/dd>/);
     assert.match(page, /<form class="vote-filters"[^>]* hidden data-person-filter>/);
     assert.match(page, /Äänestyksiä ei ole vielä kerätty\./);
-    assert.match(page, /person-filter\.js/);
-    assert.match(page, /href="\/sv\/person\/petteri-orpo\/" lang="sv"/);
+    assert.match(page, /href="\/sv\/person\/aino-esimerkki\/" lang="sv"/);
+  });
+
+  it('marks a profile built from the minutes', () => {
+    const page = renderPerson('fi', { person: councillor, ballots: [] });
+    assert.match(page, /class="mock-note">Tämä profiili on koottu pöytäkirjoihin/);
+    assert.doesNotMatch(page, /Koko nimi/);
   });
 
   it('translates the profile', () => {
-    const sv = renderPerson('sv', { person: orpo, ballots: [] });
-    assert.match(sv, /<p>Samlingspartiet \(KOK\)<\/p>/);
-    assert.match(sv, /<td>Statsminister<\/td>/);
-    assert.match(sv, /<td>Egentliga Finlands valkrets<\/td>/);
-    const en = renderPerson('en', { person: orpo, ballots: [] });
+    const sv = renderPerson('sv', { person: aino, ballots: [] });
+    assert.match(sv, /<p>Samlingspartiet \(SAML\)<\/p>/);
+    assert.match(sv, /<p>Riksdagen, Birkalands valkrets<\/p>/);
+    assert.match(sv, /<td>Vice ordförande<\/td>/);
+    const en = renderPerson('en', { person: aino, ballots: [] });
+    assert.match(en, /<p>National Coalition Party \(KOK\)<\/p>/);
     assert.match(en, /No votes have been collected yet\./);
     assert.match(en, /<option value="">All bodies<\/option>/);
   });
 
   it('lists ballots with the data the filters need, and computes the figures', () => {
-    const absent: PersonBallot = { ...ballot, vote_id: 2, choice: 'absent', question: 'Toinen' };
-    const page = renderPerson('fi', { person: orpo, ballots: [ballot, absent] });
-    assert.match(page, /<tr data-body="Eduskunta" data-choice="no" data-against="1" data-text="talousarvio &lt;2026&gt;">/);
+    const absent: PersonBallot = { ...ballot, vote_id: 2, choice: 'absent', question: 'Toinen', status: 'needs_review' };
+    const page = renderPerson('fi', { person: aino, ballots: [ballot, absent] });
+    assert.match(page, /<tr data-body="Täysistunto" data-choice="no" data-against="1" data-text="talousarvio &lt;2026&gt;">/);
+    assert.match(page, /<a href="\/meetings\/5\/">§ 4 Talousarvio &lt;2026&gt;<\/a>/);
+    assert.match(page, /Toinen<\/a> <span class="muted">\(tarkistettava\)<\/span>/);
     assert.match(page, /data-choice="absent" data-against="0"/);
     assert.match(page, /<td><strong>Ei<\/strong><\/td>/);
     assert.match(page, /<dt>Äänestykset<\/dt><dd>2<\/dd>/);
     assert.match(page, /<dt>Läsnäolo<\/dt><dd>50 %<\/dd>/);
     assert.match(page, /<dt>Puolueen linjassa<\/dt><dd>0 %<\/dd>/);
-    assert.doesNotMatch(page, /votesEmpty|ei ole vielä kerätty/);
+    assert.doesNotMatch(page, /ei ole vielä kerätty/);
   });
 
-  it('lists the profiles on the index, and the header links it', () => {
-    const page = renderPeople('en', SAMPLE_PEOPLE);
-    assert.match(page, /<a href="\/en\/person\/petteri-orpo\/">Petteri Orpo<\/a>/);
+  it('lists everyone in the browser, with the data the filters need', () => {
+    const page = renderPeople('fi', [aino, councillor]);
+    assert.match(page, /<form class="vote-filters people-filters" role="search"[^>]* hidden data-people-filter>/);
+    assert.match(page, /<tr data-search="aino esimerkki maria aino[^"]*esimerkki aino" data-party="kok" data-areas="eduskunta pirha" data-districts="pirkanmaan vaalipiiri" data-current="1">/);
+    assert.match(page, /<a href="\/person\/aino-esimerkki\/">Aino Esimerkki<\/a>/);
+    assert.match(page, /<abbr title="Kansallinen Kokoomus">KOK<\/abbr>/);
+    assert.match(page, /Eduskunta, Pirkanmaan vaalipiiri<br>Pirkanmaan hyvinvointialue, Aluevaltuusto/);
+    // Folded, so "hakkinen" finds Häkkinen; former members are marked.
+    assert.match(page, /<tr data-search="pekka hakkinen[^"]*" data-party="" data-areas="pirha" data-districts="" data-current="0">/);
+    assert.match(page, /<span class="muted">Entinen<\/span>/);
+    assert.match(page, /<option value="kok">Kansallinen Kokoomus \(KOK\)<\/option>/);
+    assert.match(page, /<optgroup label="Eduskunta">\n<option value="eduskunta">Eduskunta<\/option>/);
+    assert.match(page, /<optgroup label="Sote-alueet">\n<option value="pirha">Pirkanmaan hyvinvointialue<\/option>/);
+    assert.match(page, /<option value="pirkanmaan vaalipiiri">Pirkanmaan vaalipiiri<\/option>/);
+    assert.match(page, /people-filter\.js/);
+    assert.match(page, /table-sort\.js/);
+  });
+
+  it('says so when no one has been loaded, and the header links the browser', () => {
+    const page = renderPeople('en', []);
+    assert.match(page, /No representatives have been loaded yet\./);
+    assert.doesNotMatch(page, /data-people-filter/);
     assert.match(page, /<a href="\/en\/person\/">Representatives<\/a>/);
     assert.ok(RESERVED_SEGMENTS.includes('person'));
+  });
+
+  it('folds names the way the pipeline does', () => {
+    assert.equal(foldName('Häkkinen-Ström, Åsa'), 'hakkinen strom asa');
   });
 });
 

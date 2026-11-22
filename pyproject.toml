@@ -24,6 +24,7 @@ vahti-process = "pipeline.process:main"
 vahti-votes = "pipeline.votes_cli:main"
 vahti-db = "pipeline.db_cli:main"
 vahti-smoke = "pipeline.smoke:main"
+vahti-people = "pipeline.people_cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -33,7 +34,7 @@ build-backend = "setuptools.build_meta"
 include = ["pipeline*"]
 
 [tool.setuptools.package-data]
-pipeline = ["config/*.yaml", "config/*.json"]
+pipeline = ["config/*.yaml", "config/*.json", "config/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

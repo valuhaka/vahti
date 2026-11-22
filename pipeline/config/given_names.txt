@@ -1,0 +1,27 @@
+# Common given names in Finland, folded to lowercase ASCII (ä -> a, ö -> o,
+# å -> a). pipeline/people.py uses them, with the given names of every MP in
+# the database, to tell 'Virtanen Matti' from 'Matti Virtanen' when council
+# minutes print the family name first. Not a list of every name: a name not
+# here is just not used as evidence. One per line.
+aada aapo aarne aaro aatu adam aila aili aimo aino aira aki akseli aleksi aleksanteri
+alexander alina alisa alma alpo anders andreas anja anna anne anneli anni annika anniina
+antero anton antti ari arja arto arttu arvo asko auli aune aura birgitta camilla carl
+christian christina daniel eemeli eemil eero eeva eevi eija eila eino eira eli elias elina
+elisa elisabet elisabeth elli ellen elsa emil emilia emma enni erik erika erkki esa esko
+eveliina fredrik hanna hannele hannu harri heidi heikki heini heli helena helka hellevi
+helmi henna henri henrik henrikki hilkka hilla hilma iida iiris ilkka ilmari ilona inkeri
+irja irma irmeli jaakko jani janne jari jarkko jarmo jenni jere jesse joel johanna johannes
+jonna joni jorma jouko jouni juha juhani juho jukka jussi jutta juuso jyrki jaana kaarina
+kaija kaisa kalevi kalle kari karin kari karoliina kati katja katri kerttu kim kimmo kirsi
+kirsti kristian kristiina kristina kustaa kyosti laila lars lasse lauri leena leevi lena
+liisa liisi lilja linda linnea lotta lucas luukas maarit maija maire marika marita marja
+marjatta marjo marjut markku marko markus marianne martti matias matilda matti mauri
+merja mervi miia mika mikael mikko milla minna mira mirja mona nea niina niklas niko
+nina noora oili oiva olavi oliver olli onni oona orvokki oskari outi paavo pasi patrik
+pauli pauliina paula pekka pentti peter petra petri petteri pia pirjo pirkko piia raija
+raimo raili raisa reijo reino riikka riitta risto ritva robert ronja ruth saana saara
+sakari sami samuel sanna sara sari satu seppo siiri silja simo sini sirkka sirpa sofia
+sonja stefan susanna suvi taina taisto tanja tapani tapio tarja tarmo teemu tellervo
+terhi terttu teuvo thomas tiina timo tina toivo tom tomi tommi toni topi tuomas tuomo
+tuula tuulikki tuuli tytti ulla unto urho uuno valtteri vappu veera veijo veikko veli
+venla vesa vieno viktor vilho ville vilma viljo virpi voitto wille yrjo

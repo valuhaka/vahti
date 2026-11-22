@@ -206,11 +206,16 @@ CREATE TABLE IF NOT EXISTS ballot (
   name TEXT NOT NULL,              -- as printed in the source
   party TEXT,                      -- abbreviation as printed (Eduskunta: 'kok', 'sd', ...)
   person_external_id TEXT,         -- Eduskunta henkilönumero; NULL for councils
-  person_id INTEGER,               -- person.id, filled in step 5
+  person_id INTEGER,               -- person.id, filled by pipeline/people.py
   choice TEXT NOT NULL,            -- 'yes' | 'no' | 'blank' | 'absent'
+  -- how person_id was found: 'identifier' (source's person id), 'exact' or
+  -- 'alias' (name), 'family' (family name alone, unique in the body),
+  -- 'new' (no match: a person was created); NULL = not linked yet
+  match TEXT,
   UNIQUE (vote_id, name)
 );
 CREATE INDEX IF NOT EXISTS ballot_person ON ballot(person_external_id);
+CREATE INDEX IF NOT EXISTS ballot_person_id ON ballot(person_id);
 CREATE TABLE IF NOT EXISTS run_log (
   id INTEGER PRIMARY KEY,
   started_at TEXT NOT NULL,
@@ -220,6 +225,107 @@ CREATE TABLE IF NOT EXISTS run_log (
   parsed INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0,
   error TEXT
+);
+-- People (pipeline/people.py). A person is one human across every source:
+-- an MP from Eduskunta's roster, or a councillor first seen as a name in
+-- the minutes. ``uuid`` is the stable public id (uuid5 of the identity the
+-- person was first created from, so a rebuilt database gives the same ids);
+-- ``slug`` is the URL segment.
+CREATE TABLE IF NOT EXISTS party (
+  id INTEGER PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,       -- 'kok', 'sd', ... (pipeline/config/parties.yaml)
+  name_fi TEXT NOT NULL,
+  name_sv TEXT,
+  name_en TEXT,
+  abbreviation_fi TEXT,
+  abbreviation_sv TEXT
+);
+CREATE TABLE IF NOT EXISTS person (
+  id INTEGER PRIMARY KEY,
+  uuid TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  -- Names. Finns have one or more given names (etunimet), one of which is
+  -- the calling name (kutsumanimi) used in everyday life; sources write any
+  -- of them, all of them, or the family name first. Every spelling seen is
+  -- in person_name.
+  given_names TEXT,                -- all given names in official order, when known
+  calling_name TEXT,               -- the one in use, when known
+  family_name TEXT NOT NULL,
+  display_name TEXT NOT NULL,      -- calling name and family name: 'Petteri Orpo'
+  sort_key TEXT NOT NULL,          -- folded 'family given', for ordering
+  birth_date TEXT,                 -- YYYY-MM-DD
+  birth_place TEXT,
+  home_municipality TEXT,
+  profession TEXT,
+  party_id INTEGER REFERENCES party(id),  -- current party
+  -- 'eduskunta' (official roster) | 'ballot' (names in minutes only) | 'manual'
+  source TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS person_name (
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  name_key TEXT NOT NULL,          -- folded, see people.name_key()
+  name TEXT NOT NULL,              -- as written
+  -- 'official' (all given names), 'calling', 'given' (one of the given
+  -- names), 'written' (as a source printed it), 'manual'
+  kind TEXT NOT NULL,
+  PRIMARY KEY (person_id, name_key)
+);
+CREATE INDEX IF NOT EXISTS person_name_key ON person_name(name_key);
+CREATE TABLE IF NOT EXISTS person_identifier (
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  -- 'eduskunta' (henkilönumero), 'wikidata', 'ballot:<organisation slug>'
+  -- (a name in that organisation's minutes, folded)
+  scheme TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (scheme, value)
+);
+CREATE TABLE IF NOT EXISTS party_membership (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  party_id INTEGER NOT NULL REFERENCES party(id),
+  group_name TEXT,                 -- parliamentary group as named, for Eduskunta
+  starts_on TEXT,                  -- YYYY-MM-DD; NULL = not known
+  ends_on TEXT,                    -- NULL = current
+  source TEXT NOT NULL             -- 'eduskunta' | 'ballots' | 'manual'
+);
+CREATE INDEX IF NOT EXISTS party_membership_person ON party_membership(person_id);
+-- Seats and roles: parliament, councils, committees, government. Bodies
+-- Vahti collects link to organisation; others (committees, ministries) are
+-- named only.
+CREATE TABLE IF NOT EXISTS membership (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  organisation_id INTEGER REFERENCES organisation(id),
+  -- 'parliament' | 'county' | 'municipality' | 'government' | 'other'
+  organisation_kind TEXT NOT NULL,
+  organisation_fi TEXT NOT NULL,
+  organisation_sv TEXT,
+  body_fi TEXT NOT NULL,
+  body_sv TEXT,
+  -- 'member' | 'deputy' | 'chair' | 'vice_chair' | 'minister' | 'prime_minister' | 'speaker'
+  role TEXT NOT NULL,
+  title TEXT,                      -- the role as the source names it, e.g. a minister's portfolio
+  constituency_fi TEXT,            -- Eduskunta electoral district
+  constituency_sv TEXT,
+  party_id INTEGER REFERENCES party(id),
+  starts_on TEXT,                  -- YYYY-MM-DD; for source 'ballots', the first vote seen
+  ends_on TEXT,                    -- NULL = current; for 'ballots', the last vote seen
+  source TEXT NOT NULL             -- 'eduskunta' | 'ballots' | 'manual'
+);
+CREATE INDEX IF NOT EXISTS membership_person ON membership(person_id);
+CREATE TABLE IF NOT EXISTS person_link (
+  id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+  -- 'email' | 'phone' | 'website' | 'official' (profile on the body's site)
+  -- | 'social' | 'wikipedia'
+  kind TEXT NOT NULL,
+  url TEXT NOT NULL,
+  label TEXT,
+  source TEXT NOT NULL,            -- 'eduskunta' | 'manual'
+  checked_on TEXT,                 -- YYYY-MM-DD the link was last seen at its source
+  UNIQUE (person_id, url)
 );
 """
 
@@ -231,7 +337,7 @@ def _now() -> str:
 # Columns added after a table first shipped: (table, column, definition).
 # ``CREATE TABLE IF NOT EXISTS`` leaves an older table as it was, so these are
 # added on open.
-_ADDED_COLUMNS = (("vote", "problems", "TEXT"),)
+_ADDED_COLUMNS = (("vote", "problems", "TEXT"), ("ballot", "match", "TEXT"))
 
 
 def migrate(db: dbmod.Connection) -> None:
