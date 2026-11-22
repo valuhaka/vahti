@@ -128,6 +128,32 @@ def backfill_source(
     return stats
 
 
+def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
+    """Collect one source; return its number of failed meetings or votes."""
+    if source.platform in IMPORTERS:
+        importer = IMPORTERS[source.platform](client)
+        stats = importer.import_source(
+            sid, source, store, index, refresh=args.refresh, limit=args.limit
+        )
+        print(
+            f"{sid}: {stats['votes']} votes imported in {stats['meetings']} sessions,"
+            f" {stats['skipped']} already held, {stats['needs_review']} need review,"
+            f" {stats['rejected']} annulled, {stats['failed']} failed"
+        )
+        return stats["failed"]
+    adapter = ADAPTERS[source.platform](client)
+    stats = backfill_source(
+        sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
+    )
+    print(
+        f"{sid}: {stats['meetings']} meetings collected, "
+        f"{stats['skipped']} already complete, "
+        f"{stats['documents_new']} new documents, "
+        f"{stats['files_new']} new files, {stats['failed']} failed"
+    )
+    return stats["failed"]
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -192,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     store = LocalRawStore(args.data_dir)
     index = Index.open(args.data_dir)
     failed = 0
+    failed_sources: list[str] = []
     with PoliteClient(args.contact) as client:
         for sid in wanted:
             source = sources[sid]
@@ -199,30 +226,21 @@ def main(argv: list[str] | None = None) -> int:
                 source = replace(source, since=None)
             elif args.since:
                 source = replace(source, since=args.since)
-            if source.platform in IMPORTERS:
-                importer = IMPORTERS[source.platform](client)
-                stats = importer.import_source(
-                    sid, source, store, index, refresh=args.refresh, limit=args.limit
+            try:
+                failed += _collect_one(sid, source, client, store, index, args)
+            except Exception as exc:  # one broken source must not stop the rest
+                failed += 1
+                failed_sources.append(sid)
+                log.error(
+                    "%s: collect failed, skipping it: %s: %s",
+                    sid,
+                    type(exc).__name__,
+                    exc,
+                    exc_info=args.verbose,
                 )
-                failed += stats["failed"]
-                print(
-                    f"{sid}: {stats['votes']} votes imported in {stats['meetings']} sessions,"
-                    f" {stats['skipped']} already held, {stats['needs_review']} need review,"
-                    f" {stats['rejected']} annulled, {stats['failed']} failed"
-                )
-                continue
-            adapter = ADAPTERS[source.platform](client)
-            stats = backfill_source(
-                sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
-            )
-            failed += stats["failed"]
-            print(
-                f"{sid}: {stats['meetings']} meetings collected, "
-                f"{stats['skipped']} already complete, "
-                f"{stats['documents_new']} new documents, "
-                f"{stats['files_new']} new files, {stats['failed']} failed"
-            )
     index.close()
+    if failed_sources:
+        print(f"Sources that failed to collect: {', '.join(failed_sources)}")
     print(f"Output: {args.data_dir.resolve()}")
     return 1 if failed else 0
 

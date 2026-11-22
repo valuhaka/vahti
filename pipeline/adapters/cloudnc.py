@@ -19,6 +19,7 @@ the tests in tests/test_cloudnc.py show what is expected.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import logging
 import re
@@ -37,6 +38,7 @@ MEETING_HREF = re.compile(r"/Toimielimet/[^/]+/Kokous_\d+/?$", re.IGNORECASE)
 ITEM_HREF = re.compile(r"/content/(\d+)/(\d+)/?$")
 DOWNLOAD_HREF = re.compile(r"/download/", re.IGNORECASE)
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
+SLUG_DIGITS = re.compile(r"/Kokous_(\d{2,4})(\d{4})/?$", re.IGNORECASE)
 SECTION_RE = re.compile(r"§\s*(\d+[a-z]?)", re.IGNORECASE)
 
 
@@ -53,6 +55,24 @@ def _parse_date(text: str) -> dt.date | None:
         return dt.date(year, month, day)
     except ValueError:
         return None
+
+
+def _date_from_slug(url: str) -> dt.date | None:
+    """Date in a meeting URL ``.../Kokous_<D><M><YYYY>``, when it reads one
+    way only: Kokous_18112026 is 18.11.2026, but Kokous_1112026 could be
+    1.11. or 11.1. and gives None."""
+    m = SLUG_DIGITS.search(urlsplit(url).path)
+    if not m:
+        return None
+    dm, year = m.group(1), int(m.group(2))
+    dates = set()
+    for i in (1, 2):
+        day, month = dm[:i], dm[i:]
+        if not 1 <= len(month) <= 2:
+            continue
+        with contextlib.suppress(ValueError):
+            dates.add(dt.date(year, int(month), int(day)))
+    return dates.pop() if len(dates) == 1 else None
 
 
 def _status_from_label(text: str) -> str:
@@ -78,7 +98,9 @@ def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
         if not MEETING_HREF.search(urlsplit(url).path):
             continue
         label = _text(a)
-        held_on = _parse_date(label)
+        # Usually "Kokous 18.11.2026 Esityslista"; a fresh agenda may be
+        # linked as plain "Esityslista", with the date only in the URL.
+        held_on = _parse_date(label) or _date_from_slug(url)
         if held_on is None:
             log.warning("No date in meeting link %r (%s)", label, url)
             continue
@@ -87,7 +109,9 @@ def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
             held_on=held_on,
             source_url=url,
             status=_status_from_label(label),
-            title=label,
+            title=label
+            if DATE_RE.search(label)
+            else f"Kokous {held_on.day}.{held_on.month}.{held_on.year} {label}",
         )
         prev = found.get(url)
         if prev is None:

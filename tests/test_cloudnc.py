@@ -314,3 +314,56 @@ def test_item_links_ignore_fragments():
         (page, "33"),
         ("https://pirha.cloudnc.fi/fi-FI/content/42837/14780", "34"),
     ]
+
+
+def test_robots_error_names_the_rule():
+    site = FakeSite()
+    with make_client(site) as client, pytest.raises(RobotsDisallowed) as err:
+        client.get(BASE + "/fi-FI/rss/Aluevaltuusto")
+    assert "robots.txt disallows" in str(err.value)
+    assert err.value.rule == "Disallow: /fi-FI/rss/*"
+    r = Robots("User-agent: *\nDisallow: /ktwebbin/\n", "VahtiBot")
+    assert r.blocking_rule("/ktwebbin/dbisa.dll/ktwebscr/pk_tek_tweb.htm") == "Disallow: /ktwebbin/"
+    assert r.blocking_rule("/") is None
+
+
+def test_undated_agenda_link_takes_date_from_url(source):
+    html = (
+        '<a href="/fi-FI/Toimielimet/Aluevaltuusto/Kokous_18112026">Esityslista</a>'
+        '<a href="/fi-FI/Toimielimet/Aluevaltuusto/Kokous_1112026">Esityslista</a>'
+    )
+    meetings = parse_body_page(html, BASE + source.body_path, source)
+    # 18112026 reads only as 18.11.2026; 1112026 could be 1.11. or 11.1.
+    assert [m.held_on for m in meetings] == [dt.date(2026, 11, 18)]
+    assert meetings[0].status == "agenda"
+    assert meetings[0].title == "Kokous 18.11.2026 Esityslista"
+
+
+def test_one_failing_source_does_not_stop_the_rest(tmp_path, monkeypatch):
+    from pipeline import backfill
+
+    cfg = tmp_path / "sources.yaml"
+    cfg.write_text(
+        "sources:\n"
+        + "".join(
+            f"  - id: {sid}\n    org: {sid}\n    org_name_fi: X\n    org_kind: county\n"
+            f"    platform: cloudnc\n    base_url: {BASE}\n    body_name_fi: Aluevaltuusto\n"
+            "    body_kind: council\n"
+            for sid in ("broken", "fine")
+        ),
+        "utf-8",
+    )
+    ran = []
+
+    def fake_backfill(sid, *a, **k):
+        ran.append(sid)
+        if sid == "broken":
+            raise LookupError("broken: both body lists refused")
+        return {"meetings": 0, "skipped": 0, "documents_new": 0, "files_new": 0, "failed": 0}
+
+    monkeypatch.setattr(backfill, "backfill_source", fake_backfill)
+    code = backfill.main(
+        ["--contact", "bot@example.org", "--data-dir", str(tmp_path), "--config", str(cfg)]
+    )
+    assert ran == ["broken", "fine"]
+    assert code == 1
