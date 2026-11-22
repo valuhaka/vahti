@@ -1,0 +1,91 @@
+{
+  "id": "synthetic-minutes-pdf-roll-call",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Esimerkin kunta",
+    "body": "Kunnanhallitus",
+    "held_on": "2025-09-08",
+    "title": "§ 201 Koulukiinteistöjen peruskorjaus"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Koulukiinteistöjen peruskorjaus",
+        "yes_means": "kunnanjohtajan ehdotus",
+        "no_means": "Väisäsen ehdotus",
+        "stated_counts": {
+          "yes": 6,
+          "no": 5,
+          "blank": null,
+          "absent": 2
+        },
+        "ballots": [
+          {
+            "name": "Aaltonen Kaisa",
+            "choice": "yes"
+          },
+          {
+            "name": "Heikkinen Juha",
+            "choice": "yes"
+          },
+          {
+            "name": "Hämäläinen Sari",
+            "choice": "yes"
+          },
+          {
+            "name": "Järvinen Mikko",
+            "choice": "yes"
+          },
+          {
+            "name": "Karjalainen Anu",
+            "choice": "yes"
+          },
+          {
+            "name": "Koskinen Petri",
+            "choice": "yes"
+          },
+          {
+            "name": "Laaksonen Tiina",
+            "choice": "no"
+          },
+          {
+            "name": "Lehtonen Ville",
+            "choice": "no"
+          },
+          {
+            "name": "Mäkinen Hanna",
+            "choice": "no"
+          },
+          {
+            "name": "Nurmi Antti",
+            "choice": "no"
+          },
+          {
+            "name": "Rantanen Eeva",
+            "choice": "no"
+          },
+          {
+            "name": "Salonen Jari",
+            "choice": "absent"
+          },
+          {
+            "name": "Väisänen Laura",
+            "choice": "absent"
+          }
+        ],
+        "source_quote": "Suoritetussa nimenhuutoäänestyksessä, jossa kunnanjohtajan ehdotus oli JAA ja Väisäsen ehdotus EI, annettiin JAA 6 ääntä, EI 5 ääntä, poissa 2."
+      }
+    ]
+  }
+}

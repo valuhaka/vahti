@@ -335,30 +335,31 @@ def _pack(segments: list[tuple[str, list[str]]], max_chars: int) -> list[str]:
     return chunks
 
 
-def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -> ItemInput:
-    segments: list[tuple[str, list[str]]] = [("", excerpt(current_handling(item["text"])))]
-    doc_ids = [item["document_id"]]
-    for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
-        doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
-        pages = db.execute(
-            "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (att_id,)
-        ).fetchall()
-        if not pages:
-            continue
-        name = (doc["title"] if doc else None) or f"liite {att_id}"
-        text = "\n".join(p[0] for p in pages)
-        segments.append((f"--- Liite / Bilaga: {name} ---", excerpt(text)))
-        doc_ids.append(att_id)
-    chunks = _pack(segments, max_chars)
-    title = f"§ {item['section_no']} {item['title'] or ''}".strip()
-    if item["title"] and item["title"].lstrip().startswith("§"):
-        title = item["title"].strip()
+def segments(item_text: str, attachments: Iterable[tuple[str, str]]) -> list[tuple[str, list[str]]]:
+    """The pieces of an item and its attachments worth sending, as (header,
+    pieces) segments for ``_pack``. ``attachments`` is (title, text) pairs."""
+    out: list[tuple[str, list[str]]] = [("", excerpt(current_handling(item_text)))]
+    for name, text in attachments:
+        out.append((f"--- Liite / Bilaga: {name} ---", excerpt(text)))
+    return out
+
+
+def make_prompts(
+    segs: list[tuple[str, list[str]]],
+    *,
+    title: str,
+    body: str,
+    held_on: str,
+    max_chars: int = DEFAULT_MAX_CHARS,
+) -> tuple[list[str], list[str]]:
+    """(chunks, prompts): the text cut to ``max_chars`` and one prompt per chunk."""
+    chunks = _pack(segs, max_chars)
     n = len(chunks)
     prompts = [
         PROMPT.format(
             title=title,
-            body=item["body_name"],
-            held_on=item["held_on"],
+            body=body,
+            held_on=held_on,
             text=chunk,
             part=(
                 f"\nThe item is split into {n} parts; this is part {i}. Report only the"
@@ -369,15 +370,69 @@ def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -
         )
         for i, chunk in enumerate(chunks, 1)
     ]
+    return chunks, prompts
+
+
+def item_title(section_no: str, title: str | None) -> str:
+    if title and title.lstrip().startswith("§"):
+        return title.strip()
+    return f"§ {section_no} {title or ''}".strip()
+
+
+def attachment_texts(db: Connection, item: Row) -> list[tuple[int, str, str]]:
+    """(document id, title, text) of the item's vote-list attachments that have text."""
+    out = []
+    for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
+        doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
+        pages = db.execute(
+            "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (att_id,)
+        ).fetchall()
+        if not pages:
+            continue
+        name = (doc["title"] if doc else None) or f"liite {att_id}"
+        out.append((att_id, name, "\n".join(p[0] for p in pages)))
+    return out
+
+
+def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -> ItemInput:
+    atts = attachment_texts(db, item)
+    title = item_title(item["section_no"], item["title"])
+    chunks, prompts = make_prompts(
+        segments(item["text"], [(name, text) for _, name, text in atts]),
+        title=title,
+        body=item["body_name"],
+        held_on=item["held_on"],
+        max_chars=max_chars,
+    )
     return ItemInput(
         item_id=item["id"],
         title=title,
         held_on=item["held_on"],
         section_no=item["section_no"],
         chunks=chunks,
-        document_ids=doc_ids,
+        document_ids=[item["document_id"], *(i for i, _, _ in atts)],
         prompts=prompts,
     )
+
+
+def combine(found: Iterable[tuple[dict, str]], text: str) -> list[tuple[dict, list[str], str]]:
+    """Votes from all parts of an item, each once (by ``source_quote``), with the
+    problems ``check_vote`` finds against ``text``: (vote, problems, cache key)."""
+    seen: set[str] = set()
+    out = []
+    for v, key in found:
+        quote = " ".join(v["source_quote"].split())
+        if quote and quote in seen:
+            continue
+        seen.add(quote)
+        out.append((v, check_vote(v, text), key))
+    return out
+
+
+def item_status(checked: list[tuple[dict, list[str], str]]) -> str:
+    if not checked:
+        return "no_votes"
+    return "needs_review" if any(problems for _, problems, _ in checked) else "ok"
 
 
 def cache_key(backend: Backend, prompt: str) -> str:
@@ -633,20 +688,8 @@ def run(
                 progress(f"{label}: {status}: {error[:200]}")
             continue
 
-        seen: set[str] = set()
-        checked = []
-        for v, key in found:
-            quote = " ".join(v["source_quote"].split())
-            if quote and quote in seen:
-                continue
-            seen.add(quote)
-            checked.append((v, check_vote(v, inp.text), key))
-        if not checked:
-            status = "no_votes"
-        elif any(problems for _, problems, _ in checked):
-            status = "needs_review"
-        else:
-            status = "ok"
+        checked = combine(found, inp.text)
+        status = item_status(checked)
         _record(db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked)
         stats.count(status)
         stats.votes += len(checked)

@@ -18,7 +18,7 @@ Last updated: 16 November 2026 (county councils).
 | 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
 | – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
 | – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `make db up`, SQLite import | In review |
-| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Next |
+| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Gym built (`make gym`); real cases to be read |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
@@ -359,15 +359,44 @@ with ballots that tally to the stated counts and a verbatim quote. Codex
 adds the question and what yes and no meant. A Codex dry run is 30 calls,
 about 200,000 prompt characters (about 50,000 tokens).
 
-## Step 3b: labelling and benchmark (next)
+## Step 3b: labelling and benchmark (gym built; real cases next)
 
-- Export the flagged items to `eval/` as JSONL (item text plus vote-list
-  attachment text) and hand-label about 100 votes in the output contract.
-- Compare backends on the labelled set: Codex, the `rules` baseline, and if
-  wanted a local open-weights model behind an OpenAI-compatible server
-  (llama.cpp or vLLM) added as a backend.
-- Measure validation pass rate and accuracy per backend, and votes per
-  representative per year from the candidate counts.
+The validation gym (`pipeline/gym.py`, CLI `vahti-gym`, `make gym`) is in
+place; how to use it and how to label a case is in
+[eval/gym/README.md](../eval/gym/README.md).
+
+- **Cases** are directories in `eval/gym/cases/`: the item text and
+  vote-list attachments as text files, and `case.json` with the votes a
+  person read from the original, in the output contract. Only cases with
+  `label.status = verified` are scored by default.
+- **Run.** Each case goes through the same `current_handling`, cutting,
+  prompt and checks as `make votes extract` (shared through
+  `extract_votes.segments`, `make_prompts` and `combine`), so the score is
+  the pipeline's, not a stand-in's. The step 2 filter is not applied: every
+  case is sent. Replies are cached in `data/gym-cache/`.
+- **Scores.** Votes found (precision, recall), all four stated counts
+  exact, ballots (name and choice, ignoring case and word order), what yes
+  and no meant, cases fully right, and the validation outcome: **wrong but
+  passed** (would be published) and right but flagged.
+- `make gym stored` scores what the database already holds, without calls,
+  so the published data can be checked against the labels.
+- `make gym export N=20` writes draft cases from the database, spread over
+  councils and prefilled with the stored votes, for a person to correct.
+- Eight synthetic cases (fictional names, known answers) test the gym and
+  some traps. The rules baseline gets 5 of 8 right and has 2 wrong votes
+  that pass validation: it drops blank and absent counts from "äänin
+  50–29, 3 tyhjää, 7 poissa" and from "JAA 6 ääntä, EI 5 ääntä, poissa 2",
+  which no check can see without ballots.
+
+Next:
+
+- Export and read about 100 real votes (`make gym export N=60`; some items
+  have none or several), Finnish and Swedish, over the councils.
+- Compare backends on them: Codex, the `rules` baseline, and if wanted a
+  local open-weights model behind an OpenAI-compatible server (llama.cpp or
+  vLLM) added as a backend.
+- Add a validation rule for each kind of "wrong but passed" the gym finds.
+- Measure votes per representative per year from the candidate counts.
 
 ### Representative page (mock-up)
 

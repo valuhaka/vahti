@@ -1,0 +1,91 @@
+{
+  "id": "synthetic-cloudnc-board-vote",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Esimerkin hyvinvointialue",
+    "body": "Aluehallitus",
+    "held_on": "2025-11-17",
+    "title": "§ 312 Palveluverkkosuunnitelma 2026-2028"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-11-22",
+    "notes": "Synthetic: written to test one shape of minutes; the answer is known by construction."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Palveluverkkosuunnitelma 2026-2028",
+        "yes_means": "pohjaehdotus",
+        "no_means": "Mäkisen ehdotus",
+        "stated_counts": {
+          "yes": 8,
+          "no": 4,
+          "blank": 1,
+          "absent": null
+        },
+        "ballots": [
+          {
+            "name": "Aaltonen Kaisa",
+            "choice": "yes"
+          },
+          {
+            "name": "Heikkinen Juha",
+            "choice": "yes"
+          },
+          {
+            "name": "Hämäläinen Sari",
+            "choice": "yes"
+          },
+          {
+            "name": "Järvinen Mikko",
+            "choice": "yes"
+          },
+          {
+            "name": "Karjalainen Anu",
+            "choice": "yes"
+          },
+          {
+            "name": "Koskinen Petri",
+            "choice": "yes"
+          },
+          {
+            "name": "Laaksonen Tiina",
+            "choice": "yes"
+          },
+          {
+            "name": "Lehtonen Ville",
+            "choice": "yes"
+          },
+          {
+            "name": "Mäkinen Hanna",
+            "choice": "no"
+          },
+          {
+            "name": "Nurmi Antti",
+            "choice": "no"
+          },
+          {
+            "name": "Rantanen Eeva",
+            "choice": "no"
+          },
+          {
+            "name": "Salonen Jari",
+            "choice": "no"
+          },
+          {
+            "name": "Väisänen Laura",
+            "choice": "blank"
+          }
+        ],
+        "source_quote": "Äänestyksessä annettiin 8 JAA-ääntä, 4 EI-ääntä ja 1 TYHJÄ-ääni."
+      }
+    ]
+  }
+}
