@@ -24,11 +24,8 @@ vahti-process = "pipeline.process:main"
 vahti-votes = "pipeline.votes_cli:main"
 vahti-db = "pipeline.db_cli:main"
 vahti-smoke = "pipeline.smoke:main"
-<<<<<<< HEAD
 vahti-people = "pipeline.people_cli:main"
-=======
 vahti-gym = "pipeline.gym_cli:main"
->>>>>>> origin/master
 
 [build-system]
 requires = ["setuptools>=68"]
