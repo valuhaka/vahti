@@ -79,6 +79,12 @@ class Vote:
         return out
 
 
+def _person(b: Ballot) -> str:
+    """Who cast a ballot: the source's person id when it gives one (two
+    members can share a name), else the name."""
+    return f"id:{b.person_external_id}" if b.person_external_id else b.name
+
+
 def check(vote: Vote) -> list[str]:
     """Problems that keep a vote from being published (rule 1 of stack doc
     section 5, plus basic sanity). Empty list = fine."""
@@ -86,8 +92,8 @@ def check(vote: Vote) -> list[str]:
     bad = [b.name for b in vote.ballots if b.choice not in CHOICES]
     if bad:
         problems.append(f"unknown choice for {', '.join(bad[:5])}")
-    names = [b.name for b in vote.ballots]
-    if len(names) != len(set(names)):
+    people = [_person(b) for b in vote.ballots]
+    if len(people) != len(set(people)):
         problems.append("duplicate names in ballots")
     if vote.ballots:
         tally = vote.tally()
@@ -163,9 +169,9 @@ def save_vote(
     db.execute("DELETE FROM ballot WHERE vote_id = ?", (vote_id,))
     seen: set[str] = set()
     for b in vote.ballots:
-        if b.name in seen:  # already flagged by check(); keep the first
+        if _person(b) in seen:  # already flagged by check(); keep the first
             continue
-        seen.add(b.name)
+        seen.add(_person(b))
         db.execute(
             "INSERT INTO ballot (vote_id, name, party, person_external_id, choice)"
             " VALUES (?, ?, ?, ?, ?)",
