@@ -34,7 +34,11 @@ function groupSection(group: PartyGroup, index: number, locale: Locale): SafeHtm
   const id = `group-${index}`;
   return html`<section aria-labelledby="${id}">
 <h2 id="${id}">${group.organisation_slug ? html`<a href="${regionPath(locale, group.organisation_slug)}">${name}</a>` : name} <span class="muted count">${formatNumber(group.members.length, locale)}</span></h2>
-<div class="scroll">
+${
+  !districts && !roles
+    ? html`<ul class="name-columns">
+${group.members.map((m) => html`<li>${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}</li>\n`)}</ul>`
+    : html`<div class="scroll">
 <table class="sortable party-members">
 <thead><tr>
 <th scope="col" data-type="text">${p.name}</th>
@@ -51,7 +55,8 @@ ${roles && html`<td>${m.roles.map((r) => roleNames[r] ?? r).join(', ')}</td>`}
 `,
 )}</tbody>
 </table>
-</div>
+</div>`
+}
 </section>
 `;
 }

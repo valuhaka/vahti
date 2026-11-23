@@ -737,7 +737,8 @@ summary:hover {
   padding: 6px 16px 6px 0;
 }
 
-.vote .party-tally {
+.vote .party-tally,
+.vote .ballot-table {
   width: auto;
   min-width: min(100%, 480px);
   margin-bottom: 8px;
@@ -774,7 +775,7 @@ td a abbr {
   font-weight: 500;
 }
 
-.ballot-table td:last-child {
+.ballot-table td.against {
   color: var(--warn);
 }
 
@@ -993,6 +994,19 @@ details.more section {
 .facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.name-columns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 4 180px;
+  column-gap: 24px;
+}
+
+.name-columns li {
+  padding: 3px 0;
+  break-inside: avoid;
 }
 
 h2 .count {

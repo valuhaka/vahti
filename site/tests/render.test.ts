@@ -657,7 +657,7 @@ describe('representative page', () => {
       assert.equal(resolved[0]!.majority, 'yes');
       const page = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items: [{ ...items[0]!, id: 1 }], votes: [eduskuntaVote], ballots: resolved.filter((b) => b.vote_id === 2) });
       assert.match(page, /<tr class="dissent">\n<td><a href="\/person\/aino-esimerkki\/">Aino Esimerkki<\/a><\/td>/);
-      assert.match(page, /<td data-sort="0">poikkeaa<\/td>/);
+      assert.match(page, /<td class="against" data-sort="0">poikkeaa<\/td>/);
     });
 
     it('collects how the party voted and who sits for it', () => {

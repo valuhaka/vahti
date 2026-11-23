@@ -155,7 +155,7 @@ ${rows.map(
 <td>${b.person_slug ? html`<a href="${personPath(locale, b.person_slug)}">${b.name}</a>` : b.name}</td>
 ${withParty && html`<td>${ballotParty(b, locale)}</td>`}
 <td data-sort="${CHOICES.indexOf(b.choice)}">${t[b.choice]}</td>
-${withParty && html`<td data-sort="${dissents(b) ? 0 : 1}">${dissents(b) && t.againstMark}</td>`}
+${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dissents(b) && t.againstMark}</td>`}
 </tr>
 `,
 )}</tbody>
