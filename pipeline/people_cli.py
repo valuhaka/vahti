@@ -1,0 +1,155 @@
+"""Command line for people: vahti-people {update,eduskunta,list,show,merge}.
+
+    vahti-people update                 link ballots to people, derive seats (offline)
+    vahti-people eduskunta [--all]      fetch the MP roster, then update
+    vahti-people list [--org pirha] [--q name]
+    vahti-people show <uuid | slug | eduskunta:1093>
+    vahti-people merge <keep> <drop>    one human recorded as two people
+
+See pipeline/people.py for how identities are built.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+from pathlib import Path
+
+from . import people
+from .raw_store import Index
+
+
+def _print_stats(label: str, stats: dict) -> None:
+    print(
+        f"{label}: " + (", ".join(f"{k} {v}" for k, v in sorted(stats.items())) or "nothing to do")
+    )
+
+
+def _list(db, args) -> int:
+    sql = (
+        "SELECT p.slug, p.display_name, pa.abbreviation_fi, p.source,"
+        " (SELECT COUNT(*) FROM ballot b WHERE b.person_id = p.id) AS n"
+        " FROM person p LEFT JOIN party pa ON pa.id = p.party_id"
+    )
+    where, params = [], []
+    if args.org:
+        where.append(
+            "p.id IN (SELECT person_id FROM membership ms JOIN organisation o"
+            " ON o.id = ms.organisation_id WHERE o.slug = ?)"
+        )
+        params.append(args.org)
+    rows = db.execute(
+        sql + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY p.sort_key", params
+    )
+    q = people.fold(args.q)
+    shown = 0
+    for slug, name, party, source, n in rows:
+        if q and q not in people.fold(name) and q not in slug.replace("-", " "):
+            continue
+        print(f"{slug:<40} {name:<32} {party or '':<6} {source:<9} {n:>6} ballots")
+        shown += 1
+    print(f"{shown} people")
+    return 0
+
+
+def _show(db, ref: str) -> int:
+    pid = people.find_person(db, ref)
+    if pid is None:
+        print(f"No person {ref!r}", file=sys.stderr)
+        return 1
+    p = db.execute("SELECT * FROM person WHERE id = ?", (pid,)).fetchone()
+    for k in p.keys():  # noqa: SIM118  (a row, not a dict)
+        if p[k] is not None:
+            print(f"{k:>18}: {p[k]}")
+    for label, sql in (
+        ("identifiers", "SELECT scheme || ':' || value FROM person_identifier WHERE person_id = ?"),
+        ("names", "SELECT name || ' (' || kind || ')' FROM person_name WHERE person_id = ?"),
+        (
+            "parties",
+            "SELECT pa.slug || ' ' || COALESCE(pm.starts_on, '?') || '..' ||"
+            " COALESCE(pm.ends_on, '') || ' [' || pm.source || ']' FROM party_membership pm"
+            " JOIN party pa ON pa.id = pm.party_id WHERE pm.person_id = ? ORDER BY pm.starts_on",
+        ),
+        (
+            "seats",
+            "SELECT organisation_fi || ' / ' || body_fi || ' ' || role || ' ' ||"
+            " COALESCE(starts_on, '?') || '..' || COALESCE(ends_on, '') || ' [' || source || ']'"
+            " FROM membership WHERE person_id = ? ORDER BY starts_on",
+        ),
+        ("links", "SELECT kind || ' ' || url FROM person_link WHERE person_id = ?"),
+        (
+            "ballots",
+            "SELECT COUNT(*) || ' (' || COALESCE(match, '?') || ')' FROM ballot"
+            " WHERE person_id = ? GROUP BY match",
+        ),
+    ):
+        rows = [r[0] for r in db.execute(sql, (pid,))]
+        print(f"{label:>18}: " + ("; ".join(rows) if rows else "-"))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="vahti-people", description=__doc__.split("\n")[0])
+    parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("-v", "--verbose", action="store_true")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("update", help="link ballots to people and derive seats (offline)")
+    edu = sub.add_parser("eduskunta", help="fetch the Eduskunta MP roster, then update")
+    edu.add_argument(
+        "--all",
+        action="store_true",
+        help="every MP since 1907, not only those with ballots in the database",
+    )
+    edu.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"))
+    ls = sub.add_parser("list", help="list people")
+    ls.add_argument("--org", help="organisation slug, e.g. pirha or eduskunta")
+    ls.add_argument("--q", help="part of a name")
+    show = sub.add_parser("show", help="everything stored about one person")
+    show.add_argument("ref", help="uuid, slug or identity (eduskunta:1093)")
+    merge = sub.add_parser("merge", help="fold one person into another")
+    merge.add_argument("keep")
+    merge.add_argument("drop")
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s"
+    )
+
+    index = Index.open(args.data_dir)
+    db = index.db
+    try:
+        if args.command == "update":
+            _print_stats("people", people.update(db))
+        elif args.command == "eduskunta":
+            from .http import PoliteClient
+
+            # Link first, so --all is not needed to know who has ballots.
+            people.update(db)
+            with PoliteClient(args.contact) as client:
+                _print_stats(
+                    "roster", people.import_eduskunta_members(client, db, only_known=not args.all)
+                )
+            _print_stats("people", people.update(db))
+        elif args.command == "list":
+            return _list(db, args)
+        elif args.command == "show":
+            return _show(db, args.ref)
+        elif args.command == "merge":
+            keep, drop = people.find_person(db, args.keep), people.find_person(db, args.drop)
+            if keep is None or drop is None:
+                print("Both people must exist (uuid, slug or identity).", file=sys.stderr)
+                return 1
+            people.merge_people(db, keep, drop)
+            db.commit()
+            print(
+                f"Merged {args.drop} into {args.keep}. Add it to pipeline/config/people.yaml"
+                " (same_as) so a rebuilt database does the same."
+            )
+        return 0
+    finally:
+        index.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

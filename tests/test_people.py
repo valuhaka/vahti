@@ -1,0 +1,467 @@
+"""People: names, identities, linking ballots, the Eduskunta roster."""
+
+import datetime as dt
+from pathlib import Path
+
+import httpx
+import pytest
+from test_sources import EDU, FakeApi, client_for
+from test_sources import eduskunta as eduskunta  # noqa: F401  (pytest fixture)
+
+from pipeline import people
+from pipeline.adapters.base import DocumentRef, FetchedDocument, Meeting
+from pipeline.backfill import load_sources
+from pipeline.eduskunta import EduskuntaImporter
+from pipeline.raw_store import Index, LocalRawStore
+from pipeline.votes import Ballot, Vote, save_vote
+
+
+def test_name_keys_ignore_order_case_and_diacritics():
+    assert people.fold("Häkkinen-Ström, A. (kok)") == "hakkinen strom a"
+    assert people.name_key("Virtanen Matti") == people.name_key("matti VIRTANEN")
+    assert people.name_key("Hakkinen Åsa") == people.name_key("Åsa Häkkinen")
+    assert people.split_written_name("Anna-Maija Korhonen") == ("Anna-Maija", "Korhonen")
+    assert people.split_written_name("Korhonen") == (None, "Korhonen")
+    variants = people.name_variants("Antti Petteri", "Petteri", "Orpo")
+    assert ("Antti Petteri Orpo", "official") in variants
+    assert ("Petteri Orpo", "calling") in variants
+    assert ("Antti Orpo", "given") in variants
+    assert people.iso_date("03.11.1969") == "1969-11-03"
+    assert people.iso_date("2019-04-17T00:00:00") == "2019-04-17"
+    assert people.iso_date("31.02.2020") is None
+
+
+def test_party_aliases(tmp_path):
+    db = Index(tmp_path / "vahti.sqlite").db
+    book = people.PartyBook(db)
+    kok = book.resolve("kok")
+    assert kok == book.resolve("KOK") == book.resolve("Kok.") == book.resolve("kok01")
+    assert book.resolve("SAML") == kok
+    assert book.resolve("SDP") == book.resolve("sd")
+    assert book.resolve(None) is None
+    new = book.resolve("Pirkanmaan Puolue")
+    assert new not in (kok, None)
+    assert db.execute("SELECT slug FROM party WHERE id = ?", (new,)).fetchone()[0] == (
+        "pirkanmaan-puolue"
+    )
+
+
+def test_uuid_is_stable_for_the_same_identity():
+    assert people.person_uuid("eduskunta:1093") == people.person_uuid("eduskunta:1093")
+    assert people.person_uuid("eduskunta:1093") != people.person_uuid("eduskunta:1094")
+
+
+# --- councils -------------------------------------------------------------------
+
+
+def council_index(tmp_path, votes: list[tuple[str, list[tuple[str, str | None, str]]]]):
+    """An index with one Pirha meeting per entry: (date, [(name, party, choice)])."""
+    src = load_sources()["pirha-aluevaltuusto"]
+    index = Index(tmp_path / "vahti.sqlite")
+    db = index.db
+    body = index.body_id(src)
+    for n, (day, ballots) in enumerate(votes):
+        url = f"https://example.org/meeting/{n}"
+        mid = index.upsert_meeting(
+            body, Meeting(src, dt.date.fromisoformat(day), url, "minutes", "")
+        )["id"]
+        ref = DocumentRef(kind="minutes", source_url=url + "/minutes.pdf")
+        index.add_document(mid, FetchedDocument(ref, b"x", ""), f"raw/{n}", f"sha{n}")
+        doc = index.document_id(mid, ref.source_url, f"sha{n}")
+        item = db.execute(
+            "INSERT INTO agenda_item (meeting_id, section_no, title, text, document_id, source,"
+            " updated_at) VALUES (?, '5', 'T', 'T', ?, 'minutes_pdf', 'now') RETURNING id",
+            (mid, doc),
+        ).fetchone()[0]
+        save_vote(
+            db,
+            item,
+            Vote(
+                seq=1, question="Q", ballots=[Ballot(name, c, party) for name, party, c in ballots]
+            ),
+            extracted_by="test",
+        )
+    db.commit()
+    return index
+
+
+def person_of(db, name):
+    row = db.execute(
+        "SELECT person_id, match FROM ballot WHERE name = ? ORDER BY id DESC", (name,)
+    ).fetchone()
+    return tuple(row)
+
+
+def test_council_names_link_within_the_organisation(tmp_path):
+    index = council_index(
+        tmp_path,
+        [
+            ("2025-06-10", [("Matti Juhani Virtanen", "KOK", "yes"),
+                            ("Liisa Korhonen", "SDP", "no"),
+                            ("Pekka Korhonen", "PS", "no"), ("Nieminen", "Vihr.", "yes")]),
+            ("2025-09-01", [("Virtanen Matti", "Kok.", "yes"), ("Korhonen Liisa", "SDP", "yes"),
+                            ("Pekka Korhonen", "KD", "no"), ("Aino Nieminen", "VIHR", "blank")]),
+        ],
+    )  # fmt: skip
+    db = index.db
+    stats = people.update(db)
+    assert stats["ballots_linked"] == 8
+    assert db.execute("SELECT COUNT(*) FROM ballot WHERE person_id IS NULL").fetchone()[0] == 0
+
+    matti, _ = person_of(db, "Matti Juhani Virtanen")
+    assert person_of(db, "Virtanen Matti") == (matti, "alias")
+    # Same words in another order: one key, one person, shown given name first.
+    liisa = person_of(db, "Liisa Korhonen")[0]
+    assert person_of(db, "Korhonen Liisa")[0] == liisa
+    assert people.written_order("Korhonen Liisa", {"liisa"}) == "Liisa Korhonen"
+    assert people.written_order("Liisa Korhonen", {"liisa"}) == "Liisa Korhonen"
+    # A bare family name joins the only person with it.
+    nieminen, _ = person_of(db, "Aino Nieminen")
+    assert person_of(db, "Nieminen") == (nieminen, "family")
+    assert db.execute("SELECT COUNT(*) FROM person").fetchone()[0] == 4
+
+    # Pekka Korhonen changed party: PS first, KD now.
+    pekka, _ = person_of(db, "Pekka Korhonen")
+    spans = db.execute(
+        "SELECT pa.slug, pm.starts_on, pm.ends_on FROM party_membership pm JOIN party pa"
+        " ON pa.id = pm.party_id WHERE pm.person_id = ? ORDER BY pm.starts_on",
+        (pekka,),
+    ).fetchall()
+    assert [tuple(s) for s in spans] == [
+        ("ps", "2025-06-10", "2025-06-10"),
+        ("kd", "2025-09-01", None),
+    ]
+    current = db.execute(
+        "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (pekka,)
+    ).fetchone()[0]
+    assert current == "kd"
+    seat = db.execute(
+        "SELECT organisation_kind, body_fi, role, starts_on, ends_on FROM membership"
+        " WHERE person_id = ?",
+        (pekka,),
+    ).fetchone()
+    assert tuple(seat) == ("county", "Aluevaltuusto", "member", "2025-06-10", None)
+
+    p = db.execute("SELECT * FROM person WHERE id = ?", (matti,)).fetchone()
+    assert p["display_name"] == "Matti Juhani Virtanen"
+    names = {r[0]: r[1] for r in db.execute("SELECT id, display_name FROM person")}
+    assert names[liisa] == "Liisa Korhonen"
+    assert p["uuid"] == people.person_uuid("ballot:pirha:juhani matti virtanen")
+    assert p["slug"] == "matti-juhani-virtanen"
+
+    # Running again changes nothing.
+    again = people.update(db)
+    assert again.get("ballots_linked", 0) == 0
+    assert db.execute("SELECT COUNT(*) FROM person").fetchone()[0] == 4
+    index.close()
+
+
+def test_ambiguous_family_name_makes_a_new_person(tmp_path):
+    index = council_index(
+        tmp_path,
+        [("2025-06-10", [("Liisa Korhonen", None, "no"), ("Pekka Korhonen", None, "no"),
+                         ("Korhonen", None, "yes")])],
+    )  # fmt: skip
+    db = index.db
+    people.update(db)
+    _, how = person_of(db, "Korhonen")
+    assert how == "new"
+    assert db.execute("SELECT COUNT(*) FROM person").fetchone()[0] == 3
+    index.close()
+
+
+def test_shown_spelling_keeps_diacritics_and_given_name_first(tmp_path):
+    index = council_index(
+        tmp_path,
+        [("2025-06-10", [("Hakkinen Pekka", None, "no")]),
+         ("2025-09-01", [("Pekka Häkkinen", None, "yes")])],
+    )  # fmt: skip
+    db = index.db
+    people.update(db)
+    rows = db.execute("SELECT display_name, given_names, family_name FROM person").fetchall()
+    assert [tuple(r) for r in rows] == [("Pekka Häkkinen", "Pekka", "Häkkinen")]
+    index.close()
+
+
+def test_slug_collision_gets_a_uuid_suffix(tmp_path):
+    db = Index(tmp_path / "vahti.sqlite").db
+    a = people.create_person(
+        db, ("ballot:a", "x"), family_name="Virtanen", given_names="Matti", source="ballot"
+    )
+    b = people.create_person(
+        db, ("ballot:b", "x"), family_name="Virtanen", given_names="Matti", source="ballot"
+    )
+    slugs = [
+        db.execute("SELECT slug, uuid FROM person WHERE id = ?", (i,)).fetchone() for i in (a, b)
+    ]
+    assert slugs[0][0] == "matti-virtanen"
+    assert slugs[1][0] == f"matti-virtanen-{slugs[1][1][:8]}"
+
+
+def test_overrides_merge_and_add_links(tmp_path):
+    index = council_index(tmp_path, [("2025-06-10", [("Matti Virtanen", "KOK", "yes")])])
+    db = index.db
+    mp = people.create_person(
+        db,
+        ("eduskunta", "1"),
+        family_name="Virtanen",
+        given_names="Matti Juhani",
+        calling_name="Matti",
+        source="eduskunta",
+    )
+    yaml_file = tmp_path / "people.yaml"
+    yaml_file.write_text(
+        "people:\n"
+        "  - person: eduskunta:1\n"
+        "    same_as: ['ballot:pirha:Virtanen Matti']\n"
+        "    aliases: [M. J. Virtanen]\n"
+        "    identifiers: {wikidata: Q1}\n"
+        "    links: [{kind: website, url: 'https://example.org/', label: example.org}]\n"
+    )
+    people.update(db)  # creates the council person
+    stats = people.apply_overrides(db, yaml_file)
+    assert stats == {"merged": 1, "applied": 1}
+    assert person_of(db, "Matti Virtanen")[0] == mp
+    assert db.execute("SELECT COUNT(*) FROM person").fetchone()[0] == 1
+    assert people.find_person(db, "wikidata:Q1") == mp
+    assert people.find_person(db, "ballot:pirha:matti virtanen") == mp
+    url = db.execute("SELECT url FROM person_link WHERE person_id = ?", (mp,)).fetchone()[0]
+    assert url == "https://example.org/"
+    index.close()
+
+
+# --- Eduskunta --------------------------------------------------------------------
+
+
+def test_eduskunta_ballots_link_by_person_number(tmp_path, eduskunta):  # noqa: F811
+    api = FakeApi(per_page=100)
+    index = Index(tmp_path / "vahti.sqlite")
+    with client_for(api.handler) as client:
+        EduskuntaImporter(client).import_source(
+            "eduskunta-taysistunto", eduskunta, LocalRawStore(tmp_path), index,
+            today=dt.date(2023, 1, 10),
+        )  # fmt: skip
+    db = index.db
+    stats = people.update(db)
+    assert db.execute("SELECT COUNT(*) FROM ballot WHERE person_id IS NULL").fetchone()[0] == 0
+    assert stats["people_created"] == 199 + 5
+    aino = people.find_person(db, "eduskunta:9001")
+    p = db.execute("SELECT * FROM person WHERE id = ?", (aino,)).fetchone()
+    assert (p["display_name"], p["family_name"], p["source"]) == (
+        "Aino Esimerkki",
+        "Esimerkki",
+        "ballot",
+    )
+    matches = {r[0] for r in db.execute("SELECT DISTINCT match FROM ballot")}
+    assert matches == {"identifier"}
+    seat = db.execute(
+        "SELECT organisation_kind, body_fi FROM membership WHERE person_id = ?", (aino,)
+    ).fetchone()
+    assert tuple(seat) == ("parliament", "Täysistunto")
+    index.close()
+
+
+def test_member_xml(tmp_path):
+    m = people.parse_member_xml((EDU / "member_9001.xml").read_text())
+    assert m is not None
+    assert (m.number, m.given_names, m.calling_name, m.family_name) == (
+        "9001",
+        "Maria Aino",
+        "Aino",
+        "Esimerkki",
+    )
+    assert m.birth_date == "1975-11-03"
+    assert [(g.code, g.starts_on, g.ends_on, g.current) for g in m.groups] == [
+        ("kok01", "2017-06-01", None, True),
+        ("sin01", "2015-04-20", "2017-05-31", False),
+    ]
+    assert [c.name for c in m.constituencies] == ["Pirkanmaan vaalipiiri", "Hämeen vaalipiiri"]
+    assert m.emails == ["aino.esimerkki@example.org"]
+    assert m.urls == [
+        "https://aino.example.org/",
+        "https://www.facebook.com/aino.esimerkki.example",
+    ]
+    assert people.parse_member_xml("<Henkilo/>") is None
+    assert people.parse_member_xml("not xml") is None
+
+
+def test_roster_import_takes_over_ballot_identity(tmp_path, eduskunta):  # noqa: F811
+    api = FakeApi(per_page=100)
+    index = Index(tmp_path / "vahti.sqlite")
+    with client_for(api.handler) as client:
+        EduskuntaImporter(client).import_source(
+            "eduskunta-taysistunto", eduskunta, LocalRawStore(tmp_path), index,
+            today=dt.date(2023, 1, 10),
+        )  # fmt: skip
+    db = index.db
+    people.update(db)
+    before = db.execute("SELECT id, uuid, slug FROM person WHERE id = ?",
+                        (people.find_person(db, "eduskunta:9001"),)).fetchone()  # fmt: skip
+
+    xml = (EDU / "member_9001.xml").read_text()
+    rows = {"columnNames": ["personId", "lastname", "firstname", "party", "minister", "XmlDataFi"],
+            "rowData": [["9001", "Esimerkki", "Aino", "kok", "f", xml],
+                        ["9999", "Muu", "Mikko", "sd", "f", None]],
+            "hasMore": False}  # fmt: skip
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        assert request.url.path.endswith("/MemberOfParliament/rows")
+        return httpx.Response(200, json=rows)
+
+    with client_for(handler) as client:
+        stats = people.import_eduskunta_members(client, db, only_known=True)
+    assert stats == {"members": 1, "skipped": 1, "unreadable": 0}
+    people.update(db)
+
+    p = db.execute("SELECT * FROM person WHERE id = ?", (before["id"],)).fetchone()
+    assert (p["uuid"], p["slug"]) == (before["uuid"], before["slug"])  # identity is kept
+    assert (p["given_names"], p["calling_name"], p["source"]) == ("Maria Aino", "Aino", "eduskunta")
+    assert p["birth_date"] == "1975-11-03"
+    assert (
+        db.execute("SELECT slug FROM party WHERE id = ?", (p["party_id"],)).fetchone()[0] == "kok"
+    )
+    # Every given name now matches.
+    keys = {
+        r[0] for r in db.execute("SELECT name_key FROM person_name WHERE person_id = ?", (p["id"],))
+    }
+    assert people.name_key("Maria Esimerkki") in keys
+    assert people.name_key("Maria Aino Esimerkki") in keys
+
+    parties = db.execute(
+        "SELECT pa.slug, pm.starts_on, pm.ends_on, pm.source FROM party_membership pm"
+        " JOIN party pa ON pa.id = pm.party_id WHERE pm.person_id = ? ORDER BY pm.starts_on",
+        (p["id"],),
+    ).fetchall()
+    assert [tuple(r) for r in parties] == [
+        ("sin", "2015-04-20", "2017-05-31", "eduskunta"),
+        ("kok", "2017-06-01", None, "eduskunta"),
+    ]
+    seats = db.execute(
+        "SELECT organisation_kind, body_fi, role, title, constituency_fi, constituency_sv,"
+        " starts_on, ends_on FROM membership WHERE person_id = ? ORDER BY starts_on, body_fi",
+        (p["id"],),
+    ).fetchall()
+    assert [tuple(s) for s in seats] == [
+        ("parliament", "Eduskunta", "member", None, "Hämeen vaalipiiri", "Tavastlands valkrets",
+         "2015-04-20", "2019-04-16"),
+        ("parliament", "Eduskunta", "member", None, "Pirkanmaan vaalipiiri", "Birkalands valkrets",
+         "2019-04-17", None),
+        ("government", "Liikenne- ja viestintäministeri", "minister", "Esimerkin hallitus", None,
+         None, "2020-01-01", "2020-12-31"),
+        ("parliament", "Valtiovarainvaliokunta", "vice_chair", "varapuheenjohtaja", None, None,
+         "2023-05-05", None),
+    ]  # fmt: skip
+    links = {
+        (r[0], r[1])
+        for r in db.execute("SELECT kind, url FROM person_link WHERE person_id = ?", (p["id"],))
+    }
+    assert links == {
+        ("official", "https://www.eduskunta.fi/FI/kansanedustajat/Sivut/9001.aspx"),
+        ("email", "mailto:aino.esimerkki@example.org"),
+        ("website", "https://aino.example.org/"),
+        ("social", "https://www.facebook.com/aino.esimerkki.example"),
+    }
+    index.close()
+
+
+@pytest.mark.parametrize(
+    "text, code",
+    [("jäsen", "member"), ("varajäsen", "deputy"), ("puheenjohtaja", "chair"),
+     ("ensimmäinen varapuheenjohtaja", "vice_chair"), ("Pääministeri", "prime_minister"),
+     ("Valtiovarainministeri", "minister")],
+)  # fmt: skip
+def test_role_codes(text, code):
+    assert people.role_code(text) == code
+
+
+def test_yaml_files_load():
+    assert Path(people.PEOPLE_YAML).exists()
+    assert people.apply_overrides  # people.yaml with an empty list is valid
+
+
+def _translated(xml: str, lang: str) -> str:
+    """member_9001.xml with its group, constituency, committee and ministry
+    names in Swedish or English, as the XmlDataSv / XmlDataEn documents give."""
+    names = {
+        "sv": [("Kansallisen kokoomuksen eduskuntaryhmä", "Samlingspartiets riksdagsgrupp"),
+               ("Sinisten eduskuntaryhmä", "Blå framtids riksdagsgrupp"),
+               ("Pirkanmaan vaalipiiri", "Birkalands valkrets"),
+               ("Hämeen vaalipiiri", "Tavastlands valkrets"),
+               ("Valtiovarainvaliokunta", "Finansutskottet"),
+               ("Liikenne- ja viestintäministeri", "Kommunikationsminister")],
+        "en": [("Kansallisen kokoomuksen eduskuntaryhmä",
+                "Parliamentary Group of the National Coalition Party"),
+               ("Sinisten eduskuntaryhmä", "Blue Reform Parliamentary Group"),
+               ("Pirkanmaan vaalipiiri", "Electoral District of Pirkanmaa"),
+               ("Hämeen vaalipiiri", "Electoral District of Häme"),
+               ("Valtiovarainvaliokunta", "Finance Committee"),
+               ("Liikenne- ja viestintäministeri", "Minister of Transport and Communications")],
+    }[lang]  # fmt: skip
+    for fi, other in names:
+        xml = xml.replace(fi, other)
+    return xml
+
+
+def test_roster_names_are_finnish_with_translations(tmp_path):
+    xml = (EDU / "member_9001.xml").read_text()
+    row = {"personId": "9001", "lastname": "Esimerkki", "firstname": "Aino",
+           "XmlDataEn": _translated(xml, "en"), "XmlDataSv": _translated(xml, "sv"),
+           "XmlDataFi": xml}  # fmt: skip
+    m = people.member_from_row(row)
+    assert [(g.name, g.name_sv, g.name_en) for g in m.groups][0] == (
+        "Kansallisen kokoomuksen eduskuntaryhmä",
+        "Samlingspartiets riksdagsgrupp",
+        "Parliamentary Group of the National Coalition Party",
+    )
+    assert m.committees[0].name_sv == "Finansutskottet"
+
+    # An English document in the Finnish column is recognised as English:
+    # no Finnish names are taken from it, and the parties still resolve.
+    english_only = {
+        "personId": "9001",
+        "lastname": "Esimerkki",
+        "XmlDataFi": _translated(xml, "en"),
+    }
+    m = people.member_from_row(english_only)
+    assert [g.name for g in m.groups] == [None, None]
+    assert m.groups[0].name_en == "Parliamentary Group of the National Coalition Party"
+
+    db = Index(tmp_path / "vahti.sqlite").db
+    book = people.PartyBook(db)
+    pid = people.save_member(db, m, book)
+    rows = db.execute(
+        "SELECT pa.slug, pm.group_name, pm.group_name_en FROM party_membership pm"
+        " JOIN party pa ON pa.id = pm.party_id WHERE pm.person_id = ? ORDER BY pm.starts_on",
+        (pid,),
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("sin", None, "Blue Reform Parliamentary Group"),
+        ("kok", None, "Parliamentary Group of the National Coalition Party"),
+    ]
+    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == 12  # only parties.yaml
+
+
+def test_group_names_never_become_parties(tmp_path):
+    db = Index(tmp_path / "vahti.sqlite").db
+    book = people.PartyBook(db)
+    kok = book.resolve("kok")
+    for text in (
+        "Parliamentary Group of the National Coalition Party",
+        "Kansallisen kokoomuksen eduskuntaryhmä",
+        "Samlingspartiets riksdagsgrupp",
+    ):
+        assert book.resolve_group(None, text) == kok, text  # fmt: skip
+    assert book.resolve_group("xyz", "Some Unknown Group") is None
+    # A party an older import added from an English group name is folded back.
+    bad = book._upsert("parliamentary-group-of-the-finns-party",
+                       "Parliamentary Group of the Finns Party", None, None, "X", None)  # fmt: skip
+    pid = people.create_person(db, ("eduskunta", "1"), family_name="Koe", source="eduskunta",
+                               party_id=bad)  # fmt: skip
+    stats = people.update(db)
+    assert stats["parties_folded"] == 1
+    slug = db.execute(
+        "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (pid,)
+    ).fetchone()[0]
+    assert slug == "ps"

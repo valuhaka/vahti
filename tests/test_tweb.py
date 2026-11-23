@@ -74,7 +74,7 @@ def hyvaep():
 
 def test_tweb_registered(hyvaep):
     assert ADAPTERS["tweb"] is TwebAdapter
-    assert hyvaep.platform == "tweb" and hyvaep.enabled
+    assert hyvaep.platform == "tweb"  # disabled for robots.txt; the adapter is still tested
 
 
 def test_tweb_page_urls():

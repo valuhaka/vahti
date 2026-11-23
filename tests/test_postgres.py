@@ -234,3 +234,51 @@ def test_site_role_refuses_a_local_database(monkeypatch, capsys):
     )
     assert db_main(["site-role"]) == 2
     assert "points at this machine" in capsys.readouterr().err
+
+
+@needs_pg
+def test_people_on_postgres(pg_url, tmp_path):
+    """Linking, the roster import and a merge run on Postgres as on SQLite."""
+    import datetime as dt
+
+    import httpx
+    from test_sources import EDU, FakeApi, client_for
+
+    from pipeline import people
+    from pipeline.backfill import load_sources
+    from pipeline.eduskunta import EduskuntaImporter
+    from pipeline.raw_store import LocalRawStore
+
+    src = load_sources()["eduskunta-taysistunto"]
+    src = src.__class__(**{**src.__dict__, "since": dt.date(2022, 12, 1)})
+    index = Index(db=dbmod.connect_postgres(pg_url))
+    db = index.db
+    with client_for(FakeApi().handler) as client:
+        EduskuntaImporter(client).import_source(
+            "eduskunta-taysistunto", src, LocalRawStore(tmp_path), index, today=dt.date(2023, 1, 10)
+        )
+    people.update(db)
+    assert db.execute("SELECT COUNT(*) FROM ballot WHERE person_id IS NULL").fetchone()[0] == 0
+    rows = {
+        "columnNames": ["personId", "lastname", "firstname", "party", "XmlDataFi"],
+        "rowData": [["9001", "Esimerkki", "Aino", "kok", (EDU / "member_9001.xml").read_text()]],
+        "hasMore": False,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, json=rows)
+
+    with client_for(handler) as client:
+        assert people.import_eduskunta_members(client, db)["members"] == 1
+    stats = people.update(db)
+    assert stats["seats"] > 0
+    aino = people.find_person(db, "eduskunta:9001")
+    other = people.find_person(db, "eduskunta:9002")
+    people.merge_people(db, aino, other)
+    db.commit()
+    assert people.find_person(db, "eduskunta:9002") == aino
+    n = db.execute("SELECT COUNT(*) FROM membership WHERE person_id = ?", (aino,)).fetchone()[0]
+    assert n >= 4
+    db.close()

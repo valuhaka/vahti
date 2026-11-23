@@ -34,11 +34,6 @@ export function voteLabel(vote: VoteSummary, separator = ' '): string {
   return `${section}${vote.extracted_by === 'source' && vote.item_title ? vote.item_title : vote.question}`;
 }
 
-/** The question under a structured vote's item title; null for extracted votes. */
-export function voteSubtitle(vote: VoteSummary): string | null {
-  return vote.extracted_by === 'source' && vote.item_title && vote.item_title !== vote.question ? vote.question : null;
-}
-
 export function reviewBadge(vote: VoteSummary, locale: Locale): SafeHtml | false {
   return vote.status === 'needs_review' && html` <span class="badge">${getDictionary(locale).votes.needsReview}</span>`;
 }
@@ -85,8 +80,7 @@ export function voteCard(
   return html`<li class="vote-card">
 ${place && html`<p class="card-meta"><time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')}</p>
 `}<h3><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
-${voteSubtitle(vote) && html`<p class="card-sub">${voteSubtitle(vote)}</p>
-`}${outcome && html`<p class="card-outcome">${t.outcome}: <strong>${outcome}</strong></p>
+${outcome && html`<p class="card-outcome">${t.outcome}: <strong>${outcome}</strong></p>
 `}${resultBar(vote)}
 ${countsList(vote, locale)}
 </li>

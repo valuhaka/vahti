@@ -10,7 +10,10 @@ import {
   listAgendaItems,
   listBallots,
   listMeetings,
+  listPeople,
+  listPersonBallots,
   listRegions,
+  majorityOf,
   listVotes,
   openDatabase,
   parseTarget,
@@ -64,6 +67,46 @@ INSERT INTO agenda_item VALUES
   (1, 1, '10', 'Kymmenes', 'teksti', 2, 'item_page', 1, 4, 1, '["äänestys","jaa"]', '[]', ''),
   (2, 1, '9', 'Yhdeksäs', 'teksti', 1, 'minutes_pdf', 1, 2, 0, '[]', '[]', ''),
   (3, 1, '9a', 'Lisäasia', 'teksti', 1, 'minutes_pdf', NULL, NULL, NULL, NULL, NULL, '');
+`;
+
+/** The people tables (pipeline/raw_store.py), with two people linked to vote 2's ballots. */
+const PEOPLE_SCHEMA = `
+CREATE TABLE party (id INTEGER PRIMARY KEY, slug TEXT, name_fi TEXT, name_sv TEXT, name_en TEXT,
+  abbreviation_fi TEXT, abbreviation_sv TEXT);
+CREATE TABLE person (id INTEGER PRIMARY KEY, uuid TEXT, slug TEXT, given_names TEXT, calling_name TEXT,
+  family_name TEXT, display_name TEXT, sort_key TEXT, birth_date TEXT, birth_place TEXT,
+  home_municipality TEXT, profession TEXT, party_id INTEGER, source TEXT, created_at TEXT, updated_at TEXT);
+CREATE TABLE person_name (person_id INTEGER, name_key TEXT, name TEXT, kind TEXT);
+CREATE TABLE person_identifier (person_id INTEGER, scheme TEXT, value TEXT);
+CREATE TABLE party_membership (id INTEGER PRIMARY KEY, person_id INTEGER, party_id INTEGER,
+  group_name TEXT, starts_on TEXT, ends_on TEXT, source TEXT);
+CREATE TABLE membership (id INTEGER PRIMARY KEY, person_id INTEGER, organisation_id INTEGER,
+  organisation_kind TEXT, organisation_fi TEXT, organisation_sv TEXT, body_fi TEXT, body_sv TEXT,
+  role TEXT, title TEXT, constituency_fi TEXT, constituency_sv TEXT, party_id INTEGER,
+  starts_on TEXT, ends_on TEXT, source TEXT);
+CREATE TABLE person_link (id INTEGER PRIMARY KEY, person_id INTEGER, kind TEXT, url TEXT, label TEXT,
+  source TEXT, checked_on TEXT);
+INSERT INTO party VALUES (1, 'kok', 'Kansallinen Kokoomus', 'Samlingspartiet', NULL, 'KOK', 'SAML'),
+  (2, 'sd', 'SDP', NULL, NULL, 'SDP', NULL);
+INSERT INTO person VALUES
+  (1, 'u-1', 'matti-virtanen', 'Matti', NULL, 'Virtanen', 'Matti Virtanen', 'virtanen matti', NULL, NULL,
+   NULL, NULL, 2, 'ballot', '', ''),
+  (2, 'u-2', 'liisa-korhonen', 'Liisa', NULL, 'Korhonen', 'Liisa Korhonen', 'korhonen liisa', NULL, NULL,
+   NULL, NULL, NULL, 'ballot', '', '');
+INSERT INTO person_name VALUES (1, 'matti virtanen', 'Matti Virtanen', 'given'),
+  (1, 'virtanen', 'Virtanen', 'written'), (2, 'korhonen liisa', 'Korhonen Liisa', 'written');
+INSERT INTO person_identifier VALUES (1, 'ballot:pirha', 'virtanen'), (1, 'wikidata', 'Q1');
+INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source) VALUES
+  (1, 1, '2024-01-01', '2024-12-31', 'ballots'), (1, 2, '2025-01-01', NULL, 'ballots');
+INSERT INTO membership (person_id, organisation_id, organisation_kind, organisation_fi, body_fi, role,
+  party_id, starts_on, ends_on, source) VALUES
+  (1, 1, 'county', 'Pirkanmaan hyvinvointialue', 'Aluevaltuusto', 'member', 2, '2025-11-03', NULL, 'ballots'),
+  (1, NULL, 'other', 'Lautakunta', 'Lautakunta', 'chair', NULL, '2020-01-01', '2021-01-01', 'manual');
+INSERT INTO person_link (person_id, kind, url, label, source) VALUES
+  (1, 'website', 'https://example.org/', 'example.org', 'manual');
+UPDATE ballot SET person_id = 1, party = 'SDP' WHERE name = 'Virtanen';
+UPDATE ballot SET person_id = 2, party = 'SDP' WHERE name = 'Korhonen';
+UPDATE ballot SET party = 'SDP' WHERE name = 'Nieminen';
 `;
 
 function makeDb(schema: string): string {
@@ -203,6 +246,55 @@ describe('sqlite store', () => {
     assert.equal(votes.length, 2);
     assert.deepEqual(votes[1]?.problems, []);
     await db.close();
+  });
+});
+
+describe('people', () => {
+  it('has no one before the people tables exist', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA));
+    assert.ok(db);
+    assert.deepEqual(await listPeople(db), []);
+    await db.close();
+  });
+
+  it('lists people with their party, names, ids, seats, party history and links', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA + PEOPLE_SCHEMA));
+    assert.ok(db);
+    const people = await listPeople(db);
+    assert.deepEqual(people.map((p) => p.slug), ['liisa-korhonen', 'matti-virtanen']);
+    const matti = people[1]!;
+    assert.equal(matti.party?.slug, 'sd');
+    assert.deepEqual(matti.names, ['Matti Virtanen', 'Virtanen']);
+    assert.deepEqual(matti.identifiers, [{ scheme: 'wikidata', value: 'Q1' }]);
+    assert.deepEqual(matti.seats.map((s) => [s.organisation_slug, s.body_fi, s.role, s.party?.slug ?? null]), [
+      ['pirha', 'Aluevaltuusto', 'member', 'sd'],
+      [null, 'Lautakunta', 'chair', null],
+    ]);
+    assert.deepEqual(matti.parties.map((s) => [s.party.slug, s.ends_on]), [['sd', null], ['kok', '2024-12-31']]);
+    assert.equal(matti.links[0]?.url, 'https://example.org/');
+    // Vote 3 is rejected, so only vote 2 counts.
+    assert.equal(matti.ballot_count, 1);
+    await db.close();
+  });
+
+  it('gives each person their ballots with the party majority', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA + PEOPLE_SCHEMA));
+    assert.ok(db);
+    const ballots = await listPersonBallots(db, await listVotes(db));
+    const [mattis] = [ballots.get(1)!];
+    assert.equal(mattis.length, 1);
+    assert.deepEqual(
+      { vote: mattis[0]!.vote_id, choice: mattis[0]!.choice, majority: mattis[0]!.party_majority, status: mattis[0]!.status },
+      { vote: 2, choice: 'no', majority: 'no', status: 'needs_review' },
+    );
+    assert.equal(ballots.get(2)?.[0]?.choice, 'yes');
+    await db.close();
+  });
+
+  it('finds a majority only when one choice leads', () => {
+    assert.equal(majorityOf(['yes', 'no', 'no', 'absent']), 'no');
+    assert.equal(majorityOf(['yes', 'no']), null);
+    assert.equal(majorityOf(['absent']), null);
   });
 });
 

@@ -91,7 +91,10 @@ sources:
     since: 2025-06-01
 
   # Varsinais-Suomi (Varha). Tweb on Triplan's cloud; the body is found by
-  # name on the minutes search page.
+  # name on the minutes search page. Off since November 2026: the site's
+  # robots.txt disallows the Tweb pages (/ktwebbin/...) for our bot, so the
+  # collect step was refused. Re-enable if robots.txt changes, or if a
+  # body_path page (pk_kokl_tweb.htm?+bid=N) turns out to be allowed.
   - id: varha-aluevaltuusto
     org: varha
     org_name_fi: Varsinais-Suomen hyvinvointialue
@@ -103,6 +106,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on varha-julkaisu.triplancloud.fi disallows the Tweb pages
 
   # Satakunta. CloudNC.
   - id: satasote-aluevaltuusto
@@ -163,6 +168,8 @@ sources:
     since: 2025-06-01
 
   # Kymenlaakso. Tweb, self-hosted on port 8443.
+  # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: kymenhva-aluevaltuusto
     org: kymenhva
     org_name_fi: Kymenlaakson hyvinvointialue
@@ -174,6 +181,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
 
   # Etelä-Karjala (Eksote, now ekhva.fi). Meetings are published from M-Files,
   # which has no adapter yet.
@@ -251,6 +260,8 @@ sources:
     since: 2025-06-01
 
   # Etelä-Pohjanmaa. Tweb.
+  # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: hyvaep-aluevaltuusto
     org: hyvaep
     org_name_fi: Etelä-Pohjanmaan hyvinvointialue
@@ -262,6 +273,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on hyvaep-julkaisu.tweb.fi disallows every crawler
 
   # Pohjanmaa (Österbottens välfärdsområde). Dynasty 10, body id 11 on the
   # Finnish site; the Swedish documents are on ovph-d10julk-swe.oncloudos.com.

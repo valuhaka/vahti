@@ -54,7 +54,12 @@ def test_disabled_sources_are_not_collected(capsys):
 
     sources = load_sources()
     disabled = [sid for sid, s in sources.items() if not s.enabled]
-    assert set(disabled) == {"eksote-aluevaltuusto"}
+    assert set(disabled) == {
+        "eksote-aluevaltuusto",
+        "varha-aluevaltuusto",
+        "kymenhva-aluevaltuusto",
+        "hyvaep-aluevaltuusto",
+    }
     with pytest.raises(SystemExit):
         backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])
     assert "M-Files" in capsys.readouterr().err

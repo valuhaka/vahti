@@ -211,7 +211,7 @@ class TwebAdapter:
                 except SiteRejected:
                     raise  # every other page would be rejected too
                 except Exception as exc:  # one of the two lists may be missing
-                    errors.append(f"{listing}: {exc}")
+                    errors.append(f"{listing}: {type(exc).__name__}: {exc}")
                     continue
                 bodies = parse_body_list(html, final)
                 found = find_body(bodies, [source.body_name_fi, source.body_name_sv or ""])
