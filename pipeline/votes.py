@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from dataclasses import dataclass, field
 
 from .db import Connection
@@ -47,12 +48,36 @@ def normalise_choice(value: str | None) -> str | None:
     return _CHOICE_WORDS.get(word)
 
 
+# A role printed before a name in the minutes' list of voters: "puheenjohtaja
+# Laiho", "2. varapuheenjohtaja Rehn-Kivi", "varajäsen Pulkkinen". The role
+# is not part of the name; kept, it made a separate "person" of every chair.
+_ROLE_PREFIX = re.compile(
+    r"^(?:\d+\s*\.\s*)?(?:"
+    r"(?:vara)?puheenjohtaja|varajäsen|varavaltuutettu|valtuutettu|jäsen"
+    r"|(?:första\s+|andra\s+|vice\s+)?ordförande|vice\s+ordförande|ersättare|ledamot"
+    r"|fullmäktigeledamot|ersättare\s+för"
+    r")\s+(?=\S)",
+    re.IGNORECASE,
+)
+
+
+def clean_ballot_name(name: str) -> str:
+    """A voter's name as printed, without a leading role and extra spaces."""
+    name = " ".join(name.split())
+    while (m := _ROLE_PREFIX.match(name)) and len(name) > m.end():
+        name = name[m.end() :]
+    return name
+
+
 @dataclass
 class Ballot:
     name: str
     choice: str  # one of CHOICES
     party: str | None = None
     person_external_id: str | None = None
+
+    def __post_init__(self) -> None:
+        self.name = clean_ballot_name(self.name)
 
 
 @dataclass

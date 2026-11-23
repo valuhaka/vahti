@@ -465,3 +465,47 @@ def test_group_names_never_become_parties(tmp_path):
         "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (pid,)
     ).fetchone()[0]
     assert slug == "ps"
+
+
+def test_role_names_from_real_linking_are_cleaned(tmp_path):
+    index = council_index(tmp_path, [("2025-06-10", [("Rehn-Kivi", None, "yes")])])
+    db = index.db
+    db.execute("UPDATE ballot SET name = '2. varapuheenjohtaja Rehn-Kivi'")
+    # Link as before the fix: the role made it into the person.
+    import pipeline.people as mod
+
+    real, mod.clean_role_names = mod.clean_role_names, lambda db: {}
+    try:
+        people.update(db)
+    finally:
+        mod.clean_role_names = real
+    assert db.execute("SELECT display_name FROM person").fetchone()[0].startswith("2.")
+    stats = people.update(db)
+    assert stats["ballot_names_cleaned"] == 1 and stats["people_dropped"] == 1
+    assert [r[0] for r in db.execute("SELECT display_name FROM person")] == ["Rehn-Kivi"]
+    index.close()
+
+
+def test_role_names_are_cleaned_and_their_people_dropped(tmp_path):
+    votes = [("2025-06-10", [("Rehn-Kivi", None, "yes"), ("Kokko", None, "no")])]
+    index = council_index(tmp_path, votes)
+    db = index.db
+    # Stored before roles were taken out of ballot names at extraction.
+    db.execute("UPDATE ballot SET name = '2. varapuheenjohtaja Rehn-Kivi' WHERE name = 'Rehn-Kivi'")
+    db.execute(
+        "UPDATE ballot SET match = 'new', person_id = ("
+        " SELECT max(id) + 1 FROM (SELECT id FROM person UNION SELECT 0)) WHERE name LIKE '2.%'"
+    )
+    db.execute(
+        "INSERT INTO person (id, uuid, slug, family_name, display_name, sort_key, source,"
+        " created_at, updated_at) SELECT person_id, 'u', 'varapuheenjohtaja-rehn-kivi',"
+        " 'Rehn-Kivi', '2. varapuheenjohtaja Rehn-Kivi', 'x', 'ballot', 'now', 'now'"
+        " FROM ballot WHERE name LIKE '2.%'"
+    )
+    stats = people.update(db)
+    assert stats["ballot_names_cleaned"] == 1
+    assert stats["people_dropped"] == 1
+    names = sorted(r[0] for r in db.execute("SELECT display_name FROM person"))
+    assert names == ["Kokko", "Rehn-Kivi"]
+    assert db.execute("SELECT COUNT(*) FROM ballot WHERE person_id IS NULL").fetchone()[0] == 0
+    index.close()

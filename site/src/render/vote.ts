@@ -7,6 +7,7 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import type { Choice, VoteBallot, VoteSummary } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { meetingPath } from './layout.ts';
+import { problemText } from './problems.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
@@ -115,7 +116,7 @@ ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></
 ${
   vote.status === 'needs_review' &&
   html`<p class="review">${t.needsReviewNote}${
-    vote.problems.length > 0 && html` ${t.problems}: <code>${vote.problems.join('; ')}</code>`
+    vote.problems.length > 0 && html` ${t.problems}: ${vote.problems.map((p) => problemText(p, locale)).join('; ')}.`
   }</p>`
 }
 ${vote.source_quote && html`<blockquote><span class="muted">${t.quote}:</span> ${vote.source_quote}</blockquote>`}
