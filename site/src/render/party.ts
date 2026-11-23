@@ -1,7 +1,7 @@
 /**
  * Party pages: /party/ lists every party with members or votes, and
  * /party/{slug}/ shows one party like a representative's page: its name and
- * figures, how it voted, then its people in Eduskunta and each council.
+ * figures, its people in Eduskunta and each council, then how it voted.
  */
 import type { Choice } from '../db/index.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
@@ -66,9 +66,12 @@ function votesSection(data: PartyData, locale: Locale): SafeHtml {
   const p = t.person;
   const q = t.party;
   const bodies = [...new Set(data.votes.map((v) => bodyName(v.vote, locale)))];
+  // An item voted on more than once (Eduskunta often) gets "Vote N" after its title.
+  const perItem = new Map<number, number>();
+  for (const { vote } of data.votes) perItem.set(vote.agenda_item_id, (perItem.get(vote.agenda_item_id) ?? 0) + 1);
   const rows = data.votes.map(({ vote, counts, majority, dissent }) => {
     const body = bodyName(vote, locale);
-    const label = voteLabel(vote);
+    const label = (perItem.get(vote.agenda_item_id) ?? 0) > 1 ? `${voteLabel(vote)} · ${t.meeting.vote} ${vote.seq}` : voteLabel(vote);
     return html`<tr data-body="${body}" data-choice="${majority ?? ''}" data-against="${dissent > 0 ? '1' : '0'}" data-text="${label.toLowerCase()}">
 <td data-sort="${vote.held_on}">${formatDate(vote.held_on, locale)}</td>
 <td>${body}</td>
@@ -133,12 +136,12 @@ export function renderParty(locale: Locale, data: PartyData): string {
 <dl class="hero-figures" aria-label="${q.figures}">
 ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
 </section>
-${votesSection(data, locale)}
 ${
   data.groups.length === 0
     ? html`<section><p class="muted">${q.membersEmpty}</p></section>`
     : data.groups.map((g, i) => groupSection(g, i, locale))
-}`;
+}
+${votesSection(data, locale)}`;
 
   return layout({
     locale,

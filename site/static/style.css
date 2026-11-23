@@ -762,6 +762,14 @@ summary:hover {
   left: 0;
 }
 
+.filtered-votes td:first-child {
+  white-space: nowrap;
+}
+
+td a abbr {
+  text-decoration: none;
+}
+
 .ballot-table tr.dissent td {
   font-weight: 500;
 }

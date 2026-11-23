@@ -626,7 +626,7 @@ describe('representative page', () => {
   describe('party pages', () => {
     const sd: Party = { ...kok, slug: 'sd', name_fi: 'Suomen Sosialidemokraattinen Puolue', name_sv: 'Finlands Socialdemokratiska Parti', name_en: 'Social Democratic Party', abbreviation_fi: 'SDP', abbreviation_sv: 'SDP' };
     const eduskuntaVote: VoteSummary = { ...vote, id: 2, meeting_id: 5, organisation_slug: 'eduskunta', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen', body_fi: 'Täysistunto', body_sv: 'Plenum', held_on: '2025-11-04' };
-    const councilVote: VoteSummary = { ...vote, id: 3, held_on: '2025-11-03' };
+    const councilVote: VoteSummary = { ...vote, id: 3, agenda_item_id: 2, held_on: '2025-11-03' };
     const votes = [eduskuntaVote, councilVote];
     const raw: VoteBallot[] = [
       { vote_id: 2, name: 'Aino Esimerkki', party: 'kok', choice: 'no', person_id: 7, person_slug: 'aino-esimerkki' },
