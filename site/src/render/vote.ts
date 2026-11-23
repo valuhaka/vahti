@@ -9,6 +9,7 @@ import { dissents, type PartyBallot } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
 import { meetingPath, partyPath, personPath } from './layout.ts';
 import { partyAbbreviation, partyName } from './person.ts';
+import { problemText } from './problems.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
