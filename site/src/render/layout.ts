@@ -57,11 +57,27 @@ export function personFile(locale: Locale, slug: string | null): string {
   return `${locale === 'fi' ? '' : `${locale}/`}person/${slug === null ? '' : `${slug}/`}index.html`;
 }
 
+/** URL path of the parties index, e.g. /sv/party/. */
+export function partiesPath(locale: Locale): string {
+  return `${localePath(locale)}party/`;
+}
+
+/** URL path of a party's page, e.g. /party/kok/. */
+export function partyPath(locale: Locale, slug: string): string {
+  return `${partiesPath(locale)}${slug}/`;
+}
+
+/** Where the parties index (slug null) or a party's page goes, relative to dist/. */
+export function partyFile(locale: Locale, slug: string | null): string {
+  return `${locale === 'fi' ? '' : `${locale}/`}party/${slug === null ? '' : `${slug}/`}index.html`;
+}
+
 /** Path segments other pages use; a region slug must not be one of these. */
 export const RESERVED_SEGMENTS: readonly string[] = [
   'assets',
   'meetings',
   'person',
+  'party',
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
 ];
@@ -73,7 +89,7 @@ export interface Crumb {
 }
 
 /** Which main menu entry a page belongs to. */
-export type Section = 'home' | Level | 'people';
+export type Section = 'home' | Level | 'people' | 'parties';
 
 interface LayoutProps {
   locale: Locale;
@@ -111,6 +127,7 @@ const REPOSITORY = 'https://github.com/valuhaka/vahti';
 function sectionOf(locale: Locale, path: string): Section | null {
   if (path === localePath(locale)) return 'home';
   if (path.startsWith(peoplePath(locale))) return 'people';
+  if (path.startsWith(partiesPath(locale))) return 'parties';
   return LEVELS.find((l) => path === levelPath(locale, l)) ?? null;
 }
 
@@ -142,6 +159,7 @@ export function layout({
   const menu: [Section, string, string][] = [
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
     ['people', peoplePath(locale), t.nav.people],
+    ['parties', partiesPath(locale), t.nav.parties],
   ];
   const page = html`<!doctype html>
 <html lang="${LOCALE_TAGS[locale]}">

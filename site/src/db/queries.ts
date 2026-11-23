@@ -279,18 +279,31 @@ export async function listBallots(db: SqlClient, meetingId: number): Promise<Vot
   for (const table of ['vote', 'ballot', 'agenda_item']) {
     if (!(await db.hasTable(table))) return [];
   }
-  return db.all<VoteBallot>(
-    `SELECT x.vote_id, x.name, x.party, x.choice
+  // person_id arrived with the people tables; older files lack it.
+  const linked = (await db.hasColumn('ballot', 'person_id')) && (await db.hasTable('person'));
+  const rows = await db.all<VoteBallot>(
+    `SELECT x.vote_id, x.name, x.party, x.choice,
+            ${linked ? 'x.person_id, p.slug AS person_slug' : 'NULL AS person_id, NULL AS person_slug'}
        FROM ballot x
        JOIN vote v ON v.id = x.vote_id
        JOIN agenda_item ai ON ai.id = v.agenda_item_id
+       ${linked ? 'LEFT JOIN person p ON p.id = x.person_id' : ''}
       WHERE ai.meeting_id = ? AND v.status <> 'rejected'
       ORDER BY x.vote_id, x.id`,
     [meetingId],
   );
+  return rows.map((r) => ({ ...r, person_id: r.person_id === null ? null : Number(r.person_id) }));
 }
 
 // --- people -----------------------------------------------------------------------
+
+/** Every party, by Finnish name. Empty before pipeline/people.py has run. */
+export async function listParties(db: SqlClient): Promise<Party[]> {
+  if (!(await db.hasTable('party'))) return [];
+  return db.all<Party>(
+    'SELECT slug, name_fi, name_sv, name_en, abbreviation_fi, abbreviation_sv FROM party ORDER BY name_fi',
+  );
+}
 
 type PartyRow = Party & { id: number };
 

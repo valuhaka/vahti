@@ -1,0 +1,283 @@
+/**
+ * Parties at build time: which party each named ballot belongs to, how each
+ * party voted in each vote, and who sits for it where.
+ *
+ * Ballots print the party in many ways ('kok', 'KOK', 'Kok.', 'SAML', 'kok01');
+ * `partyKey` folds them the way pipeline/people.py `party_alias` does, and
+ * `PartyBook` matches the folded text against each party's slug,
+ * abbreviations and names. A ballot with no party printed (most council
+ * minutes) takes the party of the person it is linked to, as of the vote.
+ */
+import type { Choice, Party, Person, PersonSeat, Region, VoteBallot, VoteSummary } from './db/index.ts';
+import { majorityOf } from './db/index.ts';
+import { levelOf } from './levels.ts';
+
+/** 'Kok.' -> 'kok', 'kok01' -> 'kok', 'Gröna ' -> 'grona'. */
+export function partyKey(text: string | null | undefined): string {
+  if (!text) return '';
+  return text
+    .replace(/\([^)]*\)/g, ' ')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s*\d+$/, '')
+    .trim();
+}
+
+/** Is `day` (YYYY-MM-DD...) inside the span? Open ends count as covering. */
+function covers(span: { starts_on: string | null; ends_on: string | null }, day: string): boolean {
+  const d = day.slice(0, 10);
+  return (span.starts_on === null || span.starts_on <= d) && (span.ends_on === null || span.ends_on >= d);
+}
+
+/** A ballot with its party worked out and the party's majority in that vote. */
+export interface PartyBallot extends VoteBallot {
+  /** The party, when the printed text or the linked person names a known one. */
+  party_row: Party | null;
+  /** Most common non-absent choice of the same party in this vote; null on a tie or with no party. */
+  majority: Choice | null;
+}
+
+export class PartyBook {
+  readonly bySlug = new Map<string, Party>();
+  private readonly byKey = new Map<string, Party>();
+  private readonly people: Map<number, Person>;
+
+  constructor(parties: readonly Party[], people: readonly Person[] = []) {
+    for (const p of parties) this.bySlug.set(p.slug, p);
+    // Slugs first, so a slug always wins over another party's abbreviation or name.
+    const forms = (p: Party) => [p.slug, p.abbreviation_fi, p.abbreviation_sv, p.name_fi, p.name_sv, p.name_en];
+    for (let i = 0; i < 6; i++) {
+      for (const p of parties) {
+        const key = partyKey(forms(p)[i]);
+        if (key && !this.byKey.has(key)) this.byKey.set(key, p);
+      }
+    }
+    this.people = new Map(people.map((p) => [p.id, p]));
+  }
+
+  /** The party a text names, or null. */
+  find(text: string | null | undefined): Party | null {
+    return this.byKey.get(partyKey(text)) ?? null;
+  }
+
+  /**
+   * The party of a ballot: the printed party when it is a known one, else
+   * the linked person's party in that organisation on the day, else their
+   * party membership on the day, else their current party.
+   */
+  ofBallot(ballot: VoteBallot, vote: Pick<VoteSummary, 'organisation_slug' | 'held_on'>): Party | null {
+    const printed = this.find(ballot.party);
+    if (printed || ballot.party) return printed;
+    const person = ballot.person_id === null ? undefined : this.people.get(ballot.person_id);
+    if (!person) return null;
+    const seat = person.seats.find((s) => s.organisation_slug === vote.organisation_slug && s.party && covers(s, vote.held_on));
+    if (seat?.party) return seat.party;
+    const span = person.parties.find((s) => covers(s, vote.held_on));
+    return span?.party ?? person.party;
+  }
+
+  /** Each ballot with its party and that party's majority in the vote. */
+  resolve(ballots: readonly VoteBallot[], votes: ReadonlyMap<number, VoteSummary>): PartyBallot[] {
+    const withParty = ballots.map((b) => {
+      const vote = votes.get(b.vote_id);
+      return { ...b, party_row: vote ? this.ofBallot(b, vote) : this.find(b.party) };
+    });
+    const groupOf = (b: (typeof withParty)[number]) =>
+      b.party_row ? `${b.vote_id}\u0000${b.party_row.slug}` : b.party ? `${b.vote_id}\u0001${partyKey(b.party)}` : null;
+    const choices = new Map<string, Choice[]>();
+    for (const b of withParty) {
+      const key = groupOf(b);
+      if (key === null) continue;
+      const list = choices.get(key);
+      if (list) list.push(b.choice);
+      else choices.set(key, [b.choice]);
+    }
+    return withParty.map((b) => {
+      const key = groupOf(b);
+      return { ...b, majority: key === null ? null : majorityOf(choices.get(key) ?? []) };
+    });
+  }
+}
+
+/** A present ballot that differs from its party's majority. */
+export function dissents(b: Pick<PartyBallot, 'choice' | 'majority'>): boolean {
+  return b.majority !== null && b.choice !== 'absent' && b.choice !== b.majority;
+}
+
+/** How one party voted in one vote. */
+export interface PartyVote {
+  vote: VoteSummary;
+  counts: Record<Choice, number>;
+  majority: Choice | null;
+  /** Present ballots, and how many of them differed from the majority. */
+  present: number;
+  dissent: number;
+}
+
+/** One person sitting for the party in one organisation. */
+export interface PartyMember {
+  name: string;
+  /** Set when the person has a page. */
+  slug: string | null;
+  /** Seats in this organisation, e.g. chair; empty for a plain member or one known only from ballots. */
+  roles: string[];
+  constituency_fi: string | null;
+  constituency_sv: string | null;
+}
+
+/** The party's people in one organisation (Eduskunta, a county council, ...). */
+export interface PartyGroup {
+  organisation_slug: string | null;
+  organisation_fi: string;
+  organisation_sv: string | null;
+  /** 'parliament' | 'county' | 'municipality' */
+  kind: string;
+  members: PartyMember[];
+}
+
+export interface PartyData {
+  party: Party;
+  /** Newest first. */
+  votes: PartyVote[];
+  groups: PartyGroup[];
+}
+
+const MAIN_BODIES = new Set(['Eduskunta', 'Täysistunto']);
+
+/** A seat that makes someone part of a party's group: a current seat in Eduskunta or a council. */
+function groupSeat(seat: PersonSeat): boolean {
+  if (seat.ends_on !== null || levelOf(seat.organisation_kind) === null) return false;
+  return seat.organisation_kind !== 'parliament' || MAIN_BODIES.has(seat.body_fi);
+}
+
+/**
+ * Every party that has a member or a ballot, with how it voted and who sits
+ * for it. `ballots` are all named ballots, already resolved. Members come
+ * from the people tables (current seats); where a vote's ballots name
+ * people not linked to anyone, the organisation's latest vote fills in the
+ * names, so a group shows even before people are imported.
+ */
+export function partyPages(
+  book: PartyBook,
+  votes: readonly VoteSummary[],
+  ballots: readonly PartyBallot[],
+  people: readonly Person[],
+  regions: readonly Region[] = [],
+): PartyData[] {
+  const kindOf = new Map(regions.map((r) => [r.slug, r.kind]));
+  const voteById = new Map(votes.map((v) => [v.id, v]));
+  const pages = new Map<string, PartyData>();
+  const page = (party: Party) => {
+    let p = pages.get(party.slug);
+    if (!p) pages.set(party.slug, (p = { party, votes: [], groups: [] }));
+    return p;
+  };
+  const groupIn = (p: PartyData, org: Omit<PartyGroup, 'members'>) => {
+    const key = org.organisation_slug ?? org.organisation_fi;
+    let g = p.groups.find((x) => (x.organisation_slug ?? x.organisation_fi) === key);
+    if (!g) p.groups.push((g = { ...org, members: [] }));
+    return g;
+  };
+
+  // Every known party gets a page, so links from profiles never break.
+  for (const party of book.bySlug.values()) page(party);
+
+  // Votes: tally each party's ballots per vote.
+  const perVote = new Map<string, PartyVote>();
+  for (const b of ballots) {
+    if (!b.party_row) continue;
+    const vote = voteById.get(b.vote_id);
+    if (!vote) continue;
+    const key = `${b.vote_id}\u0000${b.party_row.slug}`;
+    let pv = perVote.get(key);
+    if (!pv) {
+      pv = { vote, counts: { yes: 0, no: 0, blank: 0, absent: 0 }, majority: b.majority, present: 0, dissent: 0 };
+      perVote.set(key, pv);
+      page(b.party_row).votes.push(pv);
+    }
+    pv.counts[b.choice] += 1;
+    if (b.choice !== 'absent') pv.present += 1;
+    if (dissents(b)) pv.dissent += 1;
+  }
+
+  // Members with a page: current seats in Eduskunta and the councils.
+  const linked = new Set<string>();
+  for (const person of people) {
+    for (const seat of person.seats.filter(groupSeat)) {
+      const party = seat.party ?? person.party;
+      if (!party) continue;
+      const g = groupIn(page(book.bySlug.get(party.slug) ?? party), {
+        organisation_slug: seat.organisation_slug,
+        organisation_fi: seat.organisation_fi,
+        organisation_sv: seat.organisation_sv,
+        kind: seat.organisation_kind,
+      });
+      let m = g.members.find((x) => x.slug === person.slug);
+      if (!m) {
+        g.members.push(
+          (m = {
+            name: person.display_name,
+            slug: person.slug,
+            roles: [],
+            constituency_fi: seat.constituency_fi,
+            constituency_sv: seat.constituency_sv,
+          }),
+        );
+      }
+      if (seat.role !== 'member' && !m.roles.includes(seat.role)) m.roles.push(seat.role);
+      linked.add(`${seat.organisation_slug ?? ''}\u0000${person.id}`);
+    }
+  }
+
+  // Members known only from ballots: the latest vote of each organisation.
+  const latest = new Map<string, VoteSummary>();
+  for (const v of votes) {
+    const cur = latest.get(v.organisation_slug);
+    if (!cur || v.held_on > cur.held_on || (v.held_on === cur.held_on && v.id > cur.id)) latest.set(v.organisation_slug, v);
+  }
+  const latestIds = new Set([...latest.values()].map((v) => v.id));
+  for (const b of ballots) {
+    if (!b.party_row || !latestIds.has(b.vote_id)) continue;
+    const vote = voteById.get(b.vote_id);
+    if (!vote) continue;
+    if (b.person_id !== null && linked.has(`${vote.organisation_slug}\u0000${b.person_id}`)) continue;
+    const g = groupIn(page(b.party_row), {
+      organisation_slug: vote.organisation_slug,
+      organisation_fi: vote.organisation_fi,
+      organisation_sv: vote.organisation_sv,
+      kind: kindOf.get(vote.organisation_slug) ?? 'county',
+    });
+    if (g.members.some((m) => (b.person_slug !== null && m.slug === b.person_slug) || m.name === b.name)) continue;
+    g.members.push({ name: b.name, slug: b.person_slug, roles: [], constituency_fi: null, constituency_sv: null });
+  }
+
+  const collator = new Intl.Collator('fi');
+  const familyFirst = (name: string) => {
+    const words = name.trim().split(/\s+/);
+    return `${words.at(-1) ?? ''} ${words.slice(0, -1).join(' ')}`;
+  };
+  const levelRank = (kind: string) => ['parliament', 'county', 'municipality'].indexOf(kind);
+  for (const p of pages.values()) {
+    p.votes.sort((a, b) => b.vote.held_on.localeCompare(a.vote.held_on) || b.vote.id - a.vote.id);
+    p.groups.sort((a, b) => levelRank(a.kind) - levelRank(b.kind) || collator.compare(a.organisation_fi, b.organisation_fi));
+    for (const g of p.groups) g.members.sort((a, b) => collator.compare(familyFirst(a.name), familyFirst(b.name)));
+  }
+  return [...pages.values()].sort(
+    (a, b) => memberCount(b) - memberCount(a) || b.votes.length - a.votes.length || collator.compare(a.party.name_fi, b.party.name_fi),
+  );
+}
+
+/** People in the party's groups, each counted once per organisation. */
+export function memberCount(p: PartyData): number {
+  return p.groups.reduce((n, g) => n + g.members.length, 0);
+}
+
+/** Share of present ballots that went with the party majority, as 0..1; null with none. */
+export function cohesion(p: PartyData): number | null {
+  const present = p.votes.reduce((n, v) => n + (v.majority === null ? 0 : v.present), 0);
+  const dissent = p.votes.reduce((n, v) => n + (v.majority === null ? 0 : v.dissent), 0);
+  return present === 0 ? null : (present - dissent) / present;
+}

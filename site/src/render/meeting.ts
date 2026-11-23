@@ -1,6 +1,7 @@
 import { formatDate, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import type { AgendaItem, MeetingSummary, Region, VoteBallot, VoteSummary } from '../db/index.ts';
+import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../db/index.ts';
 import { levelOf } from '../levels.ts';
+import type { PartyBallot } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, levelPath, meetingPath, regionPath, type Crumb } from './layout.ts';
 import { voteBlock, voteList } from './vote.ts';
@@ -8,9 +9,9 @@ import { voteBlock, voteList } from './vote.ts';
 export interface MeetingData {
   meeting: MeetingSummary;
   items: readonly AgendaItem[];
-  /** The meeting's votes and their ballots; empty before step 3. */
+  /** The meeting's votes and their ballots, with parties worked out; empty before step 3. */
   votes?: readonly VoteSummary[];
-  ballots?: readonly VoteBallot[];
+  ballots?: readonly PartyBallot[];
   /** The meeting's organisation, for the breadcrumbs (level, region). */
   region?: Region;
 }
@@ -28,7 +29,7 @@ export function meetingTitle(meeting: MeetingSummary, locale: Locale): string {
 function itemBlock(
   item: AgendaItem,
   votes: readonly VoteSummary[],
-  ballots: readonly VoteBallot[],
+  ballots: readonly PartyBallot[],
   locale: Locale,
 ): SafeHtml {
   const t = getDictionary(locale).meeting;
@@ -124,7 +125,7 @@ ${list}
     locale,
     title,
     body,
-    scripts: filterable ? ['item-filter'] : [],
+    scripts: [...(filterable ? ['item-filter'] : []), ...(ballots.length > 0 ? ['table-sort'] : [])],
     breadcrumbs,
     section: level ?? undefined,
     pathFor: (l) => meetingPath(l, meeting.id),

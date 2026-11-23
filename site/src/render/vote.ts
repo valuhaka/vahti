@@ -1,13 +1,14 @@
 /**
  * Votes on the meeting page: one block per vote under its agenda item, with
- * the counts, what yes and no meant, the result, the source quote and the
- * named ballots grouped by choice.
+ * the counts, what yes and no meant, the result, the source quote, how each
+ * party voted and the named ballots in a sortable table.
  */
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import type { Choice, VoteBallot, VoteSummary } from '../db/index.ts';
+import type { Choice, Party, VoteSummary } from '../db/index.ts';
+import { dissents, type PartyBallot } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
-import { meetingPath } from './layout.ts';
-import { problemText } from './problems.ts';
+import { meetingPath, partyPath, personPath } from './layout.ts';
+import { partyAbbreviation, partyName } from './person.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
@@ -83,21 +84,86 @@ export function voteList(
 ${votes.map((v) => voteCard(v, locale, options))}</ul>`;
 }
 
-function ballotLists(ballots: readonly VoteBallot[], locale: Locale): SafeHtml {
-  const t = getDictionary(locale).votes;
-  return html`<dl class="ballots">
-${CHOICES.map((c) => {
-  const names = ballots.filter((b) => b.choice === c);
-  return (
-    names.length > 0 &&
-    html`<dt>${t[c]} (${formatNumber(names.length, locale)})</dt>
-<dd>${names.map((b, i) => html`${i > 0 && ', '}${b.name}${b.party && html` <span class="muted">${b.party}</span>`}`)}</dd>
-`
-  );
-})}</dl>`;
+/** A party as a short link to its page: the abbreviation, the full name on hover. */
+export function partyLink(party: Party, locale: Locale, { full = false }: { full?: boolean } = {}): SafeHtml {
+  const name = partyName(party, locale);
+  return full
+    ? html`<a href="${partyPath(locale, party.slug)}">${name}</a>`
+    : html`<a href="${partyPath(locale, party.slug)}"><abbr title="${name}">${partyAbbreviation(party, locale)}</abbr></a>`;
 }
 
-export function voteBlock(vote: VoteSummary, ballots: readonly VoteBallot[], locale: Locale): SafeHtml {
+/** A ballot's party: a link when it is a known party, else the text as printed. */
+function ballotParty(b: PartyBallot, locale: Locale, full = false): SafeHtml | string {
+  if (b.party_row) return partyLink(b.party_row, locale, { full });
+  return b.party ?? html`<span class="muted">–</span>`;
+}
+
+/** How each party voted: one row per party, its majority in bold. */
+function partyTable(ballots: readonly PartyBallot[], locale: Locale): SafeHtml | false {
+  const t = getDictionary(locale).votes;
+  const groups = new Map<string, PartyBallot[]>();
+  for (const b of ballots) {
+    const key = b.party_row?.slug ?? (b.party ? `?${b.party}` : null);
+    if (key === null) continue;
+    const list = groups.get(key);
+    if (list) list.push(b);
+    else groups.set(key, [b]);
+  }
+  if (groups.size < 2) return false;
+  const rows = [...groups.values()].sort((a, b) => b.length - a.length);
+  return html`<div class="scroll">
+<table class="sortable party-tally">
+<caption>${t.byParty}</caption>
+<thead><tr><th scope="col" data-type="text">${t.party}</th>${CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}</tr></thead>
+<tbody>
+${rows.map((list) => {
+  const first = list[0]!;
+  const majority = first.majority;
+  return html`<tr><td>${ballotParty(first, locale, true)}</td>${CHOICES.map((c) => {
+    const n = list.filter((b) => b.choice === c).length;
+    return html`<td class="num" data-sort="${n}">${majority === c ? html`<strong>${formatNumber(n, locale)}</strong>` : formatNumber(n, locale)}</td>`;
+  })}</tr>\n`;
+})}</tbody>
+</table>
+</div>`;
+}
+
+/**
+ * Every named ballot in a sortable table: member (linked to their page when
+ * known), party (linked to its page), vote, and whether the vote went
+ * against the party's majority. Built in choice order, then by name.
+ */
+function ballotTable(ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
+  const t = getDictionary(locale).votes;
+  const withParty = ballots.some((b) => b.party_row || b.party);
+  const collator = new Intl.Collator(locale);
+  const rows = [...ballots].sort(
+    (a, b) => CHOICES.indexOf(a.choice) - CHOICES.indexOf(b.choice) || collator.compare(a.name, b.name),
+  );
+  return html`<div class="scroll ballot-scroll">
+<table class="sortable ballot-table">
+<caption>${t.ballots} (${formatNumber(ballots.length, locale)})</caption>
+<thead><tr>
+<th scope="col" data-type="text">${t.member}</th>
+${withParty && html`<th scope="col" data-type="text">${t.party}</th>`}
+<th scope="col" data-type="number">${t.choice}</th>
+${withParty && html`<th scope="col" data-type="number">${t.against}</th>`}
+</tr></thead>
+<tbody>
+${rows.map(
+  (b) => html`<tr${dissents(b) ? html` class="dissent"` : ''}>
+<td>${b.person_slug ? html`<a href="${personPath(locale, b.person_slug)}">${b.name}</a>` : b.name}</td>
+${withParty && html`<td>${ballotParty(b, locale)}</td>`}
+<td data-sort="${CHOICES.indexOf(b.choice)}">${t[b.choice]}</td>
+${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dissents(b) && t.againstMark}</td>`}
+</tr>
+`,
+)}</tbody>
+</table>
+</div>`;
+}
+
+export function voteBlock(vote: VoteSummary, ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
   const dict = getDictionary(locale);
   const t = dict.votes;
   const outcome = outcomeText(vote, locale);
@@ -122,10 +188,8 @@ ${
 ${vote.source_quote && html`<blockquote><span class="muted">${t.quote}:</span> ${vote.source_quote}</blockquote>`}
 ${
   ballots.length > 0
-    ? html`<details>
-<summary>${t.ballots} (${formatNumber(ballots.length, locale)})</summary>
-${ballotLists(ballots, locale)}
-</details>`
+    ? html`${partyTable(ballots, locale)}
+${ballotTable(ballots, locale)}`
     : html`<p class="muted">${t.ballotsMissing}</p>`
 }
 <p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}.</p>

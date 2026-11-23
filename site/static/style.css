@@ -717,17 +717,66 @@ summary:hover {
   margin-bottom: 8px;
 }
 
-.ballots {
-  margin: 8px 0 0 0;
+/* How each party voted, and every named ballot (src/render/vote.ts). */
+.vote caption {
+  padding: 8px 0 4px 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: left;
 }
 
-.ballots dt {
+.vote .party-tally,
+.vote .ballot-table {
+  font-size: 16px;
+}
+
+.vote .party-tally th,
+.vote .party-tally td,
+.vote .ballot-table th,
+.vote .ballot-table td {
+  padding: 6px 16px 6px 0;
+}
+
+.vote .party-tally,
+.vote .ballot-table {
+  width: auto;
+  min-width: min(100%, 480px);
+  margin-bottom: 8px;
+}
+
+/* A long roll call (Eduskunta: 200 rows) scrolls inside the vote, under a fixed header. */
+.ballot-scroll {
+  max-height: 28rem;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ballot-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--page);
+}
+
+.ballot-scroll caption {
+  position: sticky;
+  left: 0;
+}
+
+.filtered-votes td:first-child {
+  white-space: nowrap;
+}
+
+td a abbr {
+  text-decoration: none;
+}
+
+.ballot-table tr.dissent td {
   font-weight: 500;
 }
 
-.ballots dd {
-  margin: 0 0 10px 0;
-  color: var(--muted);
+.ballot-table td.against {
+  color: var(--warn);
 }
 
 /* Representatives -------------------------------------------------------- */
@@ -945,6 +994,23 @@ details.more section {
 .facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.name-columns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 4 180px;
+  column-gap: 24px;
+}
+
+.name-columns li {
+  padding: 3px 0;
+  break-inside: avoid;
+}
+
+h2 .count {
+  font-size: 0.8em;
 }
 
 .person-seats tr.former,
