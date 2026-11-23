@@ -100,22 +100,30 @@ function toMeeting(row: MeetingRow): MeetingSummary {
 export async function listMeetings(db: SqlClient): Promise<MeetingSummary[]> {
   if (!(await db.hasTable('meeting'))) return [];
   const hasItems = await db.hasTable('agenda_item');
-  const counts = hasItems
-    ? `(SELECT COUNT(*) FROM agenda_item ai WHERE ai.meeting_id = m.id) AS items,
-            (SELECT COUNT(*) FROM agenda_item ai WHERE ai.meeting_id = m.id AND ai.vote_candidate = 1) AS vote_candidates`
-    : '0 AS items, 0 AS vote_candidates';
-  const votes =
-    hasItems && (await db.hasTable('vote'))
-      ? `(SELECT COUNT(*) FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id
-              WHERE ai.meeting_id = m.id AND v.status <> 'rejected') AS votes`
-      : '0 AS votes';
+  const hasVotes = hasItems && (await db.hasTable('vote'));
+  // One grouped pass per table rather than a subquery per meeting, which
+  // scans agenda_item and vote once for every meeting row.
+  const itemCounts = hasItems
+    ? `LEFT JOIN (SELECT meeting_id,
+                       COUNT(*) AS items,
+                       SUM(CASE WHEN vote_candidate = 1 THEN 1 ELSE 0 END) AS vote_candidates
+                  FROM agenda_item GROUP BY meeting_id) ic ON ic.meeting_id = m.id`
+    : '';
+  const voteCounts = hasVotes
+    ? `LEFT JOIN (SELECT ai.meeting_id, COUNT(*) AS votes
+                  FROM vote v JOIN agenda_item ai ON ai.id = v.agenda_item_id
+                 WHERE v.status <> 'rejected'
+                 GROUP BY ai.meeting_id) vc ON vc.meeting_id = m.id`
+    : '';
   const rows = await db.all<MeetingRow>(
     `SELECT ${MEETING_COLUMNS},
-            ${counts},
-            ${votes}
+            ${hasItems ? 'ic.items, ic.vote_candidates' : '0 AS items, 0 AS vote_candidates'},
+            ${hasVotes ? 'vc.votes' : '0 AS votes'}
        FROM meeting m
        JOIN body b ON b.id = m.body_id
        JOIN organisation o ON o.id = b.organisation_id
+       ${itemCounts}
+       ${voteCounts}
       ORDER BY m.held_on DESC, m.id DESC`,
   );
   return rows.map(toMeeting);
@@ -139,14 +147,14 @@ function parseTerms(json: string | null): string[] {
   }
 }
 
-/**
- * The agenda items (§) of a meeting in § order, with links to where each
- * one came from. Empty before step 2 has run.
- */
-export async function listAgendaItems(db: SqlClient, meetingId: number): Promise<AgendaItem[]> {
+/** § numbers can carry a letter (`12a`), so they are sorted numerically here rather than in SQL. */
+const sectionOrder = new Intl.Collator('fi', { numeric: true });
+
+async function queryAgendaItems(db: SqlClient, meetingId: number | null): Promise<(AgendaItem & { meeting_id: number })[]> {
   if (!(await db.hasTable('agenda_item'))) return [];
-  const rows = await db.all<AgendaItemRow>(
+  const rows = await db.all<AgendaItemRow & { meeting_id: number | string }>(
     `SELECT ai.id,
+            ai.meeting_id,
             ai.section_no,
             ai.title,
             ai.text,
@@ -159,14 +167,41 @@ export async function listAgendaItems(db: SqlClient, meetingId: number): Promise
        FROM agenda_item ai
        JOIN document d ON d.id = ai.document_id
        LEFT JOIN document md ON md.id = ai.minutes_document_id
-      WHERE ai.meeting_id = ?`,
-    [meetingId],
+      ${meetingId === null ? '' : 'WHERE ai.meeting_id = ?'}`,
+    meetingId === null ? [] : [meetingId],
   );
-  // § numbers can carry a letter (`12a`), so sort numerically here rather than in SQL.
-  const collator = new Intl.Collator('fi', { numeric: true });
   return rows
-    .map((r) => ({ ...r, vote_terms: parseTerms(r.vote_terms) }))
-    .sort((a, b) => collator.compare(a.section_no, b.section_no));
+    .map((r) => ({ ...r, meeting_id: Number(r.meeting_id), vote_terms: parseTerms(r.vote_terms) }))
+    .sort((a, b) => sectionOrder.compare(a.section_no, b.section_no));
+}
+
+/**
+ * The agenda items (§) of a meeting in § order, with links to where each
+ * one came from. Empty before step 2 has run.
+ */
+export async function listAgendaItems(db: SqlClient, meetingId: number): Promise<AgendaItem[]> {
+  return (await queryAgendaItems(db, meetingId)).map(({ meeting_id: _, ...item }) => item);
+}
+
+/**
+ * Every meeting's agenda items in § order, by meeting id, in one query.
+ * The build uses this rather than listAgendaItems per meeting: one round
+ * trip to the database instead of one per meeting.
+ */
+export async function listAgendaItemsByMeeting(db: SqlClient): Promise<Map<number, AgendaItem[]>> {
+  return groupBy(await queryAgendaItems(db, null), (r) => r.meeting_id, ({ meeting_id: _, ...item }) => item);
+}
+
+/** Rows grouped under a key, in their original order. */
+function groupBy<R, K, V>(rows: readonly R[], key: (r: R) => K, value: (r: R) => V): Map<K, V[]> {
+  const out = new Map<K, V[]>();
+  for (const r of rows) {
+    const k = key(r);
+    const list = out.get(k);
+    if (list) list.push(value(r));
+    else out.set(k, [value(r)]);
+  }
+  return out;
 }
 
 const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
@@ -244,11 +279,11 @@ export async function listVotes(db: SqlClient): Promise<VoteSummary[]> {
             v.stated_no,
             v.stated_blank,
             v.stated_absent,
-            (SELECT COUNT(*) FROM ballot x WHERE x.vote_id = v.id) AS ballots,
-            (SELECT COUNT(*) FROM ballot x WHERE x.vote_id = v.id AND x.choice = 'yes') AS tally_yes,
-            (SELECT COUNT(*) FROM ballot x WHERE x.vote_id = v.id AND x.choice = 'no') AS tally_no,
-            (SELECT COUNT(*) FROM ballot x WHERE x.vote_id = v.id AND x.choice = 'blank') AS tally_blank,
-            (SELECT COUNT(*) FROM ballot x WHERE x.vote_id = v.id AND x.choice = 'absent') AS tally_absent,
+            COALESCE(t.ballots, 0) AS ballots,
+            COALESCE(t.tally_yes, 0) AS tally_yes,
+            COALESCE(t.tally_no, 0) AS tally_no,
+            COALESCE(t.tally_blank, 0) AS tally_blank,
+            COALESCE(t.tally_absent, 0) AS tally_absent,
             v.status,
             ${problems} AS problems,
             v.extracted_by,
@@ -261,6 +296,15 @@ export async function listVotes(db: SqlClient): Promise<VoteSummary[]> {
        JOIN body b ON b.id = m.body_id
        JOIN organisation o ON o.id = b.organisation_id
        LEFT JOIN document d ON d.id = ai.document_id
+       -- One pass over ballot for every tally, rather than five subqueries per
+       -- vote (each a full scan where ballot(vote_id) has no index).
+       LEFT JOIN (SELECT vote_id,
+                         COUNT(*) AS ballots,
+                         SUM(CASE WHEN choice = 'yes' THEN 1 ELSE 0 END) AS tally_yes,
+                         SUM(CASE WHEN choice = 'no' THEN 1 ELSE 0 END) AS tally_no,
+                         SUM(CASE WHEN choice = 'blank' THEN 1 ELSE 0 END) AS tally_blank,
+                         SUM(CASE WHEN choice = 'absent' THEN 1 ELSE 0 END) AS tally_absent
+                    FROM ballot GROUP BY vote_id) t ON t.vote_id = v.id
       WHERE v.status <> 'rejected'
       ORDER BY m.held_on DESC, m.id DESC, ai.id, v.seq`,
   );
@@ -274,25 +318,42 @@ export async function listVotes(db: SqlClient): Promise<VoteSummary[]> {
   );
 }
 
-/** The named ballots of a meeting's votes, in source order. */
-export async function listBallots(db: SqlClient, meetingId: number): Promise<VoteBallot[]> {
+async function queryBallots(db: SqlClient, meetingId: number | null): Promise<(VoteBallot & { meeting_id: number })[]> {
   for (const table of ['vote', 'ballot', 'agenda_item']) {
     if (!(await db.hasTable(table))) return [];
   }
   // person_id arrived with the people tables; older files lack it.
   const linked = (await db.hasColumn('ballot', 'person_id')) && (await db.hasTable('person'));
-  const rows = await db.all<VoteBallot>(
-    `SELECT x.vote_id, x.name, x.party, x.choice,
+  const rows = await db.all<VoteBallot & { meeting_id: number | string }>(
+    `SELECT ai.meeting_id, x.vote_id, x.name, x.party, x.choice,
             ${linked ? 'x.person_id, p.slug AS person_slug' : 'NULL AS person_id, NULL AS person_slug'}
        FROM ballot x
        JOIN vote v ON v.id = x.vote_id
        JOIN agenda_item ai ON ai.id = v.agenda_item_id
        ${linked ? 'LEFT JOIN person p ON p.id = x.person_id' : ''}
-      WHERE ai.meeting_id = ? AND v.status <> 'rejected'
+      WHERE v.status <> 'rejected'${meetingId === null ? '' : ' AND ai.meeting_id = ?'}
       ORDER BY x.vote_id, x.id`,
-    [meetingId],
+    meetingId === null ? [] : [meetingId],
   );
-  return rows.map((r) => ({ ...r, person_id: r.person_id === null ? null : Number(r.person_id) }));
+  return rows.map((r) => ({
+    ...r,
+    meeting_id: Number(r.meeting_id),
+    vote_id: Number(r.vote_id),
+    person_id: r.person_id === null ? null : Number(r.person_id),
+  }));
+}
+
+/** The named ballots of a meeting's votes, in source order. */
+export async function listBallots(db: SqlClient, meetingId: number): Promise<VoteBallot[]> {
+  return (await queryBallots(db, meetingId)).map(({ meeting_id: _, ...ballot }) => ballot);
+}
+
+/**
+ * Every meeting's named ballots in source order, by meeting id, in one
+ * query; meetings without ballots are absent. See listAgendaItemsByMeeting.
+ */
+export async function listBallotsByMeeting(db: SqlClient): Promise<Map<number, VoteBallot[]>> {
+  return groupBy(await queryBallots(db, null), (r) => r.meeting_id, ({ meeting_id: _, ...ballot }) => ballot);
 }
 
 // --- people -----------------------------------------------------------------------

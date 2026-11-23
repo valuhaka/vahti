@@ -8,7 +8,9 @@ import {
   getMeeting,
   getOverview,
   listAgendaItems,
+  listAgendaItemsByMeeting,
   listBallots,
+  listBallotsByMeeting,
   listMeetings,
   listParties,
   listPeople,
@@ -19,6 +21,7 @@ import {
   openDatabase,
   parseTarget,
 } from '../src/db/index.ts';
+import { withSchemaCache, type SqlClient } from '../src/db/client.ts';
 import { toPostgresPlaceholders } from '../src/db/postgres.ts';
 
 /** The tables the pipeline writes today (pipeline/raw_store.py), trimmed to what the site reads. */
@@ -335,5 +338,77 @@ describe('describeError', () => {
     const { describeError, parseTarget } = await import('../src/db/client.ts');
     const target = parseTarget('postgresql://vahti_site:x@aws-0-eu-north-1.pooler.supabase.com:5432/postgres');
     assert.match(describeError(new Error('Tenant or user not found'), target), /vahti_site\.abcd/);
+  });
+});
+
+describe('batched reads', () => {
+  /** A second meeting with its own item, vote and ballots, so grouping has something to tell apart. */
+  const SECOND_MEETING = `
+ALTER TABLE agenda_item ADD COLUMN text TEXT;
+ALTER TABLE agenda_item ADD COLUMN source TEXT;
+ALTER TABLE agenda_item ADD COLUMN minutes_document_id INTEGER;
+ALTER TABLE agenda_item ADD COLUMN minutes_page INTEGER;
+ALTER TABLE agenda_item ADD COLUMN vote_terms TEXT;
+INSERT INTO meeting VALUES (2, 1, '2025-12-01', 'https://example.org/meeting/2', 'minutes');
+INSERT INTO document VALUES (3, 2, 'minutes', 'https://example.org/minutes-2.pdf');
+INSERT INTO agenda_item (id, meeting_id, section_no, title, document_id, vote_candidate)
+  VALUES (3, 2, '4', 'Tilinpäätös', 3, 1), (4, 2, '2', 'Avaus', 3, 0);
+INSERT INTO vote (id, agenda_item_id, seq, question, status) VALUES (4, 3, 1, 'Tilinpäätös', 'valid');
+INSERT INTO ballot (vote_id, name, party, choice) VALUES (4, 'Virtanen', NULL, 'yes'), (4, 'Korhonen', NULL, 'absent');
+`;
+
+  it('groups every meeting the same way as the per-meeting queries', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA + SECOND_MEETING));
+    assert.ok(db);
+    const items = await listAgendaItemsByMeeting(db);
+    const ballots = await listBallotsByMeeting(db);
+    assert.deepEqual([...items.keys()].sort(), [1, 2]);
+    for (const id of [1, 2]) {
+      assert.deepEqual(items.get(id), await listAgendaItems(db, id));
+      assert.deepEqual(ballots.get(id), await listBallots(db, id));
+    }
+    assert.deepEqual(
+      items.get(2)?.map((i) => i.section_no),
+      ['2', '4'],
+    );
+    // Counts come from grouped joins now; a meeting's rejected votes still do not count.
+    const meetings = await listMeetings(db);
+    assert.deepEqual(
+      meetings.map((m) => [m.id, m.items, m.vote_candidates, m.votes]),
+      [
+        [2, 2, 1, 1],
+        [1, 2, 1, 2],
+      ],
+    );
+    const tallied = (await listVotes(db)).find((v) => v.id === 4);
+    assert.deepEqual(tallied?.tally, { yes: 1, no: 0, blank: 0, absent: 1 });
+    assert.equal(tallied?.ballots, 2);
+    await db.close();
+  });
+
+  it('returns empty maps before the tables exist', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA));
+    assert.ok(db);
+    assert.equal((await listAgendaItemsByMeeting(db)).size, 0);
+    assert.equal((await listBallotsByMeeting(db)).size, 0);
+    await db.close();
+  });
+
+  it('asks the database about each table and column once', async () => {
+    const asked: string[] = [];
+    const inner: SqlClient = {
+      engine: 'sqlite',
+      all: async () => [],
+      hasTable: async (name) => (asked.push(name), name === 'vote'),
+      hasColumn: async (table, column) => (asked.push(`${table}.${column}`), true),
+      close: async () => {},
+    };
+    const db = withSchemaCache(inner);
+    assert.equal(await db.hasTable('vote'), true);
+    assert.equal(await db.hasTable('vote'), true);
+    assert.equal(await db.hasTable('ballot'), false);
+    assert.equal(await db.hasColumn('vote', 'problems'), true);
+    assert.equal(await db.hasColumn('vote', 'problems'), true);
+    assert.deepEqual(asked, ['vote', 'ballot', 'vote.problems']);
   });
 });

@@ -52,14 +52,40 @@ export async function openDatabase(
   try {
     if (target.engine === 'postgres') {
       const { openPostgres } = await import('./postgres.ts');
-      return await openPostgres(target.url);
+      return withSchemaCache(await openPostgres(target.url));
     }
     const { openSqlite } = await import('./sqlite.ts');
-    return openSqlite(target.path);
+    return withSchemaCache(openSqlite(target.path));
   } catch (error) {
     console.warn(`[vahti] database unavailable (${target.engine}): ${describeError(error, target)}`);
     return null;
   }
+}
+
+/**
+ * Remember hasTable / hasColumn answers for the life of the connection. The
+ * queries ask them before every read, and against a remote database each
+ * question is a network round trip; the schema does not change mid-build.
+ */
+export function withSchemaCache(client: SqlClient): SqlClient {
+  const tables = new Map<string, Promise<boolean>>();
+  const columns = new Map<string, Promise<boolean>>();
+  const remember = (cache: Map<string, Promise<boolean>>, key: string, ask: () => Promise<boolean>) => {
+    let answer = cache.get(key);
+    if (!answer) {
+      answer = ask();
+      cache.set(key, answer);
+      answer.catch(() => cache.delete(key));
+    }
+    return answer;
+  };
+  return {
+    engine: client.engine,
+    all: (sql, params) => client.all(sql, params),
+    hasTable: (name) => remember(tables, name, () => client.hasTable(name)),
+    hasColumn: (table, column) => remember(columns, `${table}\u0000${column}`, () => client.hasColumn(table, column)),
+    close: () => client.close(),
+  };
 }
 
 /** Where a target points, without credentials: host:port/db or the file path. */
