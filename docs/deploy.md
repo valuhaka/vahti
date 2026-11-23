@@ -36,39 +36,51 @@ make site publish ─────────┘            │                 
    your password manager; you need it below.
 2. In the project, press **Connect** and copy the **Session pooler**
    connection string (port 5432). The direct connection is IPv6 only and
-   does not work from GitHub Actions or most home networks. Fill in the
-   password:
+   does not work from GitHub Actions or most home networks. Put it, with
+   the password filled in, in `.env.supabase`:
 
    ```sh
-   export VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-eu-north-1.pooler.supabase.com:5432/postgres'
+   cp .env.supabase.example .env.supabase   # git-ignored; edit VAHTI_DATABASE_URL
    ```
 
-   Keep this out of the repository. A shell profile, a password manager
-   CLI or `direnv` with a git-ignored `.envrc` all work.
+   Then prefix any command with `make prod` to run it against Supabase:
+   `make prod db migrate`, `make prod pipeline`. The string is set for that
+   one command only, so `.env` stays your local default and nothing else
+   on your machine reaches production by accident. `make prod` refuses to
+   run without the file or with a local URL, and prints only the host,
+   never the password. Keep the string out of `.env` and your shell
+   profile (`.zshrc` and the like), which end up in backups and point every
+   shell at production.
+
+   To keep the password out of plain files altogether, store the string in
+   1Password and write a reference instead,
+   `VAHTI_DATABASE_URL=op://<vault>/<item>/<field>`: `make prod` then runs
+   the command under `op run` (the 1Password CLI, `brew install
+   1password-cli`), which also masks the value in the output.
+   `VAHTI_PROD_ENV=<file>` uses another file.
 3. Create the tables and load your current data:
 
    ```sh
-   make db migrate          # supabase/migrations/ -> the project
-   make db push             # one-off: your local Postgres (make db up) -> Supabase
+   make prod db migrate     # supabase/migrations/ -> the project
+   make prod db push        # one-off: your local Postgres (make db up) -> Supabase
    # or, if your data is still in the SQLite file:
-   make db import           # one-off: data/vahti.sqlite -> Supabase
-   make status              # now reads Supabase
+   make prod db import      # one-off: data/vahti.sqlite -> Supabase
+   make prod status         # reads Supabase
    ```
 
    `make db push` reads the local database at
    `postgresql://postgres:postgres@localhost:54322/postgres`, so start it
-   first (`make db up`), and keep `VAHTI_DATABASE_URL` set to Supabase in
-   the same shell. Both copy every Vahti table with its ids and refuse a
-   target that already has rows; `ARGS=--replace` empties it first.
+   first (`make db up`). Both copy every Vahti table with its ids and
+   refuse a target that already has rows; `ARGS=--replace` empties it
+   first.
 4. Create the site's read-only login:
 
    ```sh
-   make db site role
+   make prod db site role
    ```
 
-   Run it with `VAHTI_DATABASE_URL` pointing at Supabase (it refuses a
-   local database, whose string would be useless for the deploy). A value
-   in your shell wins over `.env`, so check with `echo $VAHTI_DATABASE_URL`.
+   It refuses a local database, whose string would be useless for the
+   deploy.
    It prints a connection string for the user `vahti_site.<ref>`, which can
    read only the published tables (organisation, body, meeting, document,
    agenda_item, vote, ballot). Store it as the GitHub secret
@@ -80,10 +92,10 @@ make site publish ─────────┘            │                 
    same data is on the site, but if you want it closed, turn off the Data
    API in **Project Settings > Data API**.
 
-From now on every `make` target on your machine uses Supabase while
-`VAHTI_DATABASE_URL` is set (in your shell or in `.env`, which every `make`
-command reads; `make doctor` shows which database it reaches): `make collect`, `make process`,
-`make votes extract`, and so on. Unset it to go back to the local file.
+From now on any `make` target runs against Supabase with `make prod` in
+front: `make prod collect`, `make prod process`, `make prod votes extract`,
+`make prod doctor` (which database it reaches), and so on. Without it they
+use `.env`, your local database.
 
 On the free plan Supabase pauses a project after a week with no activity.
 The daily deploy reads the database, which should keep it awake; if it is
@@ -156,15 +168,14 @@ skips itself with a notice instead of failing.
 
 ## 4. Updating the site
 
-After you collect or extract on your machine (with `VAHTI_DATABASE_URL`
-pointing at Supabase):
+To collect or extract on your machine straight into Supabase:
 
 ```sh
-make pipeline PUBLISH=1   # collect, step 2, step 3 (Codex), then rebuild and deploy
+make prod pipeline PUBLISH=1   # collect, step 2, step 3 (Codex), then rebuild and deploy
 ```
 
-or the steps one by one: `make collect`, `make process`,
-`make votes extract`, `make site publish`.
+or the steps one by one: `make prod collect`, `make prod process`,
+`make prod votes extract`, `make site publish`.
 
 The daily deploy picks the changes up anyway; `make site publish` just
 does it now. To deploy straight from your machine instead, without

@@ -14,7 +14,8 @@
 # Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
 # else DATA_DIR/vahti.sqlite. Every pipeline target and the site follow it.
 # VAHTI_DATABASE_URL and VAHTI_CONTACT can go in .env (KEY=value, no quotes);
-# a variable already set in your shell wins over .env.
+# a variable already set in your shell wins over .env. Keep the Supabase
+# string out of both: put it in .env.supabase and use `make prod <command>`.
 
 SELF   := $(firstword $(MAKEFILE_LIST))
 GROUPS := collect smoke process votes people gym db site
@@ -31,7 +32,20 @@ _names  := $(shell sed -n 's/^\([a-z][a-z0-9-]*\):.*/\1/p' $(SELF))
 _GROUPED := $(and $(word 2,$(MAKECMDGOALS)),$(filter $(_joined),$(_names)))
 endif
 
-ifneq ($(_GROUPED),)
+# --- `make prod <command>` ------------------------------------------------------
+# Runs one command against production, with VAHTI_DATABASE_URL (and anything
+# else) taken from the git-ignored .env.supabase for that command only:
+# `make prod db push` runs `make db push` that way. See scripts/prod.sh.
+ifeq ($(firstword $(MAKECMDGOALS)),prod)
+
+.PHONY: $(MAKECMDGOALS)
+prod:
+	@$(if $(word 2,$(MAKECMDGOALS)),,echo "Usage: make prod <command>, e.g. make prod db push"; exit 1;) \
+	  bash scripts/prod.sh $(MAKE) --no-print-directory -f $(SELF) $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
+$(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)):
+	@:
+
+else ifneq ($(_GROUPED),)
 
 .PHONY: $(MAKECMDGOALS)
 $(firstword $(MAKECMDGOALS)):
@@ -106,7 +120,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
         people people-update people-eduskunta people-eduskunta-all people-show \
         gym gym-run gym-stored gym-list gym-check gym-export \
-        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role \
+        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
         _contact _db-ready _where \
@@ -294,6 +308,9 @@ db-psql: ## Open psql on VAHTI_DATABASE_URL
 
 db-site-role: ## Create the site build's read-only login; prints its connection string
 	$(DBCLI) site-role $(ARGS)
+
+prod: ## Run one command on Supabase with .env.supabase: make prod db push
+	@bash scripts/prod.sh
 
 ##@ Site
 

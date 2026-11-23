@@ -50,8 +50,13 @@ already points elsewhere, applies the migrations, and writes
 User-Agent; it asks) to `.env`.
 
 `.env` is read by every `make` command. It holds `KEY=value` lines without
-quotes; a variable already set in your shell wins. For Supabase, put its
-session pooler string there instead (see [docs/deploy.md](docs/deploy.md)).
+quotes; a variable already set in your shell wins. Keep it local: put the
+Supabase session pooler string in the git-ignored `.env.supabase` (copy
+`.env.supabase.example`) and run a command against production with
+`make prod <command>`, e.g. `make prod db push` or `make prod pipeline`. It
+reads that file for that command only, refuses to run without it, and can
+take a 1Password `op://` reference instead of the password (see
+[docs/deploy.md](docs/deploy.md)).
 
 `make doctor` checks uv and the Python dependencies, `VAHTI_CONTACT`, the
 database (reachable, migrations applied), Docker (including a Colima socket
@@ -305,9 +310,9 @@ make status                     # every target now reads and writes Postgres
 make site dev
 ```
 
-For the Supabase project, set `VAHTI_DATABASE_URL` (in `.env` or your shell)
-to its session pooler connection string (dashboard, Connect) and run `make db migrate` and, once,
-`make db import`. `make db psql` opens psql on the database. `make db down`
+For the Supabase project, put its session pooler connection string
+(dashboard, Connect) in `.env.supabase` and run `make prod db migrate` and,
+once, `make prod db import`. `make db psql` opens psql on the database. `make db down`
 stops the local one; its data stays in the `vahti-db` Docker volume (or in
 `data/postgres` for the native one).
 
