@@ -43,6 +43,14 @@ from .cloudnc import _filename, _parse_date, _text
 log = logging.getLogger(__name__)
 
 SCRIPT_ROOT = "/ktwebbin/dbisa.dll/ktwebscr/"
+# Some hosts (phhyky-julkaisu.tweb.fi) link the lists without the dbisa.dll
+# prefix. The body lookup tries SCRIPT_ROOT first, then these.
+SCRIPT_ROOTS = (SCRIPT_ROOT, "/ktwebscr/")
+# The F5 firewall in front of many Tweb hosts answers 200 with this page
+# instead of the list when it rejects a client (in November 2026 it rejected
+# the cloud sandbox's address on every Tweb host tried).
+WAF_RE = re.compile(rb"The requested URL was rejected", re.IGNORECASE)
+SUPPORT_ID_RE = re.compile(rb"support ID is:\s*(\d+)", re.IGNORECASE)
 # pk_kokl_tweb.htm?+bid=123 (meetings of a body), pk_asil_tweb.htm?+bid=456
 # (items of a meeting); epj_ for agendas. "+" may arrive encoded as %2B.
 PAGE_RE = re.compile(r"/(pk|epj)_(tek|kokl|asil)_tweb\.htm$", re.IGNORECASE)
@@ -144,6 +152,19 @@ def parse_documents(html: str, page_url: str) -> list[DocumentRef]:
     return list(refs.values())
 
 
+class SiteRejected(RuntimeError):
+    """The site's firewall returned its "Request Rejected" page."""
+
+
+def check_rejected(content: bytes, url: str) -> None:
+    if len(content) < 4096 and WAF_RE.search(content):
+        m = SUPPORT_ID_RE.search(content)
+        sid = f" (support ID {m.group(1).decode()})" if m else ""
+        raise SiteRejected(
+            f"{url}: the site's firewall rejected the request{sid}; try from another network"
+        )
+
+
 def _is_html(content_type: str, content: bytes) -> bool:
     if "html" in content_type:
         return True
@@ -159,11 +180,12 @@ class TwebAdapter:
     def __init__(self, client: PoliteClient) -> None:
         self.client = client
 
-    def _root(self, source: Source) -> str:
-        return source.base_url.rstrip("/") + SCRIPT_ROOT
+    def _root(self, source: Source, root: str = SCRIPT_ROOT) -> str:
+        return source.base_url.rstrip("/") + root
 
     def _html(self, url: str) -> tuple[str, str]:
         resp = self.client.get(url)
+        check_rejected(resp.content, str(resp.url))
         return decode_html(resp.content, resp.charset_encoding), str(resp.url)
 
     def body_urls(self, source: Source) -> dict[str, str]:
@@ -182,18 +204,21 @@ class TwebAdapter:
         out: dict[str, str] = {}
         errors: list[str] = []
         for kind in ("pk", "epj"):
-            listing = self._root(source) + f"{kind}_tek_tweb.htm"
-            try:
-                html, final = self._html(listing)
-            except Exception as exc:  # one of the two lists may be missing
-                errors.append(f"{listing}: {type(exc).__name__}: {exc}")
-                continue
-            bodies = parse_body_list(html, final)
-            found = find_body(bodies, [source.body_name_fi, source.body_name_sv or ""])
-            if found:
-                log.info("%s: %s %s is %s", source.org, kind, source.body_name_fi, found)
-                out[kind] = found
-            else:
+            for root in SCRIPT_ROOTS:
+                listing = self._root(source, root) + f"{kind}_tek_tweb.htm"
+                try:
+                    html, final = self._html(listing)
+                except SiteRejected:
+                    raise  # every other page would be rejected too
+                except Exception as exc:  # one of the two lists may be missing
+                    errors.append(f"{listing}: {type(exc).__name__}: {exc}")
+                    continue
+                bodies = parse_body_list(html, final)
+                found = find_body(bodies, [source.body_name_fi, source.body_name_sv or ""])
+                if found:
+                    log.info("%s: %s %s is %s", source.org, kind, source.body_name_fi, found)
+                    out[kind] = found
+                    break
                 names = ", ".join(n for n, _ in bodies) or "none"
                 errors.append(f"no body named {source.body_name_fi!r} on {listing} ({names})")
         if not out:
@@ -220,6 +245,7 @@ class TwebAdapter:
 
     def _get(self, ref: DocumentRef) -> FetchedDocument:
         resp = self.client.get(ref.source_url)
+        check_rejected(resp.content, str(resp.url))
         return FetchedDocument(
             ref=ref,
             content=resp.content,

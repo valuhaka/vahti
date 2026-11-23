@@ -15,7 +15,7 @@ sources ("regions"):
 |---|---|---|
 | `pirha-aluevaltuusto` | Pirkanmaan hyvinvointialue, aluevaltuusto | CloudNC documents, then step 2 |
 | `luvn-aluevaltuusto` | Länsi-Uudenmaan hyvinvointialue (LUVN), aluevaltuusto | Dynasty 10 documents, then step 2 |
-| `<county>-aluevaltuusto` | The other 19 wellbeing-county councils (`make sources`) | CloudNC, Dynasty 10 or Tweb documents; Päijät-Häme and Etelä-Karjala listed but not collected yet |
+| `<county>-aluevaltuusto` | The other 19 wellbeing-county councils (`make sources`) | CloudNC, Dynasty 10 or Tweb documents; Etelä-Karjala listed but not collected yet |
 | `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
 ## Quick start

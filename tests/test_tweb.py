@@ -74,7 +74,7 @@ def hyvaep():
 
 def test_tweb_registered(hyvaep):
     assert ADAPTERS["tweb"] is TwebAdapter
-    assert hyvaep.platform == "tweb" and hyvaep.enabled
+    assert hyvaep.platform == "tweb"  # disabled for robots.txt; the adapter is still tested
 
 
 def test_tweb_page_urls():
@@ -149,3 +149,36 @@ def test_tweb_backfill_end_to_end(tmp_path, hyvaep):
     assert "äänestys" in item["text"]
     assert item["vote_candidate"] == 1
     index.close()
+
+
+def test_tweb_body_lookup_falls_back_to_short_root(hyvaep):
+    # phhyky-julkaisu.tweb.fi links its lists as /ktwebscr/..., without dbisa.dll.
+    fake = FakeTweb()
+    for kind in ("pk", "epj"):
+        fake.pages["/ktwebscr/" + f"{kind}_tek_tweb.htm"] = fake.pages.pop(
+            ROOT + f"{kind}_tek_tweb.htm"
+        )
+    with client_for(fake.handler) as client:
+        urls = TwebAdapter(client).body_urls(hyvaep)
+    assert set(urls) == {"pk", "epj"}
+    assert ROOT + "pk_tek_tweb.htm" in fake.requests
+    assert "/ktwebscr/pk_tek_tweb.htm" in fake.requests
+
+
+def test_tweb_reports_firewall_rejection(hyvaep):
+    from pipeline.adapters.tweb import SiteRejected
+
+    rejected = (
+        b"<html><head><title>Request Rejected</title></head><body>The requested URL was "
+        b"rejected. Please consult with your administrator.<br><br>Your support ID is: "
+        b"1562296738485925</body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, content=rejected, headers={"content-type": "text/html"})
+
+    with client_for(handler) as client, pytest.raises(SiteRejected, match="firewall") as exc:
+        TwebAdapter(client).body_urls(hyvaep)
+    assert "1562296738485925" in str(exc.value)

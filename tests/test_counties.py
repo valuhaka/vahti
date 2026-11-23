@@ -40,8 +40,8 @@ def test_registry_has_every_county_council():
             assert s.platform in ADAPTERS, org
         else:
             assert s.note, f"{org}: a disabled source says why"
-        # Siun sote's Dynasty site answers on plain http only.
-        assert s.base_url.startswith("https://" if org != "siunsote" else "http://"), org
+        # https everywhere: the cloud sandbox's proxy carries nothing else.
+        assert s.base_url.startswith("https://"), org
         assert s.org_name_fi.endswith("hyvinvointialue"), org
         assert s.org_name_sv, org
         assert s.since is not None and s.since.isoformat() == "2025-06-01", org
@@ -55,9 +55,11 @@ def test_disabled_sources_are_not_collected(capsys):
     sources = load_sources()
     disabled = [sid for sid, s in sources.items() if not s.enabled]
     assert set(disabled) == {
-        "paijatha-aluevaltuusto",
         "eksote-aluevaltuusto",
         "varha-aluevaltuusto",
+        "kymenhva-aluevaltuusto",
+        "hyvaep-aluevaltuusto",
+        "lapha-aluevaltuusto",
     }
     with pytest.raises(SystemExit):
         backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])

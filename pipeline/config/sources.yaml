@@ -150,22 +150,26 @@ sources:
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
     since: 2025-06-01
 
-  # Päijät-Häme. The county's site did not show where minutes are published.
+  # Päijät-Häme. Tweb at phhyky-julkaisu.tweb.fi (the old Päijät-Hämeen
+  # hyvinvointiyhtymä host), linked from
+  # paijatha.fi/tietoa-meista/paatoksenteko/aluevaltuusto/ in November 2026.
+  # The links there use /ktwebscr/ without /ktwebbin/dbisa.dll/; the adapter
+  # tries both.
   - id: paijatha-aluevaltuusto
     org: paijatha
     org_name_fi: Päijät-Hämeen hyvinvointialue
     org_name_sv: Päijänne-Tavastlands välfärdsområde
     org_kind: county
-    platform: unknown
-    base_url: https://paijatha.fi
+    platform: tweb
+    base_url: https://phhyky-julkaisu.tweb.fi
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
-    enabled: false
-    note: publication system not found yet; see paijatha.fi/tietoa-meista/paatoksenteko/aluevaltuusto/
 
   # Kymenlaakso. Tweb, self-hosted on port 8443.
+  # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: kymenhva-aluevaltuusto
     org: kymenhva
     org_name_fi: Kymenlaakson hyvinvointialue
@@ -177,6 +181,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
 
   # Etelä-Karjala (Eksote, now ekhva.fi). Meetings are published from M-Files,
   # which has no adapter yet.
@@ -224,14 +230,15 @@ sources:
     since: 2025-06-01
 
   # Pohjois-Karjala (Siun sote). Dynasty 10 under /VateJulk/, body id 550.
-  # The site was reached over plain http.
+  # The site also answers over https (checked November 2026), which the
+  # cloud sandbox needs: its proxy carries only https.
   - id: siunsote-aluevaltuusto
     org: siunsote
     org_name_fi: Pohjois-Karjalan hyvinvointialue
     org_name_sv: Norra Karelens välfärdsområde
     org_kind: county
     platform: dynasty
-    base_url: http://dynastyjulkaisu.pohjoiskarjala.net
+    base_url: https://dynastyjulkaisu.pohjoiskarjala.net
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
@@ -253,6 +260,8 @@ sources:
     since: 2025-06-01
 
   # Etelä-Pohjanmaa. Tweb.
+  # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: hyvaep-aluevaltuusto
     org: hyvaep
     org_name_fi: Etelä-Pohjanmaan hyvinvointialue
@@ -264,6 +273,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on hyvaep-julkaisu.tweb.fi disallows every crawler
 
   # Pohjanmaa (Österbottens välfärdsområde). Dynasty 10, body id 11 on the
   # Finnish site; the Swedish documents are on ovph-d10julk-swe.oncloudos.com.
@@ -325,6 +336,8 @@ sources:
 
   # Lappi (Lapha). Tweb on Triplan's cloud from 2026; earlier minutes are on
   # lapha-julkaisu.tweb.fi.
+  # robots.txt disallows the Tweb pages for VahtiBot (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: lapha-aluevaltuusto
     org: lapha
     org_name_fi: Lapin hyvinvointialue
@@ -336,6 +349,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on lapinhva-julkaisu.triplancloud.fi disallows the Tweb pages
 
   # Eduskunta plenary votes from the open data API (avoindata.eduskunta.fi).
   # Current parliamentary term: elected 2 April 2023.
