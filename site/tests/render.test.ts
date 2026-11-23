@@ -71,7 +71,7 @@ describe('renderHome', () => {
   it('sets the language and marks the current locale', () => {
     const page = renderHome('sv', { overview, votes: [], meetings: [], regions: [] });
     assert.match(page, /<html lang="sv-FI">/);
-    assert.match(page, /href="\/sv\/"[^>]*aria-current="page">Svenska/);
+    assert.match(page, /href="\/sv\/"[^>]*aria-current="page"><span aria-hidden="true">SV<\/span><span class="sr-only">Svenska<\/span>/);
     assert.match(page, /Inga omröstningsresultat har publicerats ännu\./);
   });
 
@@ -85,14 +85,12 @@ describe('renderHome', () => {
     const page = renderHome('sv', { overview, votes: [vote], meetings: [], regions: [] });
     assert.match(page, /Talousarvio &lt;2026&gt;/);
     assert.match(page, /Välfärdsområdesfullmäktige/);
-    // A card per vote, linking to the vote on the meeting page; a missing count is a dash.
+    // One item per vote, linking to the vote on the meeting page, with one quiet line under it.
     assert.match(page, /<li class="vote-card">/);
     assert.match(page, /href="\/sv\/meetings\/7\/#v1">§ 104 Talousarvio/);
-    assert.match(page, /Resultat: <strong>Ja \(pohjaehdotus\)<\/strong>/);
-    assert.match(page, /<li class="count-yes">Ja <strong>45<\/strong><\/li>/);
-    assert.match(page, /<li class="count-absent">Frånvarande <strong>–<\/strong><\/li>/);
-    assert.match(page, /<span class="bar-yes" style="flex-grow: 45"><\/span>/);
-    assert.doesNotMatch(page, /bar-absent/);
+    // The yes / no tally, the winning side in bold; no bar.
+    assert.match(page, /<span class="tally"><strong>Ja 45<\/strong> – Nej 30<\/span>/);
+    assert.doesNotMatch(page, /result-bar|bar-yes/);
     assert.doesNotMatch(page, /class="badge"/);
   });
 
@@ -146,8 +144,8 @@ const items: AgendaItem[] = [
 ];
 
 describe('meetings', () => {
-  it('lists meetings on the home page with links to their pages', () => {
-    const page = renderHome('sv', { overview, votes: [], meetings: [{ ...meeting, votes: 2 }], regions: [pirha] });
+  it('lists meetings on a level page with links to their pages', () => {
+    const page = renderHome('sv', { overview, votes: [], meetings: [{ ...meeting, votes: 2 }], regions: [pirha] }, { kind: 'level', level: 'county' });
     assert.match(page, /href="\/sv\/meetings\/7\/"/);
     assert.match(page, /Ojusterat protokoll/);
     assert.match(page, /<td class="num" data-sort="2">2<\/td>/);
@@ -156,12 +154,12 @@ describe('meetings', () => {
     assert.match(page, /table-sort\.js/);
   });
 
-  it('lists only the latest meetings on the front page, and every one on a level page', () => {
+  it('keeps meetings off the front page, and lists every one on a level page', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ ...meeting, id: 100 + i }));
     const data = { overview, votes: [], meetings: many, regions: [pirha] };
     const home = renderHome('fi', data);
-    assert.equal(home.match(/href="\/meetings\/1\d\d\/"/g)?.length, 10);
-    assert.match(home, /Kaikki kokoukset löytyvät/);
+    assert.doesNotMatch(home, /href="\/meetings\/1\d\d\/"/);
+    assert.doesNotMatch(home, /id="meetings"/);
     const level = renderHome('fi', data, { kind: 'level', level: 'county' });
     assert.equal(level.match(/href="\/meetings\/1\d\d\/"/g)?.length, 12);
   });
@@ -191,8 +189,8 @@ describe('meetings', () => {
     const page = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items, votes: [vote], ballots });
     assert.match(page, /<h2 id="votes-heading">Äänestykset tässä kokouksessa \(1\)<\/h2>/);
     assert.match(page, /<h3><a href="\/meetings\/7\/#v1">§ 104 Talousarvio &lt;2026&gt;<\/a><\/h3>/);
-    // The cards on a meeting page leave out the date and body the heading already gives.
-    assert.doesNotMatch(page, /card-meta/);
+    // The list on a meeting page leaves out the date and body the heading already gives.
+    assert.match(page, /<p class="card-meta"><span class="tally"><strong>Jaa 45<\/strong> – Ei 30<\/span><\/p>/);
     const item = page.slice(page.indexOf('<li id="s104"'), page.indexOf('<li id="s106"'));
     assert.match(item, /<section class="vote" id="v1">/);
     assert.match(item, /Äänestys 1: Talousarvio &lt;2026&gt;/);
@@ -239,17 +237,19 @@ describe('hero and regions', () => {
   it('puts the two finders, area and representative, above the lists', () => {
     const page = renderHome('fi', { overview, votes: [], meetings: [meeting], regions: [pirha] });
     assert.match(page, /<h1 id="hero-heading">Miten päättäjäsi äänestävät\?<\/h1>/);
-    assert.ok(page.indexOf('class="finders"') < page.indexOf('id="meetings"'));
-    assert.match(page, /<h2>Oma alue<\/h2>/);
-    assert.match(page, /<form class="finder" role="search" method="get" action="\/person\/">/);
+    assert.ok(page.indexOf('class="finders"') < page.indexOf('id="votes"'));
+    assert.match(page, /<label for="region">Oma alue<\/label>/);
+    assert.match(page, /<form class="finder" role="search" method="get" action="\/person\/">\n<label for="person-q">Oma edustaja<\/label>/);
     assert.match(page, /<input type="search" id="person-q" name="q"/);
-    assert.match(page, /<a href="\/" aria-current="page">Etusivu<\/a>/);
+    // The name links home; the menu has no separate front page entry.
+    assert.match(page, /<a class="brand" href="\/">Vahti<\/a>/);
+    assert.doesNotMatch(page, />Etusivu</);
     assert.doesNotMatch(page, /class="breadcrumbs"/);
   });
 
   it('offers only the one region, selected, while there is one', () => {
     const page = renderHome('sv', { overview, votes: [], meetings: [meeting], regions: [pirha] });
-    assert.match(page, /<label for="region">Välj område<\/label>/);
+    assert.match(page, /<label for="region">Ditt område<\/label>/);
     assert.match(page, /<option value="\/sv\/pirha\/" selected>Birkalands välfärdsområde<\/option>/);
     assert.doesNotMatch(page, /Välj i listan/);
     assert.match(page, /region-select\.js/);
@@ -299,7 +299,7 @@ describe('levels', () => {
     assert.equal(levelOf('joint_authority'), null);
   });
 
-  it('puts the levels in the main menu and as cards in every language, with Kunnat coming soon', () => {
+  it('puts the levels in the main menu in every language', () => {
     const fi = renderHome('fi', data);
     const menu = fi.slice(fi.indexOf('class="main-nav"'), fi.indexOf('</nav>', fi.indexOf('class="main-nav"')));
     assert.match(menu, /<a href="\/parliament\/">Eduskunta<\/a>/);
@@ -307,15 +307,13 @@ describe('levels', () => {
     assert.match(menu, /<a href="\/municipalities\/">Kunnat<\/a>/);
     assert.ok(menu.indexOf('>Eduskunta<') < menu.indexOf('>Hyvinvointialueet<'));
     assert.ok(menu.indexOf('>Hyvinvointialueet<') < menu.indexOf('>Kunnat<'));
-    assert.match(fi, /<a class="level-card" href="\/municipalities\/">\n<span class="level-name">Kunnat<\/span>/);
-    assert.match(fi, /<span class="level-meta"><span class="soon">tulossa<\/span><\/span>/);
+    // No level cards: the menu is the one way to the levels.
+    assert.doesNotMatch(fi, /level-card/);
 
     const sv = renderHome('sv', data);
     assert.match(sv, /<a href="\/sv\/wellbeing-counties\/">Välfärdsområden<\/a>/);
-    assert.match(sv, /<span class="soon">kommer<\/span>/);
     const en = renderHome('en', data);
     assert.match(en, /<a href="\/en\/parliament\/">Parliament<\/a>/);
-    assert.match(en, /<span class="soon">coming soon<\/span>/);
   });
 
   it('groups the area finder by level, without Eduskunta', () => {
@@ -358,19 +356,18 @@ describe('levels', () => {
       source_quote: null,
     };
     const page = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'level', level: 'parliament' });
-    assert.match(page, /eduskunnan avoimesta datasta/);
+    // No exposition under the list.
+    assert.doesNotMatch(page, /eduskunnan avoimesta datasta/);
     assert.doesNotMatch(page, /Mahdolliset äänestykset/);
     // The terse question is no longer shown as a subtitle under the item title.
     assert.doesNotMatch(page, /26\.01\.50, mietintö/);
     assert.match(page, /<dt>Äänestykset<\/dt><dd>1<\/dd>/);
     assert.match(page, /#v20">§ 3\.2 Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
     // One organisation: the cards leave its name out.
-    assert.match(page, /<p class="card-meta"><time datetime="2025-11-03">3\.11\.2025<\/time> · Täysistunto<\/p>/);
-    // Parliament has the name search for MPs.
-    assert.match(page, /action="\/person\/"/);
+    assert.match(page, /<p class="card-meta"><time datetime="2025-11-03">3\.11\.2025<\/time> · Täysistunto · <span class="tally">/);
     // The Eduskunta region page reads the same.
     const region = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'region', region: eduskunta });
-    assert.match(region, /eduskunnan avoimesta datasta/);
+    assert.match(region, /#v20">§ 3\.2 Pääluokka 26/);
   });
 
   it('marks the level of a region page and lists only its level', () => {

@@ -6,7 +6,7 @@ import { layout, levelPath, localePath, meetingPath, peoplePath, regionPath, typ
 import { voteList } from './vote.ts';
 
 /** How many of the latest votes a home, level or region page lists. */
-export const RECENT_VOTES = 30;
+export const RECENT_VOTES = 10;
 
 /** What the landing page needs; `null` overview means no database was reachable. */
 export interface HomeData {
@@ -55,7 +55,7 @@ interface Choice {
  * with "All <level>" (the level page) first once the level has more than one.
  * Without JavaScript the same choices are listed as plain links.
  */
-function regionSelect(regions: readonly Region[], scope: Scope, locale: Locale): SafeHtml {
+function regionSelect(regions: readonly Region[], scope: Scope, locale: Locale, label?: string): SafeHtml {
   const t = getDictionary(locale);
   const level = scopeLevel(scope);
   const current = scope.kind === 'region' ? scope.region.slug : null;
@@ -91,7 +91,7 @@ function regionSelect(regions: readonly Region[], scope: Scope, locale: Locale):
   const option = (c: Choice) => html`<option value="${c.href}"${c.selected ? raw(' selected') : ''}>${c.label}</option>\n`;
   const all = [...(first ? [first] : []), ...groups.flatMap((g) => g.choices)];
   return html`<div class="region-select">
-<label for="region">${t.region.label}</label>
+<label for="region">${label ?? t.region.label}</label>
 <select id="region" data-region-select>
 ${first && option(first)}${groups.map((g) =>
     g.label === null
@@ -104,9 +104,8 @@ ${first && option(first)}${groups.map((g) =>
 </div>`;
 }
 
-/** The latest votes and meetings the front page lists; level and region pages list more. */
-export const HOME_VOTES = 10;
-export const HOME_MEETINGS = 10;
+/** How many of the latest votes the front page lists; level and region pages list more. */
+export const HOME_VOTES = 5;
 
 /** The two ways in on the front page: pick your area, or find your representative by name. */
 function finders(data: HomeData, locale: Locale): SafeHtml {
@@ -117,8 +116,7 @@ function finders(data: HomeData, locale: Locale): SafeHtml {
 ${
   areas.length > 0 &&
   html`<div class="finder">
-<h2>${t.home.areaHeading}</h2>
-${regionSelect(areas, ALL, locale)}
+${regionSelect(areas, ALL, locale, t.home.areaHeading)}
 </div>
 `
 }${personFinder(locale)}
@@ -129,36 +127,12 @@ ${regionSelect(areas, ALL, locale)}
 function personFinder(locale: Locale): SafeHtml {
   const t = getDictionary(locale).home;
   return html`<form class="finder" role="search" method="get" action="${peoplePath(locale)}">
-<h2>${t.personHeading}</h2>
-<label for="person-q">${t.personLabel}</label>
+<label for="person-q">${t.personHeading}</label>
 <div class="search-row">
-<input type="search" id="person-q" name="q" autocomplete="name">
+<input type="search" id="person-q" name="q" autocomplete="name" placeholder="${t.personLabel}">
 <button type="submit" class="button">${t.search}</button>
 </div>
-<p class="finder-more"><a href="${peoplePath(locale)}">${t.browsePeople}</a></p>
 </form>`;
-}
-
-/** Cards linking the three level pages, each with what it covers and how many votes it has. */
-function levelCards(data: HomeData, locale: Locale): SafeHtml {
-  const t = getDictionary(locale);
-  return html`<section class="levels" aria-labelledby="levels-heading">
-<h2 id="levels-heading">${t.levels.heading}</h2>
-<ul class="level-cards">
-${LEVELS.map((l) => {
-  const slugs = new Set(data.regions.filter((r) => levelOf(r.kind) === l).map((r) => r.slug));
-  const votes = data.votes.filter((v) => slugs.has(v.organisation_slug)).length;
-  return html`<li><a class="level-card" href="${levelPath(locale, l)}">
-<span class="level-name">${t.levels[l].name}</span>
-<span class="level-meta">${
-    slugs.size === 0
-      ? html`<span class="soon">${t.levels.comingSoon}</span>`
-      : `${t.stats.votes}: ${formatNumber(votes, locale)}`
-  }</span>
-</a></li>
-`;
-})}</ul>
-</section>`;
 }
 
 /** Meeting and vote counts under a level or region heading. */
@@ -234,26 +208,20 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope = ALL): 
     ? html`<p class="notice">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="notice">${t.votes.empty}</p>`
-      : html`${voteList(shownVotes, locale, { organisation })}
-<p class="note">${parliament ? t.parliament.votesIntro : t.votes.intro}</p>`;
+      : voteList(shownVotes, locale, { organisation });
 
-  const shownMeetings = home ? meetingRows.slice(0, HOME_MEETINGS) : meetingRows;
   const meetings =
     meetingRows.length === 0
       ? html`<p class="notice">${data.overview ? t.meetings.empty : t.votes.noDatabase}</p>`
-      : html`${meetingsTable(shownMeetings, locale, organisation)}
-${home && meetingRows.length > shownMeetings.length && html`<p class="note">${t.meetings.latestNote}</p>`}`;
+      : meetingsTable(meetingRows, locale, organisation);
 
   let top: SafeHtml;
   let breadcrumbs: Crumb[] = [];
   if (home) {
-    top = html`<section class="band hero-band" aria-labelledby="hero-heading">
-<div class="container">
+    top = html`<section class="page-head home-head" aria-labelledby="hero-heading">
 <h1 id="hero-heading">${t.home.title}</h1>
 ${finders(data, locale)}
-</div>
-</section>
-${levelCards(data, locale)}`;
+</section>`;
   } else {
     const levelName = level && t.levels[level].name;
     const title = scope.kind === 'region' ? localisedName(scope.region, locale) : (levelName ?? '');
@@ -269,8 +237,7 @@ ${levelCards(data, locale)}`;
 ${emptyLevel && html`<p class="notice">${t.levels.empty}</p>\n`}${data.overview && !emptyLevel && figures(meetingRows.length, voteRows.length, locale)}
 </div>
 ${picker}
-</section>
-${parliament && html`<section class="band person-band">\n<div class="container">\n${personFinder(locale)}\n</div>\n</section>`}`;
+</section>`;
   }
 
   const body = html`${top}
@@ -280,15 +247,18 @@ ${
 <h2 id="votes-heading">${t.votes.heading}</h2>
 ${votes}
 </section>
-<section id="meetings" aria-labelledby="meetings-heading">
-<h2 id="meetings-heading">${home ? t.meetings.latest : t.meetings.heading}</h2>
+${
+  !home &&
+  html`<section id="meetings" aria-labelledby="meetings-heading">
+<h2 id="meetings-heading">${t.meetings.heading}</h2>
 ${meetings}
 </section>`
+}`
 }`;
 
   const scripts = [
     ...(hasPicker ? ['region-select'] : []),
-    ...(meetingRows.length > 0 ? ['table-sort'] : []),
+    ...(!home && meetingRows.length > 0 ? ['table-sort'] : []),
   ];
   return layout({
     locale,
