@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import { levelOf } from '../src/levels.ts';
+import { PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
+import { renderParties, renderParty } from '../src/render/party.ts';
 import { foldName, renderPeople, renderPerson } from '../src/render/person.ts';
 
 const vote: VoteSummary = {
@@ -41,11 +43,24 @@ const vote: VoteSummary = {
   source_page: null,
 };
 
-const ballots: VoteBallot[] = [
-  { vote_id: 1, name: 'Virtanen Matti', party: null, choice: 'yes' },
-  { vote_id: 1, name: 'Korhonen <Liisa>', party: null, choice: 'yes' },
-  { vote_id: 1, name: 'Nieminen Pekka', party: 'kok', choice: 'no' },
+const rawBallots: VoteBallot[] = [
+  { vote_id: 1, name: 'Virtanen Matti', party: 'KOK', choice: 'yes', person_id: 1, person_slug: 'matti-virtanen' },
+  { vote_id: 1, name: 'Korhonen <Liisa>', party: null, choice: 'yes', person_id: null, person_slug: null },
+  { vote_id: 1, name: 'Nieminen Pekka', party: 'kok', choice: 'no', person_id: null, person_slug: null },
+  { vote_id: 1, name: 'Salo Aino', party: 'sd', choice: 'no', person_id: null, person_slug: null },
 ];
+
+const kokParty: Party = {
+  slug: 'kok',
+  name_fi: 'Kansallinen Kokoomus',
+  name_sv: 'Samlingspartiet',
+  name_en: 'National Coalition Party',
+  abbreviation_fi: 'KOK',
+  abbreviation_sv: 'SAML',
+};
+
+const book = new PartyBook([kokParty]);
+const ballots = book.resolve(rawBallots, new Map([[1, vote]]));
 
 const pirha: Region = {
   slug: 'pirha',
@@ -198,9 +213,20 @@ describe('meetings', () => {
     assert.match(item, /<td class="num count-yes">45<\/td><td class="num count-no">30<\/td><td class="num count-blank">2<\/td><td class="num count-absent">–<\/td>/);
     assert.match(item, /Tulos: <strong>Jaa \(pohjaehdotus\)<\/strong>/);
     assert.match(item, /JAA 45, EI 30, tyhjiä 2\./);
-    assert.match(item, /Nimetyt äänet \(3\)/);
-    assert.match(item, /<dt>Jaa \(2\)<\/dt>\n<dd>Virtanen Matti, Korhonen &lt;Liisa&gt;<\/dd>/);
-    assert.match(item, /<dt>Ei \(1\)<\/dt>\n<dd>Nieminen Pekka <span class="muted">kok<\/span><\/dd>/);
+    // Named ballots: a sortable table, open, with member and party links.
+    assert.doesNotMatch(item, /<summary>Nimetyt äänet/);
+    assert.match(item, /<table class="sortable ballot-table">\n<caption>Nimetyt äänet \(4\)<\/caption>/);
+    assert.match(item, /<td><a href="\/person\/matti-virtanen\/">Virtanen Matti<\/a><\/td>\n<td><a href="\/party\/kok\/"><abbr title="Kansallinen Kokoomus">KOK<\/abbr><\/a><\/td>/);
+    assert.match(item, /<td>Korhonen &lt;Liisa&gt;<\/td>\n<td><span class="muted">–<\/span><\/td>/);
+    // Kokoomus split 1–1, so no majority and no dissent; an unknown party is shown as printed.
+    assert.match(item, /<td>Salo Aino<\/td>\n<td>sd<\/td>/);
+    assert.doesNotMatch(item, /class="dissent"/);
+    // Built in choice order: yes before no.
+    assert.ok(item.indexOf('Virtanen Matti</a>') < item.indexOf('Nieminen Pekka'));
+    // How each party voted.
+    assert.match(item, /<caption>Puolueittain<\/caption>/);
+    assert.match(item, /<td><a href="\/party\/kok\/">Kansallinen Kokoomus<\/a><\/td><td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
+    assert.match(page, /table-sort\.js/);
     // A found vote replaces the keyword flag.
     assert.doesNotMatch(item, /Mahdollinen äänestys/);
     assert.match(page, /item-filter\.js/);
@@ -511,7 +537,7 @@ describe('representative page', () => {
   it('shows the profile: names, party, seats, party history, links and ids', () => {
     const page = renderPerson('fi', { person: aino, ballots: [] });
     assert.match(page, /<h1 id="person-heading">Aino Esimerkki<\/h1>/);
-    assert.match(page, /<p>Kansallinen Kokoomus \(KOK\)<\/p>/);
+    assert.match(page, /<p><a href="\/party\/kok\/">Kansallinen Kokoomus<\/a> \(KOK\)<\/p>/);
     assert.match(page, /<p>Eduskunta, Pirkanmaan vaalipiiri<\/p>/);
     assert.match(page, /<dt>Koko nimi<\/dt><dd>Maria Aino Esimerkki<\/dd>/);
     assert.match(page, /<dt>Sähköposti<\/dt><dd><a href="mailto:aino@example.org">aino@example.org<\/a>/);
@@ -540,14 +566,14 @@ describe('representative page', () => {
 
   it('translates the profile', () => {
     const sv = renderPerson('sv', { person: aino, ballots: [] });
-    assert.match(sv, /<p>Samlingspartiet \(SAML\)<\/p>/);
+    assert.match(sv, /<p><a href="\/sv\/party\/kok\/">Samlingspartiet<\/a> \(SAML\)<\/p>/);
     assert.match(sv, /<p>Riksdagen, Birkalands valkrets<\/p>/);
     assert.match(sv, /<td>Vice ordförande<\/td>/);
     assert.match(sv, /<td>Samlingspartiets riksdagsgrupp<\/td>/);
     // Without a Swedish name the Finnish one is shown.
     assert.match(sv, /<td>Sinisten eduskuntaryhmä<\/td>/);
     const en = renderPerson('en', { person: aino, ballots: [] });
-    assert.match(en, /<p>National Coalition Party \(KOK\)<\/p>/);
+    assert.match(en, /<p><a href="\/en\/party\/kok\/">National Coalition Party<\/a> \(KOK\)<\/p>/);
     assert.match(en, /No votes have been collected yet\./);
     assert.match(en, /<td>Parliamentary Group of the National Coalition Party<\/td>/);
     assert.match(en, /<option value="">All bodies<\/option>/);
@@ -595,6 +621,84 @@ describe('representative page', () => {
 
   it('folds names the way the pipeline does', () => {
     assert.equal(foldName('Häkkinen-Ström, Åsa'), 'hakkinen strom asa');
+  });
+
+  describe('party pages', () => {
+    const sd: Party = { ...kok, slug: 'sd', name_fi: 'Suomen Sosialidemokraattinen Puolue', name_sv: 'Finlands Socialdemokratiska Parti', name_en: 'Social Democratic Party', abbreviation_fi: 'SDP', abbreviation_sv: 'SDP' };
+    const eduskuntaVote: VoteSummary = { ...vote, id: 2, meeting_id: 5, organisation_slug: 'eduskunta', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen', body_fi: 'Täysistunto', body_sv: 'Plenum', held_on: '2025-11-04' };
+    const councilVote: VoteSummary = { ...vote, id: 3, held_on: '2025-11-03' };
+    const votes = [eduskuntaVote, councilVote];
+    const raw: VoteBallot[] = [
+      { vote_id: 2, name: 'Aino Esimerkki', party: 'kok', choice: 'no', person_id: 7, person_slug: 'aino-esimerkki' },
+      { vote_id: 2, name: 'Ville Vaara', party: 'Kok.', choice: 'yes', person_id: null, person_slug: null },
+      { vote_id: 2, name: 'Olli Oja', party: 'kok01', choice: 'yes', person_id: null, person_slug: null },
+      { vote_id: 2, name: 'Sari Salo', party: 'sd', choice: 'absent', person_id: null, person_slug: null },
+      // No party printed: the person's council seat says Kokoomus.
+      { vote_id: 3, name: 'Esimerkki Aino', party: null, choice: 'yes', person_id: 7, person_slug: 'aino-esimerkki' },
+      { vote_id: 3, name: 'Tuntematon Tiina', party: null, choice: 'no', person_id: null, person_slug: null },
+    ];
+    const regions: Region[] = [pirha, { slug: 'eduskunta', name_fi: 'Eduskunta', name_sv: 'Riksdagen', kind: 'parliament' }];
+    const partyBook = new PartyBook([kok, sd], [aino]);
+    const resolved = partyBook.resolve(raw, new Map(votes.map((v) => [v.id, v])));
+    const pages = partyPages(partyBook, votes, resolved, [aino], regions);
+    const kokPage = pages.find((p) => p.party.slug === 'kok')!;
+
+    it('folds printed parties the way the pipeline does', () => {
+      assert.equal(partyKey('Kok.'), 'kok');
+      assert.equal(partyKey('kok01'), 'kok');
+      assert.equal(partyKey('Gröna '), 'grona');
+      assert.equal(partyBook.find('SAML')?.slug, 'kok');
+      assert.equal(partyBook.find('SDP')?.slug, 'sd');
+      assert.equal(partyBook.find('erk'), null);
+    });
+
+    it('takes the party from the ballot, else from the person, and marks dissent', () => {
+      assert.deepEqual(resolved.map((b) => b.party_row?.slug ?? null), ['kok', 'kok', 'kok', 'sd', 'kok', null]);
+      assert.equal(resolved[0]!.majority, 'yes');
+      const page = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items: [{ ...items[0]!, id: 1 }], votes: [eduskuntaVote], ballots: resolved.filter((b) => b.vote_id === 2) });
+      assert.match(page, /<tr class="dissent">\n<td><a href="\/person\/aino-esimerkki\/">Aino Esimerkki<\/a><\/td>/);
+      assert.match(page, /<td data-sort="0">poikkeaa<\/td>/);
+    });
+
+    it('collects how the party voted and who sits for it', () => {
+      assert.deepEqual(kokPage.votes.map((v) => [v.vote.id, v.counts.yes, v.counts.no, v.majority, v.dissent]), [
+        [2, 2, 1, 'yes', 1],
+        [3, 1, 0, 'yes', 0],
+      ]);
+      // Eduskunta first: Aino from her seat, the others from the latest vote's ballots.
+      assert.deepEqual(kokPage.groups.map((g) => [g.organisation_fi, g.members.map((m) => m.name)]), [
+        ['Eduskunta', ['Aino Esimerkki', 'Olli Oja', 'Ville Vaara']],
+        ['Pirkanmaan hyvinvointialue', ['Aino Esimerkki']],
+      ]);
+      // A party with no page data still gets a page, so profile links never break.
+      assert.ok(pages.some((p) => p.party.slug === 'sd'));
+    });
+
+    it('renders a party page with figures, votes and groups', () => {
+      const page = renderParty('fi', kokPage);
+      assert.match(page, /<h1 id="party-heading">Kansallinen Kokoomus<\/h1>/);
+      assert.match(page, /<dt>Edustajat<\/dt><dd>4<\/dd>/);
+      assert.match(page, /<dt>Äänestykset<\/dt><dd>2<\/dd>/);
+      assert.match(page, /<dt>Yhtenäisyys<\/dt><dd>75 %<\/dd>/);
+      assert.match(page, /<tr data-body="Täysistunto" data-choice="yes" data-against="1"/);
+      assert.match(page, /<a href="\/meetings\/5\/#v2">§ 104 Talousarvio &lt;2026&gt;<\/a>/);
+      assert.match(page, /<h2 id="group-0"><a href="\/eduskunta\/">Eduskunta<\/a>/);
+      assert.match(page, /<td>Pirkanmaan vaalipiiri<\/td>/);
+      assert.match(page, /<td>Olli Oja<\/td>/);
+      assert.match(page, /<a href="\/party\/">Puolueet<\/a>/);
+      assert.match(page, /aria-current="page">Puolueet<\/a>/);
+      const sv = renderParty('sv', kokPage);
+      assert.match(sv, /<h1 id="party-heading">Samlingspartiet<\/h1>/);
+      assert.match(sv, /<p>SAML<\/p>/);
+      assert.match(sv, /<h2 id="group-0"><a href="\/sv\/eduskunta\/">Riksdagen<\/a>/);
+    });
+
+    it('lists the parties in a sortable table', () => {
+      const page = renderParties('en', pages);
+      assert.match(page, /<a href="\/en\/party\/kok\/">National Coalition Party<\/a>/);
+      assert.match(page, /table-sort\.js/);
+      assert.match(renderParties('fi', []), /Puolueita ei ole vielä tuotu\./);
+    });
   });
 });
 

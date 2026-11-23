@@ -65,8 +65,12 @@ export interface VoteSummary {
 export interface VoteBallot {
   vote_id: number;
   name: string;
+  /** Party as printed on the ballot (Eduskunta: 'kok', 'sd', ...); null when the source gives none. */
   party: string | null;
   choice: Choice;
+  /** The person the ballot is linked to (pipeline/people.py), and their page's slug. */
+  person_id: number | null;
+  person_slug: string | null;
 }
 
 /** A meeting with its step 2 counts, for the meeting list. */

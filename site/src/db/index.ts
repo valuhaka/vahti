@@ -5,6 +5,7 @@ export {
   listAgendaItems,
   listBallots,
   listMeetings,
+  listParties,
   listPeople,
   listPersonBallots,
   listRegions,

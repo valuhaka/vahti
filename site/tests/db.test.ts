@@ -10,6 +10,7 @@ import {
   listAgendaItems,
   listBallots,
   listMeetings,
+  listParties,
   listPeople,
   listPersonBallots,
   listRegions,
@@ -288,6 +289,22 @@ describe('people', () => {
       { vote: 2, choice: 'no', majority: 'no', status: 'needs_review' },
     );
     assert.equal(ballots.get(2)?.[0]?.choice, 'yes');
+    await db.close();
+  });
+
+  it('links ballots to their people, and lists the parties', async () => {
+    const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA + PEOPLE_SCHEMA));
+    assert.ok(db);
+    const ballots = await listBallots(db, 1);
+    assert.deepEqual(
+      ballots.map((b) => [b.name, b.party, b.person_id, b.person_slug]),
+      [
+        ['Virtanen', 'SDP', 1, 'matti-virtanen'],
+        ['Korhonen', 'SDP', 2, 'liisa-korhonen'],
+        ['Nieminen', 'SDP', null, null],
+      ],
+    );
+    assert.deepEqual((await listParties(db)).map((p) => p.slug), ['kok', 'sd']);
     await db.close();
   });
 

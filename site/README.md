@@ -29,6 +29,7 @@ dist/
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
   meetings/{id}/      one page per meeting (and under sv/, en/)
   person/             representatives index, and person/{slug}/ per person
+  party/              parties index, and party/{slug}/ per party
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
 ```
@@ -104,7 +105,8 @@ created yet are skipped, so the site builds at every stage.
 | `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts on one line and a region drop-down, then its 10 latest votes and every meeting. A level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
-| `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, named ballots by choice; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
+| `/party/`, `/party/{slug}/` | Parties. The index is one sortable table: party, members, votes and cohesion (share of present ballots that went with the party's majority). A party's page has its name and abbreviation, those three figures, its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"), then its people in Eduskunta and each council, one table per organisation. Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
+| `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, a table of how each party voted, and every named ballot in a sortable table of member, party, vote and "against party"; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
 Before that has run, the meetings are listed with zero items. Possible votes
@@ -116,6 +118,19 @@ A vote card gives the date and body, the agenda item (linking to the vote
 on its meeting page), the result in words, a bar with one segment per
 choice, and the yes / no / blank / absent counts. Votes that failed a
 check are listed too, marked "to check".
+
+## Parties
+
+`src/parties.ts` works out each named ballot's party at build time. Ballots
+print it in many ways (`kok`, `KOK`, `Kok.`, `SAML`, `kok01`); `partyKey`
+folds them as `party_alias` in pipeline/people.py does, and `PartyBook`
+matches them against each party's slug, abbreviations and names. A ballot
+with no party printed (most council minutes) takes the party of the person
+it is linked to: their seat in that organisation on the day, else their
+party membership on the day, else their current party. A printed party
+that matches no row is shown as printed, without a link. The party's
+majority in a vote is its most common choice, absent left out; a ballot
+that differs from it is marked "against party".
 
 ## Regions
 

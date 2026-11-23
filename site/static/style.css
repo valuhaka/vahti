@@ -717,17 +717,57 @@ summary:hover {
   margin-bottom: 8px;
 }
 
-.ballots {
-  margin: 8px 0 0 0;
+/* How each party voted, and every named ballot (src/render/vote.ts). */
+.vote caption {
+  padding: 8px 0 4px 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: left;
 }
 
-.ballots dt {
+.vote .party-tally,
+.vote .ballot-table {
+  font-size: 16px;
+}
+
+.vote .party-tally th,
+.vote .party-tally td,
+.vote .ballot-table th,
+.vote .ballot-table td {
+  padding: 6px 16px 6px 0;
+}
+
+.vote .party-tally {
+  width: auto;
+  min-width: min(100%, 480px);
+  margin-bottom: 8px;
+}
+
+/* A long roll call (Eduskunta: 200 rows) scrolls inside the vote, under a fixed header. */
+.ballot-scroll {
+  max-height: 28rem;
+  overflow-y: auto;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ballot-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--page);
+}
+
+.ballot-scroll caption {
+  position: sticky;
+  left: 0;
+}
+
+.ballot-table tr.dissent td {
   font-weight: 500;
 }
 
-.ballots dd {
-  margin: 0 0 10px 0;
-  color: var(--muted);
+.ballot-table td:last-child {
+  color: var(--warn);
 }
 
 /* Representatives -------------------------------------------------------- */
@@ -945,6 +985,10 @@ details.more section {
 .facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+h2 .count {
+  font-size: 0.8em;
 }
 
 .person-seats tr.former,

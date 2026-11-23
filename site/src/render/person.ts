@@ -2,7 +2,7 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
-import { layout, meetingPath, peoplePath, personPath, regionPath } from './layout.ts';
+import { layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
 
 export interface PersonData {
   person: Person;
@@ -46,8 +46,8 @@ export function partyAbbreviation(party: Party, locale: Locale): string {
   return (locale === 'sv' ? party.abbreviation_sv : null) ?? party.abbreviation_fi ?? party.slug.toUpperCase();
 }
 
-function partyLabel(party: Party | null, locale: Locale): string | null {
-  return party && `${partyName(party, locale)} (${partyAbbreviation(party, locale)})`;
+function partyLabel(party: Party | null, locale: Locale): SafeHtml | null {
+  return party && html`<a href="${partyPath(locale, party.slug)}">${partyName(party, locale)}</a> (${partyAbbreviation(party, locale)})`;
 }
 
 function roleLabel(role: string, locale: Locale): string {
@@ -148,7 +148,7 @@ ${choices.map((c) => html`<option value="${c}">${choiceLabel(c, locale)}</option
 <output class="muted" data-label="${p.shown}" aria-live="polite"></output>
 </form>
 <div class="scroll">
-<table class="sortable person-votes">
+<table class="sortable filtered-votes person-votes">
 <thead>
 <tr>
 <th scope="col" data-type="text">${p.date}</th>
@@ -178,7 +178,7 @@ function seatsSection(person: Person, locale: Locale): SafeHtml | false {
 <td>${s.organisation_slug ? html`<a href="${regionPath(locale, s.organisation_slug)}">${place}</a>` : place}</td>
 <td>${s.organisation_kind === 'government' ? `${body}${title}` : roleLabel(s.role, locale)}</td>
 <td>${constituency(s, locale) ?? html`<span class="muted">–</span>`}</td>
-<td>${s.party ? partyAbbreviation(s.party, locale) : html`<span class="muted">–</span>`}</td>
+<td>${s.party ? html`<a href="${partyPath(locale, s.party.slug)}">${partyAbbreviation(s.party, locale)}</a>` : html`<span class="muted">–</span>`}</td>
 <td${s.source === 'ballots' ? html` title="${p.ballotDates}"` : ''}>${period(s, locale)}</td>
 </tr>
 `;
@@ -354,7 +354,7 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
     const headline = current ? headlineSeats(person) : [];
     return html`<tr data-search="${searchText}" data-party="${person.party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
 <td data-sort="${person.sort_key}"><a href="${personPath(locale, person.slug)}">${person.display_name}</a></td>
-<td>${person.party ? html`<abbr title="${partyName(person.party, locale)}">${partyAbbreviation(person.party, locale)}</abbr>` : html`<span class="muted">–</span>`}</td>
+<td>${person.party ? html`<a href="${partyPath(locale, person.party.slug)}"><abbr title="${partyName(person.party, locale)}">${partyAbbreviation(person.party, locale)}</abbr></a>` : html`<span class="muted">–</span>`}</td>
 <td>${headline.length > 0 ? headline.map((s, i) => html`${i > 0 && html`<br>`}${seatSummary(s, locale)}`) : html`<span class="muted">${p.former}</span>`}</td>
 <td data-sort="${person.ballot_count}" class="num">${formatNumber(person.ballot_count, locale)}</td>
 </tr>

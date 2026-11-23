@@ -14,12 +14,13 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, Person, PersonBallot, VoteBallot } from '../src/db/index.ts';
+import type { AgendaItem, Party, Person, PersonBallot, VoteBallot } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItems,
   listBallots,
   listMeetings,
+  listParties,
   listPeople,
   listPersonBallots,
   listRegions,
@@ -30,9 +31,19 @@ import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { renderHome } from '../src/render/home.ts';
 import { LEVELS } from '../src/levels.ts';
-import { RESERVED_SEGMENTS, levelFile, localeFile, meetingFile, personFile, regionFile } from '../src/render/layout.ts';
+import { PartyBook, memberCount, partyPages, type PartyBallot } from '../src/parties.ts';
+import {
+  RESERVED_SEGMENTS,
+  levelFile,
+  localeFile,
+  meetingFile,
+  partyFile,
+  personFile,
+  regionFile,
+} from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
+import { renderParties, renderParty } from '../src/render/party.ts';
 import { renderPeople, renderPerson } from '../src/render/person.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
@@ -47,6 +58,8 @@ interface SiteData extends HomeData {
   people: Person[];
   /** Each person's ballots by person id, newest first. */
   personBallots: Map<number, PersonBallot[]>;
+  /** Party rows (pipeline/people.py). */
+  parties: Party[];
 }
 
 /** VAHTI_REQUIRE_DATA=1 (or true): a build for publishing, which must have data. */
@@ -69,6 +82,7 @@ async function loadData(): Promise<SiteData> {
       ballots: new Map(),
       people: [],
       personBallots: new Map(),
+      parties: [],
     };
   }
   try {
@@ -99,7 +113,11 @@ async function loadData(): Promise<SiteData> {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`person slug "${p.slug}" cannot be a URL segment`);
     }
     const personBallots = await listPersonBallots(db, votes);
-    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, personBallots };
+    const parties = await listParties(db);
+    for (const p of parties) {
+      if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`party slug "${p.slug}" cannot be a URL segment`);
+    }
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, personBallots, parties };
   } finally {
     await db.close();
   }
@@ -117,6 +135,14 @@ export async function build(): Promise<void> {
 
   await rm(DIST, { recursive: true, force: true });
   await cp(join(SITE, 'static'), join(DIST, 'assets'), { recursive: true });
+
+  // Parties: each ballot's party, how each party voted, and who sits for it.
+  const book = new PartyBook(data.parties, data.people);
+  const voteById = new Map(data.votes.map((v) => [v.id, v]));
+  const resolved = new Map<number, PartyBallot[]>();
+  for (const [meetingId, list] of data.ballots) resolved.set(meetingId, book.resolve(list, voteById));
+  const parties = partyPages(book, data.votes, [...resolved.values()].flat(), data.people, data.regions);
+  const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
 
   let pages = 0;
   for (const locale of LOCALES) {
@@ -139,10 +165,17 @@ export async function build(): Promise<void> {
       await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
       pages += 1;
     }
+    // Parties: the index, and one page per party.
+    await write(partyFile(locale, null), renderParties(locale, listed));
+    pages += 1;
+    for (const party of parties) {
+      await write(partyFile(locale, party.party.slug), renderParty(locale, party));
+      pages += 1;
+    }
     for (const meeting of data.meetings) {
       const items = data.items.get(meeting.id) ?? [];
       const votes = data.votes.filter((v) => v.meeting_id === meeting.id);
-      const ballots = data.ballots.get(meeting.id) ?? [];
+      const ballots = resolved.get(meeting.id) ?? [];
       const region = data.regions.find((r) => r.slug === meeting.organisation_slug);
       await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots, region }));
       pages += 1;
@@ -152,7 +185,7 @@ export async function build(): Promise<void> {
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);
   const source = data.overview
-    ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes, ${data.people.length} people`
+    ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes, ${data.people.length} people, ${listed.length} parties`
     : 'no database';
   console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms -> ${DIST}`);
 }

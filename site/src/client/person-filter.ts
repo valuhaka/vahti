@@ -1,13 +1,14 @@
 /**
- * Filters on a representative's votes table: free text over the item, the
- * body, the choice, and "only against the party majority". Rows carry the
+ * Filters on a votes table (a representative's or a party's): free text over
+ * the item, the body, the choice, and "only against the party majority" (on
+ * a party's page: "only where the party split"). Rows carry the
  * values in data-* attributes. The form is hidden in the HTML and shown
  * here, so without JavaScript the whole list is shown and no dead control
  * appears.
  */
 
 const form = document.querySelector<HTMLFormElement>('form[data-person-filter]');
-const rows = [...document.querySelectorAll<HTMLTableRowElement>('table.person-votes tbody tr:not(.empty)')];
+const rows = [...document.querySelectorAll<HTMLTableRowElement>('table.filtered-votes tbody tr:not(.empty)')];
 
 if (form) {
   form.hidden = false;
