@@ -140,7 +140,6 @@ export function layout({
   const allScripts = ['theme', ...scripts];
   const current = section ?? sectionOf(locale, pathFor(locale));
   const menu: [Section, string, string][] = [
-    ['home', localePath(locale), t.nav.home],
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
     ['people', peoplePath(locale), t.nav.people],
   ];
@@ -160,34 +159,28 @@ ${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(
 <body>
 <a class="skip" href="#main">${t.nav.skipToContent}</a>
 <header class="site-header">
-<div class="header-top">
 <div class="container">
-<a class="brand" href="${localePath(locale)}"><span class="brand-mark" aria-hidden="true">V</span><span class="brand-name">${
-    t.site.name
-  }</span></a>
+<a class="brand" href="${localePath(locale)}">${t.site.name}</a>
+<nav class="main-nav" aria-label="${t.nav.main}">
+<ul>
+${menu.map(
+  ([key, href, label]) =>
+    html`<li><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
+)}</ul>
+</nav>
 <div class="header-tools">
 <ul class="languages" aria-label="${t.nav.language}">
 ${LOCALES.map(
   (l) =>
     html`<li><a href="${pathFor(l)}" lang="${l}" hreflang="${l}"${
       l === locale ? raw(' aria-current="page"') : ''
-    }>${LOCALE_NAMES[l]}</a></li>\n`,
+    }><span aria-hidden="true">${l.toUpperCase()}</span><span class="sr-only">${LOCALE_NAMES[l]}</span></a></li>\n`,
 )}</ul>
 <button type="button" id="theme-toggle" class="text-btn" hidden data-to-dark="${t.theme.toDark}" data-to-light="${
     t.theme.toLight
   }">${t.theme.toDark}</button>
 </div>
 </div>
-</div>
-<nav class="main-nav" aria-label="${t.nav.main}">
-<div class="container">
-<ul>
-${menu.map(
-  ([key, href, label]) =>
-    html`<li><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
-)}</ul>
-</div>
-</nav>
 </header>
 <main id="main">
 ${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
@@ -195,9 +188,7 @@ ${body}
 </main>
 <footer class="site-footer">
 <div class="container">
-<p class="footer-brand"><span class="brand-mark" aria-hidden="true">V</span> ${t.site.name}</p>
-<p>${t.footer.sources}</p>
-<p><a href="${REPOSITORY}" rel="external">${t.footer.code}</a></p>
+<p>${t.footer.sources} <a href="${REPOSITORY}" rel="external">${t.footer.code}</a></p>
 </div>
 </footer>
 </body>

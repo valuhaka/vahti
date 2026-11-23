@@ -38,31 +38,19 @@ export function reviewBadge(vote: VoteSummary, locale: Locale): SafeHtml | false
   return vote.status === 'needs_review' && html` <span class="badge">${getDictionary(locale).votes.needsReview}</span>`;
 }
 
-/**
- * The counts as a bar: one segment per choice, as wide as its share. It
- * repeats the counts printed next to it, so it is hidden from screen readers.
- */
-export function resultBar(vote: VoteSummary): SafeHtml | false {
-  const parts = CHOICES.map((c) => [c, vote.counts[c] ?? 0] as const).filter(([, n]) => n > 0);
-  return (
-    parts.length > 0 &&
-    html`<div class="result-bar" aria-hidden="true">${parts.map(
-      ([c, n]) => html`<span class="bar-${c}" style="flex-grow: ${n}"></span>`,
-    )}</div>`
-  );
-}
-
-/** "Yes 45 · No 30 · Blank 2 · Absent –", each count after its choice. */
-export function countsList(vote: VoteSummary, locale: Locale): SafeHtml {
+/** "Jaa 102 – Ei 71", the side that won in bold. */
+export function tally(vote: VoteSummary, locale: Locale): SafeHtml {
   const t = getDictionary(locale).votes;
-  return html`<ul class="counts-line">${CHOICES.map(
-    (c) => html`<li class="count-${c}">${t[c]} <strong>${countText(vote.counts[c], locale)}</strong></li>`,
-  )}</ul>`;
+  const side = (c: 'yes' | 'no') => {
+    const text = `${t[c]} ${countText(vote.counts[c], locale)}`;
+    return vote.outcome === c ? html`<strong>${text}</strong>` : text;
+  };
+  return html`<span class="tally">${side('yes')} – ${side('no')}</span>`;
 }
 
 /**
- * One vote in a list: where and when, the item, the result in words, the
- * bar and the counts. The heading links to the vote on its meeting page.
+ * One vote in a list: the item, linking to the vote on its meeting page,
+ * then one quiet line with the date, the body and the yes / no tally.
  * `place` adds the date and body (left out on the meeting page itself), and
  * `organisation` the organisation's name (left out on a region's own page).
  */
@@ -71,18 +59,15 @@ export function voteCard(
   locale: Locale,
   { place = true, organisation = true }: { place?: boolean; organisation?: boolean } = {},
 ): SafeHtml {
-  const t = getDictionary(locale).votes;
-  const outcome = outcomeText(vote, locale);
   const where = [
     localisedName({ name_fi: vote.body_fi, name_sv: vote.body_sv }, locale),
     organisation && localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale),
   ].filter(Boolean);
   return html`<li class="vote-card">
-${place && html`<p class="card-meta"><time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')}</p>
-`}<h3><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
-${outcome && html`<p class="card-outcome">${t.outcome}: <strong>${outcome}</strong></p>
-`}${resultBar(vote)}
-${countsList(vote, locale)}
+<h3><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
+<p class="card-meta">${
+    place && html`<time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')} · `
+  }${tally(vote, locale)}</p>
 </li>
 `;
 }
@@ -123,7 +108,6 @@ export function voteBlock(vote: VoteSummary, ballots: readonly VoteBallot[], loc
 <h4>${dict.meeting.vote} ${vote.seq}: ${vote.question}${reviewBadge(vote, locale)}</h4>
 ${means.length > 0 && html`<p class="means">${means.map((m, i) => html`${i > 0 && ' · '}${m}`)}</p>`}
 ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></p>`}
-${resultBar(vote)}
 <table class="counts">
 <thead><tr>${CHOICES.map((c) => html`<th scope="col" class="num">${t[c]}</th>`)}</tr></thead>
 <tbody><tr>${CHOICES.map((c) => html`<td class="num count-${c}">${countText(vote.counts[c], locale)}</td>`)}</tr></tbody>

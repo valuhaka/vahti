@@ -100,8 +100,8 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | For a voter: a search band with two finders, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then cards for the three levels with how many votes each has, then the 10 latest votes as cards and the 10 latest meetings |
-| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts and a region drop-down, then its 30 latest votes and every meeting. Eduskunta also gets the name search. A level with no regions yet says its data is coming |
+| `/` | For a voter: the question, two finders side by side, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then the 5 latest votes. Nothing else: the levels are in the menu |
+| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts on one line and a region drop-down, then its 10 latest votes and every meeting. A level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
 | `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, named ballots by choice; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
@@ -145,16 +145,20 @@ take them.
 
 ## Style
 
-After suomi.fi and its design system: Source Sans 3 (self-hosted in
-`static/fonts/`, SIL Open Font License), a white header with the brand,
-languages and day / night toggle, the main menu under it with the current
-entry underlined in blue, breadcrumbs on every page below the front page,
-blue links and buttons, and white panels with a soft shadow on a light grey
-page. Colours are tokens at the top of `static/style.css`; night mode
-redefines them. Vote results use green (yes), red (no) and greys (blank,
-absent), always next to the numbers. Text is light (300) and headings
-regular (400), with 500 for emphasis. Headings stand alone: no subtitle,
-tagline or intro line under them. All styling is in `static/style.css`.
+Quiet and plain, with the type and colours of suomi.fi: Source Sans 3
+(self-hosted in `static/fonts/`, SIL Open Font License) in light weights
+(300 for text, 400 for headings, 500 for emphasis), near-black text, one
+grey for secondary text and the suomi.fi blue for links only. The page is
+white; things are separated by space and thin rules, never by boxes,
+shadows or tinted panels. The header is one line: the name (which links
+home), the menu, and small language and day / night links.
+
+A page shows few things at once. Headings stand alone, with no subtitle or
+intro under them. A vote in a list is its item, linked, and one line with
+the date, the body and the yes / no tally, the winning side in bold. On a
+representative's page the votes and roles come first; personal details,
+party history and identifiers sit behind one "Tiedot" disclosure. Colours
+are tokens at the top of `static/style.css`; night mode redefines them.
 
 Night mode is the `night-mode` class on `<html>`. A small inline script in
 the head sets it before the first paint from the saved choice or the system

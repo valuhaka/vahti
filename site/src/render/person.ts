@@ -136,7 +136,6 @@ function votesSection(ballots: readonly PersonBallot[], locale: Locale): SafeHtm
 
   return html`<section id="votes" aria-labelledby="votes-heading">
 <h2 id="votes-heading">${p.votesHeading}</h2>
-<p>${p.votesIntro}</p>
 <form class="vote-filters" aria-label="${p.filter}" hidden data-person-filter>
 <input type="search" name="q" placeholder="${p.search}" aria-label="${p.search}">
 <select name="body" aria-label="${p.body}">
@@ -180,7 +179,7 @@ function seatsSection(person: Person, locale: Locale): SafeHtml | false {
 <td>${s.organisation_kind === 'government' ? `${body}${title}` : roleLabel(s.role, locale)}</td>
 <td>${constituency(s, locale) ?? html`<span class="muted">–</span>`}</td>
 <td>${s.party ? partyAbbreviation(s.party, locale) : html`<span class="muted">–</span>`}</td>
-<td>${period(s, locale)}</td>
+<td${s.source === 'ballots' ? html` title="${p.ballotDates}"` : ''}>${period(s, locale)}</td>
 </tr>
 `;
   };
@@ -195,7 +194,6 @@ function seatsSection(person: Person, locale: Locale): SafeHtml | false {
 ${person.seats.map(row)}</tbody>
 </table>
 </div>
-${person.seats.some((s) => s.source === 'ballots') && html`<p class="muted">${p.ballotDates}</p>`}
 </section>`;
 }
 
@@ -272,8 +270,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
     ...(person.profession ? [[p.profession, person.profession] as [string, string]] : []),
   ];
 
-  const body = html`<p class="back"><a href="${peoplePath(locale)}">← ${p.indexTitle}</a></p>
-${person.source === 'ballot' && html`<p class="mock-note">${p.fromMinutesNote}</p>`}
+  const body = html`${person.source === 'ballot' && html`<p class="mock-note">${p.fromMinutesNote}</p>`}
 <section class="hero person-hero" aria-labelledby="person-heading">
 <div class="hero-text">
 <h1 id="person-heading">${person.display_name}</h1>
@@ -288,22 +285,25 @@ ${[...contact, ...sites].map(
 <dl class="hero-figures" aria-label="${p.figures}">
 ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
 </section>
-${about.length > 0 &&
-  html`<section aria-labelledby="about-heading">
-<h2 id="about-heading">${p.aboutHeading}</h2>
-<dl class="facts">
-${about.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
-</section>`}
-${seatsSection(person, locale)}
-${partiesSection(person, locale)}
 ${votesSection(ballots, locale)}
-${identitySection(person, locale)}`;
+${seatsSection(person, locale)}
+<details class="more">
+<summary>${p.aboutHeading}</summary>
+${about.length > 0 && html`<dl class="facts">
+${about.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>`}
+${partiesSection(person, locale)}
+${identitySection(person, locale)}
+</details>`;
 
   return layout({
     locale,
     title: person.display_name,
     body,
     scripts: ['person-filter', ...(ballots.length > 0 ? ['table-sort'] : [])],
+    breadcrumbs: [
+      { href: peoplePath(locale), label: p.indexTitle },
+      { href: '', label: person.display_name },
+    ],
     pathFor: (l) => personPath(l, person.slug),
   });
 }
@@ -362,7 +362,6 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   };
 
   const body = html`<h1>${p.indexTitle}</h1>
-<p>${p.indexIntro}</p>
 ${
   people.length === 0
     ? html`<p class="muted">${p.indexEmpty}</p>`
