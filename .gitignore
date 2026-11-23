@@ -12,3 +12,4 @@ data/
 .dev.vars*
 .env
 .env.*
+!.env.supabase.example
