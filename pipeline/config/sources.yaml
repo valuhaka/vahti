@@ -336,6 +336,8 @@ sources:
 
   # Lappi (Lapha). Tweb on Triplan's cloud from 2026; earlier minutes are on
   # lapha-julkaisu.tweb.fi.
+  # robots.txt disallows the Tweb pages for VahtiBot (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: lapha-aluevaltuusto
     org: lapha
     org_name_fi: Lapin hyvinvointialue
@@ -347,6 +349,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2025-06-01
+    enabled: false
+    note: robots.txt on lapinhva-julkaisu.triplancloud.fi disallows the Tweb pages
 
   # Eduskunta plenary votes from the open data API (avoindata.eduskunta.fi).
   # Current parliamentary term: elected 2 April 2023.

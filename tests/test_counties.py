@@ -59,6 +59,7 @@ def test_disabled_sources_are_not_collected(capsys):
         "varha-aluevaltuusto",
         "kymenhva-aluevaltuusto",
         "hyvaep-aluevaltuusto",
+        "lapha-aluevaltuusto",
     }
     with pytest.raises(SystemExit):
         backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])
