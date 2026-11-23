@@ -1,0 +1,218 @@
+"""County councillors and their parties from the 2025 county election results.
+
+Council minutes rarely print a councillor's party (Pirkanmaa's never do), so
+the party of a wellbeing county councillor comes from the election instead:
+the Ministry of Justice's candidate-level result file for the county
+elections of 13 April 2025 (aluevaalit), ``av-2025_ehd_maa.csv.zip`` on
+https://tulospalvelu.vaalit.fi/AV-2025/ladattavat_tiedostot.html.
+
+The file is ISO-8859-1, one record per line, every field padded to a fixed
+width and followed by ';', no header row. Each candidate has one row per
+polling district and municipality and one for the whole county (record type
+``R``); only the county row says whether the candidate was elected. The
+fields used (1-based, as in the ministry's record description
+AKV2025_CSV-tiedostojen_kuvaus_fi.pdf):
+
+    2  county number, 01-21          12  party abbreviation (fi)
+    4  record type (R = county)      15  candidate number
+    18 given names                   19  family name
+    39 result: 1 elected, 2 substitute (varalla), 3 not elected
+
+``import_results`` stores, per council:
+
+- every elected candidate as a council member (``membership`` source
+  ``election``, party from the result), matched by name to the people
+  already made from that council's ballots, or created when nobody has
+  voted under that name yet (identity ``aluevaalit-2025:<county>:<number>``);
+- substitutes only when someone of that name has voted in the council, as
+  role ``deputy``, so the party shows for deputies who stood in, without
+  adding thousands of people who never sat.
+
+A person's party then comes from the election whenever ballots do not print
+one (``people.derive_from_ballots`` leaves ``election`` rows alone), so the
+site can show each party's line in county votes and list its councillors.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import zipfile
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import people
+from .backfill import load_sources
+from .raw_store import Index
+
+log = logging.getLogger(__name__)
+
+RESULTS_URL = "https://tulospalvelu.vaalit.fi/AV-2025/av-2025_ehd_maa.csv.zip"
+ELECTION = "aluevaalit-2025"
+ELECTION_DAY = "2025-04-13"
+# The councils elected in April 2025 took office on 1 October 2025.
+TERM_STARTS = "2025-10-01"
+
+# County numbers in the result files (the ministry's order, which
+# sources.yaml follows) -> Vahti organisation slug.
+COUNTY_ORGS = {
+    "01": "itauusimaa",
+    "02": "keusote",
+    "03": "luvn",
+    "04": "vakehyva",
+    "05": "varha",
+    "06": "satasote",
+    "07": "omahame",
+    "08": "pirha",
+    "09": "paijatha",
+    "10": "kymenhva",
+    "11": "eksote",
+    "12": "eloisa",
+    "13": "pshva",
+    "14": "siunsote",
+    "15": "hyvaks",
+    "16": "hyvaep",
+    "17": "pohjanmaa",
+    "18": "soite",
+    "19": "pohde",
+    "20": "kainuu",
+    "21": "lapha",
+}
+
+ELECTED, SUBSTITUTE = "1", "2"
+
+
+@dataclass(frozen=True)
+class Candidate:
+    county: str
+    number: str
+    given_names: str
+    family_name: str
+    party: str
+    result: str
+
+    @property
+    def org(self) -> str | None:
+        return COUNTY_ORGS.get(self.county)
+
+    @property
+    def name(self) -> str:
+        return f"{self.given_names} {self.family_name}".strip()
+
+
+def parse_results(data: bytes) -> list[Candidate]:
+    """County-level candidate rows from the result file (zip or plain CSV)."""
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            name = next(n for n in zf.namelist() if n.lower().endswith(".csv"))
+            data = zf.read(name)
+    out: list[Candidate] = []
+    for line in io.StringIO(data.decode("iso-8859-1")):
+        f = [x.strip() for x in line.rstrip("\r\n").split(";")]
+        if len(f) < 39 or f[0] != "AV" or f[3] != "R":
+            continue
+        out.append(
+            Candidate(
+                county=f[1].zfill(2),
+                number=f[14].lstrip("0") or "0",
+                given_names=f[17],
+                family_name=f[18],
+                party=f[11],
+                result=f[38],
+            )
+        )
+    return out
+
+
+def _council(index: Index, org: str) -> tuple[int, int, str, str | None, str, str | None] | None:
+    """(organisation id, body id, org fi, org sv, body fi, body sv) of the county's council."""
+    source = next(
+        (s for s in load_sources().values() if s.org == org and s.body_kind == "council"), None
+    )
+    if source is None:
+        return None
+    body_id = index.body_id(source)
+    row = index.db.execute(
+        "SELECT o.id, o.name_fi, o.name_sv, b.name_fi, b.name_sv FROM body b"
+        " JOIN organisation o ON o.id = b.organisation_id WHERE b.id = ?",
+        (body_id,),
+    ).fetchone()
+    return row[0], body_id, row[1], row[2], row[3], row[4]
+
+
+def import_results(index: Index, data: bytes) -> dict[str, int]:
+    """Store the elected councillors (and substitutes who have voted) with
+    their parties. Idempotent: replaces earlier ``election`` rows. Commits."""
+    db = index.db
+    parties = people.PartyBook(db)
+    by_org: dict[str, list[Candidate]] = defaultdict(list)
+    for c in parse_results(data):
+        if c.org and c.result in (ELECTED, SUBSTITUTE):
+            by_org[c.org].append(c)
+    if not by_org:
+        raise ValueError("No county rows in the file: is it av-2025_ehd_maa.csv(.zip)?")
+
+    db.execute("DELETE FROM membership WHERE source = 'election'")
+    db.execute("DELETE FROM party_membership WHERE source = 'election'")
+    counts: dict[str, int] = defaultdict(int)
+    for org, candidates in sorted(by_org.items()):
+        council = _council(index, org)
+        if council is None:
+            log.warning("No council for %s in sources.yaml; skipped", org)
+            continue
+        org_id, _body_id, org_fi, org_sv, body_fi, body_sv = council
+        scope = people.load_scope(db, org_id, org)
+        # Elected first, so a substitute with the same name never takes their place.
+        for c in sorted(candidates, key=lambda c: (c.result, c.number.zfill(4))):
+            identity = (ELECTION, f"{c.county}:{c.number}")
+            pid = people.find_by_identifier(db, *identity)
+            if pid is None:
+                found = scope.match(c.name)
+                if found:
+                    pid = found[0]
+                elif c.result == ELECTED:
+                    pid = people.create_person(
+                        db,
+                        identity,
+                        family_name=c.family_name,
+                        given_names=c.given_names,
+                        source="election",
+                    )
+                    counts["people_created"] += 1
+                else:
+                    continue
+                people.add_identifier(db, pid, *identity)
+                people.add_names(db, pid, people.name_variants(c.given_names, None, c.family_name))
+            scope.add(pid, c.family_name, people.name_key(c.name))
+            party_id = parties.resolve(c.party)
+            role = "member" if c.result == ELECTED else "deputy"
+            db.execute(
+                "INSERT INTO membership (person_id, organisation_id, organisation_kind,"
+                " organisation_fi, organisation_sv, body_fi, body_sv, role, party_id, starts_on,"
+                " ends_on, source)"
+                " VALUES (?, ?, 'county', ?, ?, ?, ?, ?, ?, ?, NULL, 'election')",
+                (pid, org_id, org_fi, org_sv, body_fi, body_sv, role, party_id, TERM_STARTS),
+            )
+            if party_id is not None:
+                db.execute(
+                    "INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source)"
+                    " VALUES (?, ?, ?, NULL, 'election')",
+                    (pid, party_id, ELECTION_DAY),
+                )
+                # An MP's party comes from the Eduskunta roster; others take the election's.
+                db.execute(
+                    "UPDATE person SET party_id = ? WHERE id = ? AND source <> 'eduskunta'",
+                    (party_id, pid),
+                )
+            counts["elected" if role == "member" else "deputies"] += 1
+    db.commit()
+    return dict(counts)
+
+
+def fetch_results(client) -> bytes:
+    return client.get(RESULTS_URL).content
+
+
+def read_results(path: Path) -> bytes:
+    return path.read_bytes()

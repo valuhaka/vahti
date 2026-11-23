@@ -2,6 +2,7 @@
 
     vahti-people update                 link ballots to people, derive seats (offline)
     vahti-people eduskunta [--all]      fetch the MP roster, then update
+    vahti-people aluevaalit [--file F]  county councillors and parties from the 2025 election
     vahti-people list [--org pirha] [--q name]
     vahti-people show <uuid | slug | eduskunta:1093>
     vahti-people merge <keep> <drop>    one human recorded as two people
@@ -103,6 +104,16 @@ def main(argv: list[str] | None = None) -> int:
         help="every MP since 1907, not only those with ballots in the database",
     )
     edu.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"))
+    av = sub.add_parser(
+        "aluevaalit",
+        help="county councillors and their parties from the 2025 county election results",
+    )
+    av.add_argument(
+        "--file",
+        type=Path,
+        help="av-2025_ehd_maa.csv(.zip) already downloaded; fetched from vaalit.fi without it",
+    )
+    av.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"))
     ls = sub.add_parser("list", help="list people")
     ls.add_argument("--org", help="organisation slug, e.g. pirha or eduskunta")
     ls.add_argument("--q", help="part of a name")
@@ -130,6 +141,20 @@ def main(argv: list[str] | None = None) -> int:
                 _print_stats(
                     "roster", people.import_eduskunta_members(client, db, only_known=not args.all)
                 )
+            _print_stats("people", people.update(db))
+        elif args.command == "aluevaalit":
+            from . import elections
+
+            # Link first, so councillors match the people their ballots made.
+            people.update(db)
+            if args.file:
+                data = elections.read_results(args.file)
+            else:
+                from .http import PoliteClient
+
+                with PoliteClient(args.contact) as client:
+                    data = elections.fetch_results(client)
+            _print_stats("election", elections.import_results(index, data))
             _print_stats("people", people.update(db))
         elif args.command == "list":
             return _list(db, args)

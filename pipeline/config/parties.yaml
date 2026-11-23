@@ -79,7 +79,8 @@ parties:
     abbreviation_fi: KD
     abbreviation_sv: KD
     aliases: [kd, kristillisdemokraatit, kristdemokraterna, kristillisdemokraattinen eduskuntaryhmä]
-    group_words: [kristillisdemokraattinen, kristillisdemokraattisen, kristdemokratiska, christian democrat]
+    group_words: [kristillisdemokraattinen, kristillisdemokraattisen, kristdemokratiska, christian democrat,
+                  christian democratic, christian democrats]
   - slug: liik
     name_fi: Liike Nyt
     name_sv: Rörelse Nu
@@ -104,6 +105,24 @@ parties:
     abbreviation_sv: SIN
     aliases: [sin, sininen tulevaisuus, siniset, sininen eduskuntaryhmä]
     group_words: [sinisten, sininen tulevaisuus, blue reform, bla framtid]
+  # One-person parliamentary groups. Eduskunta's ballots give their codes
+  # ('tv', 'erk'); without these entries the codes became parties of their
+  # own, and the roster's English group name a third one.
+  - slug: tv
+    name_fi: Eduskuntaryhmä Timo Vornanen
+    name_sv: Riksdagsgruppen Timo Vornanen
+    name_en: Parliamentary Group Timo Vornanen
+    abbreviation_fi: TV
+    abbreviation_sv: TV
+    aliases: [tv]
+    group_words: [timo vornanen]
+  - slug: erk
+    name_fi: Eduskuntaryhmään kuulumaton
+    name_sv: Utanför riksdagsgrupperna
+    name_en: Not in a parliamentary group
+    abbreviation_fi: ERK
+    abbreviation_sv: ERK
+    aliases: [erk]
   - slug: sit
     name_fi: Sitoutumaton
     name_sv: Obunden
