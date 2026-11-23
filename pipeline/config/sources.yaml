@@ -146,6 +146,7 @@ sources:
     platform: cloudnc
     base_url: https://pirha.cloudnc.fi
     body_name_fi: Aluevaltuusto
+    body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
     since: 2025-06-01

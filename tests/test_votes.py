@@ -660,3 +660,34 @@ def test_filter_terms_for_cloudnc_phrasing():
     assert "äänestystulokset" in terms and "äänestyksen tulos: N" in terms
     assert vote_terms("Aluevaltuutettu (ei-äänivaltuutettu) ilmoitti sidonnaisuudet.") == []
     assert vote_terms("TALOUS JA 2026") == []
+
+
+def test_ballot_names_lose_printed_roles():
+    from pipeline.votes import Ballot, clean_ballot_name
+
+    assert clean_ballot_name("puheenjohtaja Laiho") == "Laiho"
+    assert clean_ballot_name("2. varapuheenjohtaja  Rehn-Kivi") == "Rehn-Kivi"
+    assert clean_ballot_name("varajäsen Pulkkinen") == "Pulkkinen"
+    assert clean_ballot_name("vice ordförande Ek") == "Ek"
+    # Names that only look like roles stay.
+    assert clean_ballot_name("af Hällström") == "af Hällström"
+    assert clean_ballot_name("Jäsenmaa") == "Jäsenmaa"
+    assert clean_ballot_name("Puheenjohtaja") == "Puheenjohtaja"
+    assert Ballot(name="valtuutettu Petri Siuro", choice="no").name == "Petri Siuro"
+
+
+def test_combine_cleans_names_before_the_duplicate_check():
+    vote = {
+        "question": "q",
+        "yes_means": None,
+        "no_means": None,
+        "stated_counts": {"yes": 2, "no": None, "blank": None, "absent": None},
+        "source_quote": "2 JAA-ääntä",
+        "ballots": [
+            {"name": "puheenjohtaja Laiho", "choice": "yes"},
+            {"name": "Laiho", "choice": "yes"},
+        ],
+    }
+    [(v, problems, _)] = extract_votes.combine([(vote, "k")], "tulos 2 JAA-ääntä")
+    assert v["ballots"][0]["name"] == "Laiho"
+    assert "duplicate_name: Laiho" in problems

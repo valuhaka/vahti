@@ -182,7 +182,7 @@ ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></
 ${
   vote.status === 'needs_review' &&
   html`<p class="review">${t.needsReviewNote}${
-    vote.problems.length > 0 && html` ${t.problems}: <code>${vote.problems.join('; ')}</code>`
+    vote.problems.length > 0 && html` ${t.problems}: ${vote.problems.map((p) => problemText(p, locale)).join('; ')}.`
   }</p>`
 }
 ${vote.source_quote && html`<blockquote><span class="muted">${t.quote}:</span> ${vote.source_quote}</blockquote>`}

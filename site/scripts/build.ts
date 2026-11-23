@@ -187,7 +187,9 @@ export async function build(): Promise<void> {
   const source = data.overview
     ? `${data.regions.length} regions, ${data.meetings.length} meetings, ${itemCount} agenda items, ${data.votes.length} votes, ${data.people.length} people, ${listed.length} parties`
     : 'no database';
-  console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms -> ${DIST}`);
+  // Peak memory, so a build that grows towards the deploy runner's limit shows in the log.
+  const peak = Math.round(process.resourceUsage().maxRSS / 1024);
+  console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms, peak ${peak} MB -> ${DIST}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

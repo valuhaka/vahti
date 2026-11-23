@@ -14,27 +14,56 @@ export function getDictionary(locale: string | undefined): Dictionary {
 }
 
 /**
+ * English names of the bodies Vahti collects, by their Finnish name. The
+ * schema has no English column; organisations and parties keep their
+ * Finnish proper names in English (parties have `name_en`), but a body name
+ * such as "Täysistunto" is a common noun and reads as untranslated.
+ */
+const BODY_NAMES_EN: Record<string, string> = {
+  Täysistunto: 'Plenary session',
+  Aluevaltuusto: 'Regional council',
+  Kunnanvaltuusto: 'Municipal council',
+  Kaupunginvaltuusto: 'City council',
+};
+
+/**
  * Pick the right language from a row with `name_fi` / `name_sv` columns
  * (organisation, body, party). English has no column in the schema, so it
- * uses Finnish. Swedish falls back to Finnish when the Swedish name is
- * missing.
+ * uses Finnish, except for the body names above. Swedish falls back to
+ * Finnish when the Swedish name is missing.
  */
 export function localisedName(
   row: { name_fi: string; name_sv?: string | null },
   locale: Locale,
 ): string {
   if (locale === 'sv' && row.name_sv) return row.name_sv;
+  if (locale === 'en') return BODY_NAMES_EN[row.name_fi] ?? row.name_fi;
   return row.name_fi;
 }
 
+/*
+ * One formatter per locale, made once. An Intl formatter holds ICU memory
+ * outside the JavaScript heap, and making a new one per call left the
+ * garbage collector unaware of it: a build of every person page (tens of
+ * thousands of dates) grew past the deploy runner's memory and was killed.
+ */
+const dateFormats = new Map<Locale, Intl.DateTimeFormat>();
+const numberFormats = new Map<Locale, Intl.NumberFormat>();
+
 export function formatDate(isoDate: string, locale: Locale): string {
-  const date = new Date(`${isoDate.slice(0, 10)}T00:00:00Z`);
-  return new Intl.DateTimeFormat(LOCALE_TAGS[locale], {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(date);
+  let format = dateFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(LOCALE_TAGS[locale], { dateStyle: 'medium', timeZone: 'UTC' });
+    dateFormats.set(locale, format);
+  }
+  return format.format(new Date(`${isoDate.slice(0, 10)}T00:00:00Z`));
 }
 
 export function formatNumber(value: number, locale: Locale): string {
-  return new Intl.NumberFormat(LOCALE_TAGS[locale]).format(value);
+  let format = numberFormats.get(locale);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALE_TAGS[locale]);
+    numberFormats.set(locale, format);
+  }
+  return format.format(value);
 }

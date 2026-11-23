@@ -70,7 +70,7 @@ from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
 from .raw_store import SCHEMA as RAW_SCHEMA
 from .raw_store import migrate
 from .vote_schema import OutputError, check_vote, parse_output, schema_sha
-from .votes import Ballot, Vote, save_vote
+from .votes import Ballot, Vote, clean_ballot_name, save_vote
 
 log = logging.getLogger(__name__)
 
@@ -425,6 +425,10 @@ def combine(found: Iterable[tuple[dict, str]], text: str) -> list[tuple[dict, li
         if quote and quote in seen:
             continue
         seen.add(quote)
+        # Names without a printed role ("puheenjohtaja Laiho"), before the
+        # duplicate-name check sees them.
+        for b in v["ballots"]:
+            b["name"] = clean_ballot_name(b["name"])
         out.append((v, check_vote(v, text), key))
     return out
 

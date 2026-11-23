@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { LOCALES, dictionaries, formatDate, getDictionary, localisedName } from '../src/i18n/index.ts';
+import { LOCALES, dictionaries, formatDate, formatNumber, getDictionary, localisedName } from '../src/i18n/index.ts';
 
 /** Every leaf path of a nested string dictionary, e.g. "votes.yes". */
 function keys(obj: object, prefix = ''): string[] {
@@ -38,8 +38,17 @@ describe('helpers', () => {
     const row = { name_fi: 'Aluevaltuusto', name_sv: 'Välfärdsområdesfullmäktige' };
     assert.equal(localisedName(row, 'fi'), 'Aluevaltuusto');
     assert.equal(localisedName(row, 'sv'), 'Välfärdsområdesfullmäktige');
-    assert.equal(localisedName(row, 'en'), 'Aluevaltuusto');
+    // English translates the known body names and keeps proper names in Finnish.
+    assert.equal(localisedName(row, 'en'), 'Regional council');
+    assert.equal(localisedName({ name_fi: 'Täysistunto', name_sv: 'Plenum' }, 'en'), 'Plenary session');
+    assert.equal(localisedName({ name_fi: 'Pirkanmaan hyvinvointialue' }, 'en'), 'Pirkanmaan hyvinvointialue');
     assert.equal(localisedName({ name_fi: 'Aluevaltuusto', name_sv: null }, 'sv'), 'Aluevaltuusto');
+  });
+
+  it('formats the same date and number again after many calls', () => {
+    for (let i = 0; i < 1000; i++) formatDate('2026-11-02', 'fi');
+    assert.equal(formatDate('2026-11-02', 'fi'), '2.11.2026');
+    assert.equal(formatNumber(2797, 'fi'), '2\u00a0797');
   });
 
   it('formats dates per locale', () => {
