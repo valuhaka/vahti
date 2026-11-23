@@ -444,10 +444,9 @@ Kainuu meeting list was seen directly.
 | Platform | Counties | State |
 |---|---|---|
 | CloudNC | Itä-Uusimaa, Keski-Uusimaa, Vantaa-Kerava, Satakunta, Pirkanmaa, Pohjois-Pohjanmaa, Kainuu | Existing adapter; body path `/fi-FI/Toimielimet/Aluevaltuusto` on every site (Kainuu checked) |
-| Dynasty 10 | Länsi-Uusimaa, Kanta-Häme (id 9), Etelä-Savo (3), Pohjois-Savo (1), Pohjois-Karjala (550, under `/VateJulk/`, plain http), Keski-Suomi (7), Pohjanmaa (11), Keski-Pohjanmaa (9314) | Existing adapter; ids read from each site's body list |
-| Tweb (Triplan) | Varsinais-Suomi, Kymenlaakso, Etelä-Pohjanmaa, Lappi | New adapter `pipeline/adapters/tweb.py`, written from Tweb's URL scheme with hand-written fixtures. **Unverified** |
+| Dynasty 10 | Länsi-Uusimaa, Kanta-Häme (id 9), Etelä-Savo (3), Pohjois-Savo (1), Pohjois-Karjala (550, under `/VateJulk/`, https), Keski-Suomi (7), Pohjanmaa (11), Keski-Pohjanmaa (9314) | Existing adapter; ids read from each site's body list |
+| Tweb (Triplan) | Varsinais-Suomi, Kymenlaakso, Etelä-Pohjanmaa, Lappi, Päijät-Häme (phhyky-julkaisu.tweb.fi) | New adapter `pipeline/adapters/tweb.py`, written from Tweb's URL scheme with hand-written fixtures. **Unverified** |
 | M-Files | Etelä-Karjala (mfiles.ekhva.fi) | `enabled: false`; no adapter |
-| Not found | Päijät-Häme | `enabled: false`; the county site does not say where minutes are |
 
 - **Body lookup by name.** A Dynasty `body_path` without `page=meetings&id=`,
   an empty CloudNC `body_path` and any Tweb source without one make the
@@ -481,8 +480,21 @@ Things to check on the first run:
   the sites'; `make smoke counties` shows `RobotsDisallowed` if a site
   disallows us.
 
-Next: M-Files adapter for Etelä-Karjala and finding Päijät-Häme's
-publication system, both once someone can look at the live pages.
+Cloud dry-run, 23 November 2026 (`make smoke counties` from the cloud
+sandbox, with the council hosts allowed in its network policy): 14 of 21
+OK (every CloudNC and Dynasty council), Etelä-Karjala TODO (M-Files), and
+every Tweb council failed because the hosts' firewall rejects the cloud
+address: Varsinais-Suomi, Kymenlaakso and Etelä-Pohjanmaa reset the TLS
+connection, and Lappi answers with an F5 "Request Rejected" page, which the
+adapter now reports as such instead of "no body named Aluevaltuusto".
+Pohjois-Karjala failed only because the cloud proxy carries https, not
+http; its site answers over https, so the row now uses that. Päijät-Häme
+was found to publish on Tweb at phhyky-julkaisu.tweb.fi (linked from its
+council page) and is now enabled. The Tweb councils still need a run
+from a Finnish home or office network (`make smoke counties`).
+
+Next: run the Tweb councils from a local machine and save real pages into
+`tests/fixtures/tweb/`; M-Files adapter for Etelä-Karjala.
 
 ## Deployment: Cloudflare and Supabase (in review)
 
