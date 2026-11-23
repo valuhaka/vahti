@@ -61,6 +61,9 @@ def test_sources_config_has_all_regions():
     assert edu.platform in IMPORTERS and edu.org_kind == "parliament"
     for s in sources.values():
         assert s.org.replace("-", "").isalnum() and s.org == s.org.lower()
+        # Swedish pages fall back to Finnish without these (Pirha's council
+        # was shown as "Aluevaltuusto" on /sv/).
+        assert s.org_name_sv and s.body_name_sv, s
 
 
 def test_unknown_platform_is_rejected(tmp_path):

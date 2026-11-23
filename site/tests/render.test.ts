@@ -210,7 +210,7 @@ describe('meetings', () => {
     const review: VoteSummary = { ...vote, status: 'needs_review', problems: ['count_mismatch: yes stated 45, ballots tally 2'] };
     const page = renderMeeting('en', { meeting, items, votes: [review], ballots: [] });
     assert.match(page, /<span class="badge">To check<\/span>/);
-    assert.match(page, /Check: <code>count_mismatch: yes stated 45, ballots tally 2<\/code>/);
+    assert.match(page, /Check: Yes: 45 stated, 2 named ballots\./);
     assert.match(page, /The minutes list no named ballots\./);
   });
 

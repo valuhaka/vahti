@@ -57,6 +57,7 @@ from urllib.parse import urlencode
 import yaml
 
 from .db import Connection
+from .votes import clean_ballot_name
 
 log = logging.getLogger(__name__)
 
@@ -755,6 +756,66 @@ def apply_overrides(db: Connection, path: Path = PEOPLE_YAML) -> dict[str, int]:
     return dict(counts)
 
 
+def clean_role_names(db: Connection) -> dict[str, int]:
+    """Take a printed role out of stored council ballot names ("puheenjohtaja
+    Laiho" -> "Laiho", see ``votes.clean_ballot_name``) and unlink those
+    ballots, so linking finds or makes the right person. Votes stored before
+    names were cleaned at extraction need this once; afterwards it finds
+    nothing. A cleaned name that another ballot of the same vote already has
+    is left as it is (the vote is flagged for its duplicate anyway)."""
+    rows = db.execute(
+        "SELECT id, vote_id, name FROM ballot WHERE person_external_id IS NULL"
+    ).fetchall()
+    fixed = 0
+    for ballot_id, vote_id, name in rows:
+        clean = clean_ballot_name(name)
+        if clean == name:
+            continue
+        taken = db.execute(
+            "SELECT 1 FROM ballot WHERE vote_id = ? AND name = ?", (vote_id, clean)
+        ).fetchone()
+        if taken:
+            continue
+        db.execute(
+            "UPDATE ballot SET name = ?, person_id = NULL, match = NULL WHERE id = ?",
+            (clean, ballot_id),
+        )
+        fixed += 1
+    # A person made from such a name would take the cleaned ballots back by
+    # family name; unlink it so drop_unused removes it and linking starts over.
+    for pid, shown in db.execute(
+        "SELECT id, display_name FROM person WHERE source = 'ballot'"
+    ).fetchall():
+        if clean_ballot_name(shown) != shown:
+            db.execute(
+                "UPDATE ballot SET person_id = NULL, match = NULL WHERE person_id = ?", (pid,)
+            )
+            db.execute("DELETE FROM person_name WHERE person_id = ?", (pid,))
+            db.execute("DELETE FROM person_identifier WHERE person_id = ?", (pid,))
+    return {"ballot_names_cleaned": fixed} if fixed else {}
+
+
+def drop_unused(db: Connection) -> dict[str, int]:
+    """Delete people first seen in minutes (source 'ballot') that no ballot
+    points to any more, e.g. "puheenjohtaja Laiho" after the role was taken
+    out of the ballot name and the ballot linked to Laiho. People from the
+    Eduskunta roster or people.yaml stay."""
+    ids = [
+        r[0]
+        for r in db.execute(
+            "SELECT p.id FROM person p WHERE p.source = 'ballot'"
+            " AND NOT EXISTS (SELECT 1 FROM ballot b WHERE b.person_id = p.id)"
+        ).fetchall()
+    ]
+    for pid in ids:
+        for table in (
+            "person_name", "person_identifier", "membership", "party_membership", "person_link"
+        ):  # fmt: skip
+            db.execute(f"DELETE FROM {table} WHERE person_id = ?", (pid,))
+        db.execute("DELETE FROM person WHERE id = ?", (pid,))
+    return {"people_dropped": len(ids)} if ids else {}
+
+
 def update(db: Connection) -> dict[str, int]:
     """Link every unlinked ballot to a person and rebuild what is derived
     from ballots. Offline and idempotent. Commits."""
@@ -764,10 +825,12 @@ def update(db: Connection) -> dict[str, int]:
     if folded:
         stats["parties_folded"] = folded
     for part in (
+        clean_role_names(db),
         link_eduskunta_ballots(db, parties),
         link_council_ballots(db, parties),
         # After linking, so same_as can join a person first seen in this run.
         apply_overrides(db),
+        drop_unused(db),
         derive_from_ballots(db, parties),
     ):
         for k, v in part.items():
