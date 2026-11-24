@@ -5,6 +5,7 @@ import { levelOf } from '../src/levels.ts';
 import { PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
+import { renderLanding } from '../src/render/landing.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
@@ -83,35 +84,33 @@ describe('html', () => {
 });
 
 describe('renderHome', () => {
+  const county = { kind: 'level', level: 'county' } as const;
+
   it('sets the language and marks the current locale', () => {
-    const page = renderHome('sv', { overview, votes: [], meetings: [], regions: [] });
+    const page = renderHome('sv', { overview, votes: [], meetings: [], regions: [pirha] }, county);
     assert.match(page, /<html lang="sv-FI">/);
-    assert.match(page, /href="\/sv\/"[^>]*aria-current="page"><span aria-hidden="true">SV<\/span><span class="sr-only">Svenska<\/span>/);
+    assert.match(page, /href="\/sv\/wellbeing-counties\/"[^>]*aria-current="page"><span aria-hidden="true">SV<\/span><span class="sr-only">Svenska<\/span>/);
     assert.match(page, /Inga omröstningsresultat har publicerats ännu\./);
   });
 
   it('shows the no-database message when the store is unreachable', () => {
-    const page = renderHome('en', { overview: null, votes: [], meetings: [], regions: [] });
+    const page = renderHome('en', { overview: null, votes: [], meetings: [], regions: [pirha] }, county);
     assert.match(page, /Could not connect to the database/);
     assert.doesNotMatch(page, /stats-heading/);
   });
 
-  it('renders votes as escaped cards with localised names', () => {
-    const page = renderHome('sv', { overview, votes: [vote], meetings: [], regions: [] });
+  it('renders votes as an escaped table with localised names', () => {
+    const page = renderHome('sv', { overview, votes: [vote], meetings: [], regions: [pirha] }, county);
     assert.match(page, /Talousarvio &lt;2026&gt;/);
     assert.match(page, /Välfärdsområdesfullmäktige/);
-    // One item per vote, linking to the vote on the meeting page, with one quiet line under it.
-    assert.match(page, /<li class="vote-card">/);
-    assert.match(page, /href="\/sv\/meetings\/7\/#v1">§ 104 Talousarvio/);
-    // The yes / no tally, the winning side in bold; no bar.
-    assert.match(page, /<span class="tally"><strong>Ja 45<\/strong> – Nej 30<\/span>/);
-    assert.doesNotMatch(page, /result-bar|bar-yes/);
+    assert.match(page, /<table class="sortable vote-table">/);
+    assert.match(page, /href="\/sv\/meetings\/7\/#v1"/);
     assert.doesNotMatch(page, /class="badge"/);
   });
 
   it('marks votes that failed a check', () => {
     const review: VoteSummary = { ...vote, status: 'needs_review', problems: ['quote_not_found'] };
-    const page = renderHome('fi', { overview, votes: [review], meetings: [], regions: [] });
+    const page = renderHome('fi', { overview, votes: [review], meetings: [], regions: [pirha] }, county);
     assert.match(page, /<span class="badge">Tarkistettava<\/span>/);
   });
 });
@@ -169,12 +168,9 @@ describe('meetings', () => {
     assert.match(page, /table-sort\.js/);
   });
 
-  it('keeps meetings off the front page, and lists every one on a level page', () => {
+  it('lists every meeting on a level page', () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ ...meeting, id: 100 + i }));
     const data = { overview, votes: [], meetings: many, regions: [pirha] };
-    const home = renderHome('fi', data);
-    assert.doesNotMatch(home, /href="\/meetings\/1\d\d\/"/);
-    assert.doesNotMatch(home, /id="meetings"/);
     const level = renderHome('fi', data, { kind: 'level', level: 'county' });
     assert.equal(level.match(/href="\/meetings\/1\d\d\/"/g)?.length, 12);
   });
@@ -260,7 +256,7 @@ describe('meetings', () => {
 
 describe('layout', () => {
   it('has the theme toggle, hidden until the script shows it, with labels in the page language', () => {
-    const page = renderHome('sv', { overview: null, votes: [], meetings: [], regions: [] });
+    const page = renderLanding('sv');
     assert.match(page, /<button type="button" id="theme-toggle" class="text-btn" hidden data-to-dark="Mörkt läge" data-to-light="Ljust läge">/);
     assert.match(page, /<script type="module" src="\/assets\/theme.js">/);
     assert.match(page, /classList.add\('night-mode'\)/);
@@ -271,33 +267,23 @@ describe('hero and regions', () => {
   const other: MeetingSummary = { ...meeting, id: 8, organisation_slug: 'tampere', items: 5, vote_candidates: 4 };
   const tampere: Region = { slug: 'tampere', name_fi: 'Tampere', name_sv: 'Tammerfors', kind: 'municipality' };
 
-  it('puts the two finders, area and representative, above the lists', () => {
-    const page = renderHome('fi', { overview, votes: [], meetings: [meeting], regions: [pirha] });
+  it('has no breadcrumbs on the front page, where the name links home', () => {
+    const page = renderLanding('fi');
     assert.match(page, /<h1 id="hero-heading">Miten päättäjäsi äänestävät\?<\/h1>/);
-    assert.ok(page.indexOf('class="finders"') < page.indexOf('id="votes"'));
-    assert.match(page, /<label for="region">Oma alue<\/label>/);
-    assert.match(page, /<form class="finder" role="search" method="get" action="\/person\/">\n<label for="person-q">Oma edustaja<\/label>/);
-    assert.match(page, /<input type="search" id="person-q" name="q"/);
     // The name links home; the menu has no separate front page entry.
     assert.match(page, /<a class="brand" href="\/">Vahti<\/a>/);
     assert.doesNotMatch(page, />Etusivu</);
     assert.doesNotMatch(page, /class="breadcrumbs"/);
   });
 
-  it('offers only the one region, selected, while there is one', () => {
-    const page = renderHome('sv', { overview, votes: [], meetings: [meeting], regions: [pirha] });
-    assert.match(page, /<label for="region">Ditt område<\/label>/);
-    assert.match(page, /<option value="\/sv\/pirha\/" selected>Birkalands välfärdsområde<\/option>/);
-    assert.doesNotMatch(page, /Välj i listan/);
-    assert.match(page, /region-select\.js/);
+  it('has no drop-down on a level with one region', () => {
+    const page = renderHome('sv', { overview, votes: [], meetings: [meeting], regions: [pirha] }, { kind: 'level', level: 'county' });
+    assert.doesNotMatch(page, /<select/);
+    assert.doesNotMatch(page, /region-select\.js/);
   });
 
-  it('starts the area finder on a prompt once there are more, and filters a region page', () => {
+  it('filters a region page', () => {
     const data = { overview, votes: [], meetings: [meeting, other], regions: [pirha, tampere] };
-    const home = renderHome('fi', data);
-    assert.match(home, /<option value="" selected>Valitse listasta<\/option>/);
-    assert.doesNotMatch(home, /<a href="">/);
-
     const page = renderHome('fi', data, { kind: 'region', region: tampere });
     assert.match(page, /<h1 id="hero-heading">Tampere<\/h1>/);
     // No subtitles: the breadcrumbs say which level the region is on.
@@ -337,7 +323,7 @@ describe('levels', () => {
   });
 
   it('puts the levels in the main menu in every language', () => {
-    const fi = renderHome('fi', data);
+    const fi = renderLanding('fi');
     const menu = fi.slice(fi.indexOf('class="main-nav"'), fi.indexOf('</nav>', fi.indexOf('class="main-nav"')));
     assert.match(menu, /<a href="\/parliament\/">Eduskunta<\/a>/);
     assert.match(menu, /<a href="\/wellbeing-counties\/">Hyvinvointialueet<\/a>/);
@@ -347,19 +333,10 @@ describe('levels', () => {
     // No level cards: the menu is the one way to the levels.
     assert.doesNotMatch(fi, /level-card/);
 
-    const sv = renderHome('sv', data);
+    const sv = renderLanding('sv');
     assert.match(sv, /<a href="\/sv\/wellbeing-counties\/">Välfärdsområden<\/a>/);
-    const en = renderHome('en', data);
+    const en = renderLanding('en');
     assert.match(en, /<a href="\/en\/parliament\/">Parliament<\/a>/);
-  });
-
-  it('groups the area finder by level, without Eduskunta', () => {
-    const page = renderHome('fi', data);
-    assert.match(page, /<option value="" selected>Valitse listasta<\/option>/);
-    // One group needs no heading; Eduskunta is not an area.
-    assert.match(page, /<option value="\/luvn\/">Länsi-Uudenmaan hyvinvointialue<\/option>/);
-    assert.doesNotMatch(page, /<option value="\/eduskunta\/"/);
-    assert.doesNotMatch(page, /<optgroup/);
   });
 
   it('filters a level page and its drop-down to that level', () => {

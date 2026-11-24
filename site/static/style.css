@@ -366,32 +366,11 @@ main > .crumb-bar + * {
   margin-bottom: 32px;
 }
 
-.finders {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 24px 48px;
-}
-
-.finder {
-  margin: 0;
-}
-
-.finder label,
 .region-select label {
   display: block;
   margin: 0 0 6px 0;
   color: var(--muted);
   font-size: 15px;
-}
-
-.search-row {
-  display: flex;
-  gap: 8px;
-}
-
-.search-row input {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 input[type='search'],

@@ -25,7 +25,6 @@ export const fi = {
   },
   region: {
     label: 'Valitse alue',
-    placeholder: 'Valitse listasta',
   },
   levels: {
     label: 'Taso',
@@ -50,16 +49,6 @@ export const fi = {
   },
   home: {
     title: 'Miten päättäjäsi äänestävät?',
-    intro:
-      'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset yhteen paikkaan. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan.',
-    areaHeading: 'Oma alue',
-    areaText: 'Valitse hyvinvointialue tai kunta, niin näet sen viimeisimmät äänestykset.',
-    personHeading: 'Oma edustaja',
-    personText:
-      'Hae kansanedustajaa tai valtuutettua nimellä ja katso, miten hän on äänestänyt.',
-    personLabel: 'Edustajan nimi',
-    search: 'Hae',
-    browsePeople: 'Selaa kaikkia edustajia',
   },
   landing: {
     peopleDesc: 'Kansanedustajat ja valtuutetut: tehtävät, puolue ja jokainen ääni.',

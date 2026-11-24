@@ -22,7 +22,6 @@ export const en: Dictionary = {
   },
   region: {
     label: 'Choose an area',
-    placeholder: 'Choose from the list',
   },
   levels: {
     label: 'Level',
@@ -47,16 +46,6 @@ export const en: Dictionary = {
   },
   home: {
     title: 'How do your representatives vote?',
-    intro:
-      'Vahti brings the votes of Parliament, wellbeing services counties and municipalities together in one place. Every result links to the original minutes.',
-    areaHeading: 'Your area',
-    areaText: 'Pick a wellbeing services county or a municipality to see its latest votes.',
-    personHeading: 'Your representative',
-    personText:
-      'Search for an MP or a councillor by name and see how they have voted.',
-    personLabel: 'Representative\'s name',
-    search: 'Search',
-    browsePeople: 'Browse all representatives',
   },
   landing: {
     peopleDesc: 'MPs and councillors: their roles, party and every vote.',
