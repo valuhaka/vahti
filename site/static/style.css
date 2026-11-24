@@ -692,7 +692,7 @@ main > .about-layout {
     position: static;
     display: inline-block;
     min-width: min(100%, 260px);
-    margin-bottom: 8px;
+    margin-bottom: 24px;
   }
 }
 
@@ -1219,7 +1219,9 @@ main > .hero {
   align-items: center;
   justify-content: center;
   gap: 8px 12px;
-  margin: 0 0 16px 0;
+  /* Only the bottom margin: a form straight in <main> keeps its auto side margins and stays centred. */
+  margin-top: 0;
+  margin-bottom: 16px;
   font-size: 16px;
 }
 
@@ -1234,6 +1236,7 @@ main > .hero {
 
 .vote-filters select {
   width: auto;
+  max-width: 100%;
   flex: 0 1 auto;
 }
 
