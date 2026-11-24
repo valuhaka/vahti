@@ -25,7 +25,8 @@ dist/
   about/              how the data is fetched, and the county sources table
   sv/index.html       Swedish
   en/index.html       English
-  parliament/, wellbeing-counties/, municipalities/
+  parliament/, hyvinvointialueet/, kunnat/
+  _redirects          the levels' old addresses (/wellbeing-counties/, /municipalities/) to the new
                       one page per level (and under sv/, en/)
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
   meetings/{id}/      one page per meeting (and under sv/, en/)
@@ -102,12 +103,12 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | The front page: the question and five cards, no data. Eduskunta, Hyvinvointialueet and Kunnat on the first row, Puolueet and Edustajat on the second (`src/render/landing.ts`) |
-| `/about/` | How the data is fetched and checked, then a table of the wellbeing counties' sources (county, system, link, since, meetings stored, whether it is collected). The table is read from `../pipeline/config/sources.yaml` at build time (`src/sources.ts`), so it follows the config; a disabled source shows robots.txt or "not supported yet" from its note and whether `pipeline/adapters/<platform>.py` exists. The deploy workflow also runs when that file changes |
-| `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts on one line and a region drop-down, then its 10 latest votes and every meeting. A level with no regions yet says its data is coming |
-| `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
+| `/` | The front page: the question and five cards, no data, in the middle of the window. Eduskunta, Hyvinvointialueet and Kunnat on the first row, Puolueet and Edustajat on the second (`src/render/landing.ts`). Each card is its title over a picture: Eduskunta's emblem and the 2023 seating plan from Wikimedia Commons (local copies in `static/lander/` once `make site images` has fetched them, else linked from Commons), line drawings for the two council levels, and the parties in Eduskunta in seating order (logos from `static/party-logos/<slug>.svg`, else a tile in the party's colour) |
+| `/about/` | Three parts with a contents box top left: the author, the data (how it is fetched and checked, then a table of the wellbeing counties' sources (county, system, link, since, meetings stored, whether it is collected). The table is read from `../pipeline/config/sources.yaml` at build time (`src/sources.ts`), so it follows the config; a disabled source shows robots.txt or "not supported yet" from its note and whether `pipeline/adapters/<platform>.py` exists. The deploy workflow also runs when that file changes), and the ranking (how interestingness is worked out) |
+| `/parliament/`, `/hyvinvointialueet/`, `/kunnat/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): a heading with its meeting and vote counts on one line and a region drop-down, then its votes (the 200 most interesting, by interestingness) and every meeting, each a table folded shut under its heading. A level with no regions yet says its data is coming |
+| `/{region}/` | The same page for one region (organisation), e.g. `/pirha/` |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
-| `/party/`, `/party/{slug}/` | Parties. The index is one sortable table: party, members, votes and cohesion (share of present ballots that went with the party's majority). A party's page has its name and abbreviation, those three figures, its people in Eduskunta and each council (one table per organisation), then its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"). Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
+| `/party/`, `/party/{slug}/` | Parties. The index is one sortable table: party, and how many representatives it has in Eduskunta, in the hyvinvointialue councils and in the municipal councils (current seats; councillors' parties from the 2025 county election import). A party's page has its name and abbreviation, those three counts, its votes and cohesion (share of present ballots that went with the party's majority), its people in Eduskunta and each council (one table per organisation), then its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"). Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
 | `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, a table of how each party voted, and every named ballot in a sortable table of member, party, vote and "against party"; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
@@ -133,6 +134,17 @@ party membership on the day, else their current party. A printed party
 that matches no row is shown as printed, without a link. The party's
 majority in a vote is its most common choice, absent left out; a ballot
 that differs from it is marked "against party".
+
+## Interestingness
+
+`src/interest.ts` gives every vote a score from 0 to 100, the default
+order of the votes table on the level and region pages:
+`100 × (0.45 × close + 0.25 × split + 0.30 × new)`. *close* is
+1 − |yes − no| / (yes + no); *split* is the share of present ballots against
+their party's majority, ×5 and capped at 1; *new* halves every 90 days back
+from the newest vote and is divided by √k when one agenda item had k votes.
+The About page explains it in words (section `#ranking`); the column's name
+links there. Change the two together.
 
 ## Regions
 
@@ -165,7 +177,8 @@ Quiet and plain, with the type and colours of suomi.fi: Source Sans 3
 grey for secondary text and the suomi.fi blue for links only. The page is
 white; things are separated by space and thin rules, never by boxes,
 shadows or tinted panels. The header is one line: the name (which links
-home), the menu, and small language and day / night links.
+home), the menu (the three levels, representatives, parties, About), the
+language links and a moon / sun button for night mode.
 
 A page shows few things at once. Headings stand alone, with no subtitle or
 intro under them. A vote in a list is its item, linked, and one line with

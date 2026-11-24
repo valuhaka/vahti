@@ -2,6 +2,10 @@
  * Click a column header of a `table.sortable` to sort its rows; click again
  * to reverse. Cells sort by their `data-sort` value when present, otherwise
  * by text. Without JavaScript the table simply stays in its built order.
+ *
+ * A header marked `data-link` (its value: the sort button's label) holds a link (e.g. to its explanation on the
+ * About page): the link stays as it is and a small arrow button after it
+ * sorts. A header built with `aria-sort` says the order the rows come in.
  */
 
 type Direction = 'ascending' | 'descending';
@@ -29,8 +33,14 @@ function enhance(table: HTMLTableElement): void {
   headers.forEach((th, column) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.append(...Array.from(th.childNodes));
-    th.append(button);
+    if (th.hasAttribute('data-link')) {
+      button.className = 'sort-only';
+      button.setAttribute('aria-label', th.dataset.link ?? '');
+      th.append(' ', button);
+    } else {
+      button.append(...Array.from(th.childNodes));
+      th.append(button);
+    }
     button.addEventListener('click', () => {
       const direction: Direction = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
       headers.forEach((h) => h.removeAttribute('aria-sort'));
