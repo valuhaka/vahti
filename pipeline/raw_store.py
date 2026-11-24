@@ -132,7 +132,9 @@ CREATE TABLE IF NOT EXISTS document (
   UNIQUE (meeting_id, source_url, sha256)
 );
 CREATE INDEX IF NOT EXISTS document_queue ON document(extracted_at) WHERE extracted_at IS NULL;
-CREATE INDEX IF NOT EXISTS document_url ON document(source_url);
+-- document_url (source_url alone) was dropped: every lookup also gives
+-- meeting_id, which the UNIQUE index above covers.
+DROP INDEX IF EXISTS document_url;
 -- Build step 2 (pipeline/extract_text.py, split_items.py, filter_votes.py).
 -- One row per page; HTML and DOCX are a single page 1.
 CREATE TABLE IF NOT EXISTS document_text (

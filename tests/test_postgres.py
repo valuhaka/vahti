@@ -138,6 +138,23 @@ def test_import_refuses_a_full_target_unless_replace(store, pg_url, monkeypatch,
 
 
 @needs_pg
+def test_size_lists_every_table_and_text_kind(store, pg_url, monkeypatch, capsys):  # noqa: F811
+    tmp_path, _ = store
+    monkeypatch.setenv("VAHTI_DATABASE_URL", pg_url)
+    assert db_main(["import", str(tmp_path / "vahti.sqlite")]) == 0
+    capsys.readouterr()
+    assert db_main(["size"]) == 0
+    out = capsys.readouterr().out
+    for table in TABLES:
+        assert f"\n{table} " in out
+    assert "Stored text by kind" in out
+    pg = dbmod.connect_postgres(pg_url)
+    indexes = {r[0] for r in pg.execute("SELECT indexname FROM pg_indexes").fetchall()}
+    assert not {"ballot_vote", "document_url"} & indexes
+    pg.close()
+
+
+@needs_pg
 def test_nul_bytes_are_dropped(pg_url):
     pg = dbmod.connect_postgres(pg_url)
     pg.execute(
