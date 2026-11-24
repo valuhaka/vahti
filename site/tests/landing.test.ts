@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { renderAbout } from '../src/render/about.ts';
+import { renderLanding } from '../src/render/landing.ts';
+import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
+import { loadCountySources, parseCountySources } from '../src/sources.ts';
+
+const REPO = new URL('../..', import.meta.url).pathname;
+
+describe('front page', () => {
+  it('is five cards in order, with no data', () => {
+    const page = renderLanding('fi');
+    const hrefs = [...page.matchAll(/<a class="landing-card" href="([^"]+)">/g)].map((m) => m[1]);
+    assert.deepEqual(hrefs, ['/parliament/', '/wellbeing-counties/', '/municipalities/', '/party/', '/person/']);
+    assert.doesNotMatch(page, /id="votes"|<select|<table/);
+  });
+
+  it('links within its language', () => {
+    const page = renderLanding('sv');
+    assert.match(page, /href="\/sv\/party\/"/);
+    assert.match(page, /Riksdagen/);
+  });
+});
+
+describe('footer', () => {
+  it('links to the About page and the repository in every language', () => {
+    assert.match(renderLanding('fi'), /<p>Käytämme avointa dataa\. <a href="\/about\/">Lue lisää\.<\/a><\/p>/);
+    assert.match(renderLanding('sv'), /<p>Vi använder öppna data\. <a href="\/sv\/about\/">Läs mer\.<\/a><\/p>/);
+    const en = renderLanding('en');
+    assert.match(en, /<p>We use open data\. <a href="\/en\/about\/">Read more\.<\/a><\/p>/);
+    assert.match(en, /<a class="repo-link" href="https:\/\/github\.com\/valuhaka\/vahti"[^>]*>valuhaka\/vahti <svg class="github-mark"/);
+  });
+});
+
+describe('sources', () => {
+  const yaml = `sources:
+  # a comment
+  - id: a-aluevaltuusto
+    org: a
+    org_name_fi: A:n hyvinvointialue
+    org_name_sv: A välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://a.cloudnc.fi/
+    body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2025-06-01
+  - id: b-aluevaltuusto
+    org: b
+    org_name_fi: B:n hyvinvointialue
+    org_kind: county
+    platform: tweb
+    base_url: https://b.tweb.fi:8443
+    since: 2025-06-01
+    enabled: false
+    note: robots.txt on b.tweb.fi disallows every crawler
+  - id: c-aluevaltuusto
+    org: c
+    org_name_fi: C:n hyvinvointialue
+    org_kind: county
+    platform: mfiles
+    base_url: https://mfiles.c.fi
+    enabled: false
+    note: M-Files has no adapter yet
+  - id: eduskunta-taysistunto
+    org: eduskunta
+    org_name_fi: Eduskunta
+    org_kind: parliament
+    platform: eduskunta
+    base_url: https://avoindata.eduskunta.fi
+`;
+
+  it('keeps the counties in file order with their status', () => {
+    const rows = parseCountySources(yaml, (p) => p !== 'mfiles');
+    assert.deepEqual(
+      rows.map((r) => [r.org, r.status, r.url, r.since]),
+      [
+        ['a', 'collected', 'https://a.cloudnc.fi/fi-FI/Toimielimet/Aluevaltuusto', '2025-06-01'],
+        ['b', 'robots', 'https://b.tweb.fi:8443', '2025-06-01'],
+        ['c', 'unsupported', 'https://mfiles.c.fi', null],
+      ],
+    );
+  });
+
+  it('reads all 21 counties from the repository', () => {
+    const rows = loadCountySources(REPO);
+    assert.ok(rows);
+    assert.equal(rows.length, 21);
+    assert.ok(readFileSync(`${REPO}pipeline/config/sources.yaml`, 'utf8').includes(rows[0]!.id));
+  });
+
+  it('tabulates them on the About page', () => {
+    const counties = parseCountySources(yaml, (p) => p !== 'mfiles');
+    const page = renderAbout('fi', { counties, meetings: new Map([['a', 7]]), regions: new Set(['a']) });
+    assert.match(page, /<td><a href="\/a\/">A:n hyvinvointialue<\/a><\/td>/);
+    assert.match(page, /<a href="https:\/\/b\.tweb\.fi:8443" rel="external">b\.tweb\.fi:8443<\/a>/);
+    assert.match(page, /<td class="num" data-sort="7">7<\/td>/);
+    assert.match(page, /Sivusto kieltää haun \(robots\.txt\)/);
+    assert.match(page, /Järjestelmää ei vielä tueta/);
+    assert.match(renderAbout('sv', { counties, meetings: null, regions: new Set() }), /A välfärdsområde/);
+  });
+
+  it('builds without the table when the file is missing', () => {
+    const page = renderAbout('en', { counties: null, meetings: null, regions: new Set() });
+    assert.doesNotMatch(page, /<table/);
+    assert.match(page, /About Vahti/);
+  });
+
+  it('reserves the about segment', () => {
+    assert.ok(RESERVED_SEGMENTS.includes('about'));
+  });
+});

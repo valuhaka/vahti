@@ -17,6 +17,7 @@ export const fi = {
     breadcrumbs: 'Murupolku',
     people: 'Edustajat',
     parties: 'Puolueet',
+    about: 'Tietoa',
   },
   theme: {
     toDark: 'Yötila',
@@ -59,6 +60,44 @@ export const fi = {
     personLabel: 'Edustajan nimi',
     search: 'Hae',
     browsePeople: 'Selaa kaikkia edustajia',
+  },
+  landing: {
+    peopleDesc: 'Kansanedustajat ja valtuutetut: tehtävät, puolue ja jokainen ääni.',
+    partiesDesc: 'Puolueiden edustajat, äänestykset ja kuinka yhtenäisesti ne äänestävät.',
+  },
+  about: {
+    title: 'Tietoa Vahdista',
+    intro:
+      'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset julkisista lähteistä. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan tai eduskunnan sivulle, josta sen voi tarkistaa.',
+    sourcesHeading: 'Mistä tiedot tulevat',
+    parliament:
+      'Eduskunnan täysistuntojen äänestykset tuodaan eduskunnan avoimen datan rajapinnasta (avoindata.eduskunta.fi) sellaisinaan. Tulokset, nimetyt äänet ja kansanedustajien tiedot ovat eduskunnan julkaisemia.',
+    councils:
+      'Aluevaltuustot julkaisevat esityslistansa ja pöytäkirjansa omissa julkaisujärjestelmissään, kuten CloudNC:ssä, Dynastyssa ja Twebissä. Vahti hakee niistä uudet kokoukset ja pöytäkirjat joka yö.',
+    elections:
+      'Pöytäkirjoissa valtuutetun puoluetta ei yleensä mainita, joten aluevaltuutettujen puolueet tulevat oikeusministeriön julkaisemista vuoden 2025 aluevaalien tuloksista.',
+    extractionHeading: 'Miten äänestykset poimitaan',
+    extraction:
+      'Pöytäkirjan PDF-tiedostosta erotetaan teksti, ja se jaetaan asiakohtiin (§). Hakusanat merkitsevät asiakohdat, joissa on voitu äänestää. Niistä kielimalli poimii äänestyksen: mitä jaa ja ei tarkoittivat, äänimäärät, tuloksen ja nimetyt äänet.',
+    checks:
+      'Jokainen poiminta tarkistetaan automaattisesti: äänimäärien on täsmättävä nimettyihin ääniin, ja lainauksen on löydyttävä pöytäkirjasta sanasta sanaan. Äänestys, joka ei läpäise tarkistusta, näytetään merkittynä tarkistettavaksi.',
+    politeHeading: 'Tiedonkeruu',
+    polite:
+      'Vahti noudattaa sivustojen robots.txt-ohjeita ja kertoo jokaisessa pyynnössä, kuka hakee ja miten ylläpitäjän tavoittaa. Jos sivusto kieltää haun, sen tietoja ei kerätä.',
+    countiesHeading: 'Hyvinvointialueiden lähteet',
+    county: 'Hyvinvointialue',
+    platform: 'Järjestelmä',
+    source: 'Lähde',
+    since: 'Alkaen',
+    meetings: 'Kokoukset',
+    status: 'Tila',
+    collected: 'Kerätään',
+    robots: 'Sivusto kieltää haun (robots.txt)',
+    unsupported: 'Järjestelmää ei vielä tueta',
+    disabled: 'Ei kerätä',
+    tableNote: 'Taulukko luodaan Vahdin lähdeasetuksista ({file}) aina, kun sivusto rakennetaan.',
+    codeHeading: 'Lähdekoodi',
+    code: 'Vahdin lähdekoodi on avoin ja luettavissa GitHubissa:',
   },
   parliament: {
     intro:
@@ -241,8 +280,9 @@ export const fi = {
     logo: 'Puolueen logo',
   },
   footer: {
-    sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin sekä eduskunnan avoimeen dataan.',
-    code: 'Lähdekoodi',
+    openData: 'Käytämme avointa dataa.',
+    readMore: 'Lue lisää.',
+    repository: 'Lähdekoodi GitHubissa',
   },
 } as const;
 

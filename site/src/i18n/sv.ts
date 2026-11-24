@@ -14,6 +14,7 @@ export const sv: Dictionary = {
     breadcrumbs: 'Brödsmulor',
     people: 'Ledamöter',
     parties: 'Partier',
+    about: 'Om',
   },
   theme: {
     toDark: 'Mörkt läge',
@@ -56,6 +57,44 @@ export const sv: Dictionary = {
     personLabel: 'Representantens namn',
     search: 'Sök',
     browsePeople: 'Bläddra bland alla ledamöter',
+  },
+  landing: {
+    peopleDesc: 'Riksdagsledamöter och fullmäktigeledamöter: uppdrag, parti och varje röst.',
+    partiesDesc: 'Partiernas ledamöter, omröstningar och hur enigt de röstar.',
+  },
+  about: {
+    title: 'Om Vahti',
+    intro:
+      'Vahti samlar omröstningar i riksdagen, välfärdsområdena och kommunerna från offentliga källor. Varje resultat länkar till originalprotokollet eller till riksdagens sida, där det kan kontrolleras.',
+    sourcesHeading: 'Var uppgifterna kommer ifrån',
+    parliament:
+      'Omröstningarna i riksdagens plenum hämtas som de är från riksdagens öppna data (avoindata.eduskunta.fi). Resultaten, de namngivna rösterna och uppgifterna om ledamöterna är publicerade av riksdagen.',
+    councils:
+      'Välfärdsområdesfullmäktige publicerar sina föredragningslistor och protokoll i egna publiceringssystem, till exempel CloudNC, Dynasty och Tweb. Vahti hämtar nya möten och protokoll därifrån varje natt.',
+    elections:
+      'Protokollen anger sällan en ledamots parti, så fullmäktigeledamöternas partier kommer från justitieministeriets resultat i välfärdsområdesvalet 2025.',
+    extractionHeading: 'Hur omröstningarna plockas ut',
+    extraction:
+      'Texten tas ur protokollets PDF-fil och delas upp i ärenden (§). Sökord markerar ärenden där det kan ha röstats. Ur dem plockar en språkmodell ut omröstningen: vad ja och nej betydde, rösterna, resultatet och de namngivna rösterna.',
+    checks:
+      'Varje omröstning kontrolleras automatiskt: rösttalen ska stämma med de namngivna rösterna, och citatet ska finnas ordagrant i protokollet. En omröstning som inte klarar kontrollen visas märkt som att kontrollera.',
+    politeHeading: 'Insamling',
+    polite:
+      'Vahti följer webbplatsernas robots.txt och anger i varje begäran vem som hämtar och hur man når den som ansvarar. Om en webbplats förbjuder hämtning samlas dess uppgifter inte in.',
+    countiesHeading: 'Välfärdsområdenas källor',
+    county: 'Välfärdsområde',
+    platform: 'System',
+    source: 'Källa',
+    since: 'Från',
+    meetings: 'Möten',
+    status: 'Status',
+    collected: 'Samlas in',
+    robots: 'Webbplatsen förbjuder hämtning (robots.txt)',
+    unsupported: 'Systemet stöds inte ännu',
+    disabled: 'Samlas inte in',
+    tableNote: 'Tabellen skapas ur Vahtis källinställningar ({file}) varje gång webbplatsen byggs.',
+    codeHeading: 'Källkod',
+    code: 'Vahtis källkod är öppen och finns på GitHub:',
   },
   parliament: {
     intro:
@@ -238,7 +277,8 @@ export const sv: Dictionary = {
     logo: 'Partiets logotyp',
   },
   footer: {
-    sources: 'Uppgifterna bygger på kommunernas och välfärdsområdenas offentliga protokoll och på riksdagens öppna data.',
-    code: 'Källkod',
+    openData: 'Vi använder öppna data.',
+    readMore: 'Läs mer.',
+    repository: 'Källkoden på GitHub',
   },
 };

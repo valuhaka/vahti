@@ -452,6 +452,89 @@ select {
   columns: 2 12em;
 }
 
+/*
+ * Front page cards: the three levels on the first row, parties and
+ * representatives on the second. Each is one link with a thin outline,
+ * the only boxes on the site; the outline takes the link colour on hover.
+ */
+.landing-cards {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing-cards li {
+  grid-column: span 2;
+  display: flex;
+}
+
+.landing-cards li:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+.landing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.landing-card:hover {
+  border-color: var(--link);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.landing-card-title {
+  color: var(--link);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.landing-card:hover .landing-card-title {
+  color: var(--link-hover);
+}
+
+.landing-card-desc {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+/* About page ------------------------------------------------------------- */
+
+.prose p {
+  max-width: 68ch;
+}
+
+.prose h2 {
+  margin-top: 40px;
+}
+
+.lead {
+  font-size: 20px;
+}
+
+.sources-table tr.off td {
+  color: var(--muted);
+}
+
+.table-note {
+  margin-top: 12px;
+  font-size: 15px;
+}
+
+.table-note code {
+  font-size: 0.9em;
+}
+
 /* Meeting and vote counts under a heading, on one quiet line. */
 .figures {
   display: flex;
@@ -930,8 +1013,32 @@ details.more section {
   padding-bottom: 24px;
 }
 
+.site-footer .container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
 .site-footer p {
   margin: 0;
+}
+
+.repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.repo-link:hover {
+  color: var(--text);
+}
+
+.github-mark {
+  flex: none;
 }
 
 /* Narrow screens --------------------------------------------------------- */
@@ -956,6 +1063,15 @@ details.more section {
 
   .home-head {
     margin-top: 40px;
+  }
+
+  .landing-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-cards li,
+  .landing-cards li:nth-child(n + 4) {
+    grid-column: auto;
   }
 
   main > section,
