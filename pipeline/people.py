@@ -33,7 +33,10 @@ Seats and roles (``membership``) and party history (``party_membership``)
 come from the Eduskunta roster where there is one (source ``eduskunta``);
 otherwise they are derived from the ballots (source ``ballots``): one row
 per body the person voted in, from the first to the last vote seen, and one
-row per party the person voted under.
+row per party the person voted under. County councillors' seats and parties
+come from the 2025 county election results where they have been imported
+(source ``election``, pipeline/elections.py), since minutes seldom print a
+party.
 
 Entry points: ``update(db)`` (offline: link ballots, derive seats, apply
 people.yaml) and ``import_eduskunta_members(client, db)`` (fetches the
@@ -582,6 +585,14 @@ def derive_from_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
             "SELECT DISTINCT person_id FROM party_membership WHERE source = 'eduskunta'"
         )
     }
+    # Council seats from election results (pipeline/elections.py) carry the
+    # party; ballots add no second seat in the same body.
+    elected = {
+        (r[0], r[1], r[2])
+        for r in db.execute(
+            "SELECT person_id, organisation_id, body_fi FROM membership WHERE source = 'election'"
+        )
+    }
     last_vote = {
         r[0]: r[1]
         for r in db.execute(
@@ -629,6 +640,8 @@ def derive_from_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
     n_seats = 0
     for person_id, body_id, org_id, kind, org_fi, org_sv, body_fi, body_sv, first, last in seats:
         if kind == "parliament" and person_id in roster_parliament:
+            continue
+        if (person_id, org_id, body_fi) in elected:
             continue
         party_id = body_party.get((person_id, body_id), (None, None))[1]
         db.execute(

@@ -118,7 +118,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         smoke smoke-counties smoke-all \
         process process-text process-ocr process-split process-filter \
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
-        people people-update people-eduskunta people-eduskunta-all people-show \
+        people people-update people-eduskunta people-eduskunta-all people-aluevaalit people-show \
         gym gym-run gym-stored gym-list gym-check gym-export \
         db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
@@ -253,6 +253,8 @@ people-eduskunta: _contact ## Fetch the Eduskunta roster for MPs with ballots, t
 	$(PEOPLE) eduskunta $(ARGS)
 people-eduskunta-all: _contact ## The same for every MP since 1907
 	$(PEOPLE) eduskunta --all $(ARGS)
+people-aluevaalit: _contact ## County councillors and their parties from the 2025 county election results
+	$(PEOPLE) aluevaalit $(ARGS)
 people-show: ## Everything stored about one person: WHO=<slug, uuid or eduskunta:1093>
 	@$(PEOPLE) show "$(WHO)"
 

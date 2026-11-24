@@ -200,6 +200,17 @@ describe('meetings', () => {
     assert.match(page, /href="\/en\/meetings\/7\/" lang="en"/);
   });
 
+  it('tells apart the cards of votes on the same item by number and question', () => {
+    const first = { ...vote, extracted_by: 'source', question: 'Mietintö JAA / ehdotus 1 EI' };
+    const second = { ...first, id: 2, seq: 2, question: 'Mietintö JAA / ehdotus 2 EI' };
+    const page = renderMeeting('fi', { meeting: { ...meeting, votes: 2 }, items, votes: [first, second], ballots: [] });
+    assert.match(page, /<p class="card-meta">Äänestys 1: Mietintö JAA \/ ehdotus 1 EI<\/p>/);
+    assert.match(page, /<p class="card-meta">Äänestys 2: Mietintö JAA \/ ehdotus 2 EI<\/p>/);
+    // A single vote on an item needs no extra line.
+    const one = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items, votes: [vote], ballots });
+    assert.doesNotMatch(one, /<p class="card-meta">Äänestys 1/);
+  });
+
   it('shows each vote under its item, with counts, result, quote and ballots', () => {
     const page = renderMeeting('fi', { meeting: { ...meeting, votes: 1 }, items, votes: [vote], ballots });
     assert.match(page, /<h2 id="votes-heading">Äänestykset tässä kokouksessa \(1\)<\/h2>/);

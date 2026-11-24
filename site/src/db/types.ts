@@ -170,7 +170,7 @@ export interface PersonSeat {
   /** YYYY-MM-DD; for source 'ballots', the first and last vote seen. ends_on null = current. */
   starts_on: string | null;
   ends_on: string | null;
-  /** 'eduskunta' | 'ballots' | 'manual'. */
+  /** 'eduskunta' | 'ballots' | 'election' | 'manual'. */
   source: string;
 }
 

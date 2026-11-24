@@ -440,7 +440,7 @@ def test_roster_names_are_finnish_with_translations(tmp_path):
         ("sin", None, "Blue Reform Parliamentary Group"),
         ("kok", None, "Parliamentary Group of the National Coalition Party"),
     ]
-    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == 12  # only parties.yaml
+    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == 14  # only parties.yaml
 
 
 def test_group_names_never_become_parties(tmp_path):
@@ -509,3 +509,68 @@ def test_role_names_are_cleaned_and_their_people_dropped(tmp_path):
     assert names == ["Kokko", "Rehn-Kivi"]
     assert db.execute("SELECT COUNT(*) FROM ballot WHERE person_id IS NULL").fetchone()[0] == 0
     index.close()
+
+
+# --- county election results ------------------------------------------------------
+
+
+def result_line(county, rtype, number, given, family, party, result):
+    f = [""] * 45
+    f[0], f[1], f[3], f[11], f[14] = "AV", county, rtype, party.ljust(6), number.zfill(4)
+    f[17], f[18], f[38] = given.ljust(50), family.ljust(50), result
+    return ";".join(f) + ";"
+
+
+def test_county_councillors_take_their_party_from_the_election(tmp_path):
+    from pipeline import elections
+
+    # Pirkanmaa's minutes print no party.
+    index = council_index(
+        tmp_path,
+        [("2025-11-03", [("Virtanen Matti", None, "yes"), ("Liisa Korhonen", None, "no"),
+                         ("Pekka Lahtinen", None, "yes")])],
+    )  # fmt: skip
+    db = index.db
+    people.update(db)
+    lines = [
+        result_line("08", "A", "12", "Matti Juhani", "Virtanen", "KOK", " "),  # district row
+        result_line("08", "R", "12", "Matti Juhani", "Virtanen", "KOK", "1"),
+        result_line("08", "R", "40", "Liisa", "Korhonen", "SDP", "1"),
+        result_line("08", "R", "41", "Aino", "Mäkelä", "SDP", "1"),  # elected, not voted yet
+        result_line("08", "R", "55", "Pekka", "Lahtinen", "PS", "2"),  # deputy who voted
+        result_line("08", "R", "56", "Kalle", "Niemi", "PS", "2"),  # deputy who did not
+        result_line("08", "R", "57", "Ville", "Ojala", "VAS", "3"),  # not elected
+    ]
+    data = "\n".join(lines).encode("iso-8859-1")
+    stats = elections.import_results(index, data)
+    assert stats == {"elected": 3, "deputies": 1, "people_created": 1}
+    stats2 = elections.import_results(index, data)  # idempotent
+    assert stats2 == {"elected": 3, "deputies": 1}
+    people.update(db)
+
+    def party_seat(name):
+        return db.execute(
+            "SELECT pa.slug, ms.role, ms.source FROM membership ms JOIN party pa"
+            " ON pa.id = ms.party_id JOIN person p ON p.id = ms.person_id"
+            " WHERE p.display_name = ?",
+            (name,),
+        ).fetchall()
+
+    matti, _ = person_of(db, "Virtanen Matti")
+    assert db.execute("SELECT display_name FROM person WHERE id = ?", (matti,)).fetchone()[0] == (
+        "Matti Virtanen"
+    )
+    assert [tuple(r) for r in party_seat("Matti Virtanen")] == [("kok", "member", "election")]
+    assert [tuple(r) for r in party_seat("Aino Mäkelä")] == [("sd", "member", "election")]
+    assert [tuple(r) for r in party_seat("Pekka Lahtinen")] == [("ps", "deputy", "election")]
+    # No second seat from ballots in the same council, and nobody made for the rest.
+    assert (
+        db.execute("SELECT COUNT(*) FROM membership WHERE person_id = ?", (matti,)).fetchone()[0]
+        == 1
+    )
+    names = {r[0] for r in db.execute("SELECT display_name FROM person")}
+    assert names == {"Matti Virtanen", "Liisa Korhonen", "Aino Mäkelä", "Pekka Lahtinen"}
+    current = db.execute(
+        "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (matti,)
+    ).fetchone()[0]
+    assert current == "kok"

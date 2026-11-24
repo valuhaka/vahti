@@ -60,8 +60,19 @@ export function tally(vote: VoteSummary, locale: Locale): SafeHtml {
 export function voteCard(
   vote: VoteSummary,
   locale: Locale,
-  { place = true, organisation = true }: { place?: boolean; organisation?: boolean } = {},
+  {
+    place = true,
+    organisation = true,
+    repeated = false,
+  }: { place?: boolean; organisation?: boolean; repeated?: boolean } = {},
 ): SafeHtml {
+  // An item voted on several times (Eduskunta often) reads the same on every
+  // card; the vote's number and question tell them apart.
+  const which =
+    repeated &&
+    html`<p class="card-meta">${getDictionary(locale).meeting.vote} ${vote.seq}${
+      vote.question && !voteLabel(vote).endsWith(vote.question) ? `: ${vote.question}` : ''
+    }</p>`;
   const where = [
     localisedName({ name_fi: vote.body_fi, name_sv: vote.body_sv }, locale),
     organisation && localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale),
@@ -71,7 +82,7 @@ export function voteCard(
 <p class="card-meta">${
     place && html`<time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')} · `
   }${tally(vote, locale)}</p>
-</li>
+${which}</li>
 `;
 }
 
@@ -81,8 +92,10 @@ export function voteList(
   locale: Locale,
   options?: { place?: boolean; organisation?: boolean },
 ): SafeHtml {
+  const perItem = new Map<number, number>();
+  for (const v of votes) perItem.set(v.agenda_item_id, (perItem.get(v.agenda_item_id) ?? 0) + 1);
   return html`<ul class="vote-list">
-${votes.map((v) => voteCard(v, locale, options))}</ul>`;
+${votes.map((v) => voteCard(v, locale, { ...options, repeated: (perItem.get(v.agenda_item_id) ?? 0) > 1 }))}</ul>`;
 }
 
 /** A party as a short link to its page: the abbreviation, the full name on hover. */
