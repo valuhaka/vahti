@@ -16,7 +16,9 @@
 -- 3. document_text: the pipeline keeps extracted page text in a local file
 --    next to the raw files now (pipeline/text_store.py). An empty table is
 --    dropped here; one with rows is left for `make db repack`, which copies
---    the text to the local store first and then drops it.
+--    the text to the local store first and then drops it. Only the text of
+--    vote-list attachments, which step 3 reads, stays: in vote_text,
+--    compressed.
 --
 -- The same changes for SQLite are in pipeline/raw_store.py (migrate).
 
@@ -46,6 +48,12 @@ ALTER TABLE vote ADD COLUMN choices bytea;  -- 2 bits per roster member: 0 yes, 
 CREATE INDEX vote_roster ON vote(roster_id);
 
 ALTER TABLE agenda_item ADD COLUMN text_z bytea;
+
+CREATE TABLE vote_text (
+  document_id integer PRIMARY KEY REFERENCES document(id),
+  pages_z bytea NOT NULL           -- pages joined by form feeds, zlib-compressed
+);
+ALTER TABLE vote_text ENABLE ROW LEVEL SECURITY;  -- a working table: no read policy
 
 -- Every ballot with its body, choice code and position in its vote's roster
 -- (sorted as rosters.sort_members sorts, by code point).

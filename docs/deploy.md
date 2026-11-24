@@ -83,7 +83,8 @@ make site publish ─────────┘            │                 
    deploy.
    It prints a connection string for the user `vahti_site.<ref>`, which can
    read only the published tables (organisation, body, meeting, document,
-   agenda_item, vote, ballot). Store it as the GitHub secret
+   agenda_item, vote, roster, roster_member, the people tables, and the
+   ballot view). Store it as the GitHub secret
    `VAHTI_SITE_DATABASE_URL` (step 3). Running it again sets a new
    password; `VAHTI_SITE_DB_PASSWORD=...` chooses the password yourself.
 5. Optional, recommended: the site does not use Supabase's REST API.

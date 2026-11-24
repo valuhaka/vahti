@@ -84,6 +84,10 @@ export const sv: Dictionary = {
     tableNote: 'Tabellen skapas ur Vahtis källinställningar ({file}) varje gång webbplatsen byggs.',
     codeHeading: 'Källkod',
     code: 'Vahtis källkod är öppen och finns på GitHub:',
+    dataHeading: 'Öppna data',
+    data: 'Allt som finns på webbplatsen kan laddas ner på en gång: omröstningarna, varje ledamots röst, mötena, ärendena med text och ledamöterna. Filerna skapas på nytt varje gång webbplatsen uppdateras.',
+    dataFormats: 'CSV-filerna är i UTF-8 och gzip-packade; SQLite-filen har alla tabeller i en databas. Kolumnerna beskrivs i {index}.',
+    dataRows: 'rader',
   },
   parliament: {
     intro:

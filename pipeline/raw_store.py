@@ -141,6 +141,13 @@ DROP INDEX IF EXISTS document_url;
 -- Build step 2 (pipeline/extract_text.py, split_items.py, filter_votes.py).
 -- The extracted page text is not in this database: it is in the local text
 -- store next to the raw files (pipeline/text_store.py, data/text.sqlite).
+-- The text of the attachments step 3 reads (agenda_item.vote_attachment_ids),
+-- pages joined by form feeds and zlib-compressed: step 3 may run where the
+-- raw files are not (pipeline/text_store.py, share).
+CREATE TABLE IF NOT EXISTS vote_text (
+  document_id INTEGER PRIMARY KEY REFERENCES document(id),
+  pages_z BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS extraction (
   document_id INTEGER PRIMARY KEY REFERENCES document(id),
   -- 'ok' | 'empty' | 'needs_ocr' | 'unsupported' | 'error'
@@ -359,8 +366,9 @@ def migrate(db: dbmod.Connection) -> None:
     db.execute("DROP INDEX IF EXISTS ballot_person_id")
     rosters.migrate_sqlite(db)
     data_dir = dbmod.data_dir_of(db)
-    if data_dir is not None:
+    if data_dir is not None and "document_text" in dbmod.tables(db):
         text_store.move_from_database(db, text_store.TextStore.for_data_dir(data_dir))
+        text_store.share_vote_attachments(db)
     item_text.compress_stored(db)
     db.commit()
 

@@ -1,5 +1,6 @@
 """The smaller storage layout: packed ballots, compressed item text, local page text."""
 
+import json
 import random
 import shutil
 import sqlite3
@@ -239,3 +240,26 @@ def test_missing_page_text_is_extracted_again(store, tmp_path):  # noqa: F811
     text_store.TextStore.for_data_dir(data_dir).close()
     (data_dir / text_store.FILENAME).unlink()
     assert text_store.pages(index.db, doc) == before
+
+
+def test_vote_attachments_stay_readable_without_raw_files(store):  # noqa: F811
+    """Step 3 on a machine without the raw files still gets vote-list attachments."""
+    _, index = store
+    from pipeline.process import main as process_main
+
+    db = index.db
+    data_dir = db.data_dir
+    assert process_main(["--data-dir", str(data_dir), "all"]) == 0
+    ids = {
+        i
+        for (v,) in db.execute("SELECT vote_attachment_ids FROM agenda_item").fetchall()
+        for i in json.loads(v or "[]")
+    }
+    assert ids, "the fixture store should have a vote-list attachment"
+    doc = min(ids)
+    before = text_store.pages(db, doc)
+    assert db.execute("SELECT count(*) FROM vote_text").fetchone()[0] == len(ids)
+    text_store.TextStore.for_data_dir(data_dir).close()
+    (data_dir / text_store.FILENAME).unlink()
+    shutil.rmtree(data_dir / "raw")
+    assert text_store.pages(db, doc) == before

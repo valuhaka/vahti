@@ -195,6 +195,8 @@ def test_site_role_reads_published_tables_only(pg_url):
         db.commit()
         with psycopg.connect(site_url(pg_url, "vahti_site_test", "pw-test")) as reader:
             assert reader.execute("SELECT slug FROM organisation").fetchall() == [("x",)]
+            # The packed ballots read through the view, as the site build does.
+            assert reader.execute("SELECT count(*) FROM ballot").fetchone() == (0,)
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 reader.execute("SELECT 1 FROM llm_cache")
     finally:

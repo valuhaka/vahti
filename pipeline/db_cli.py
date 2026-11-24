@@ -48,6 +48,7 @@ TABLES = (
     "body",
     "meeting",
     "document",
+    "vote_text",
     "extraction",
     "agenda_item",
     "roster",
@@ -262,7 +263,7 @@ def size_report(db: dbmod.PgConnection) -> str:
         ]
     unpacked = (
         db.execute("SELECT count(*) FROM agenda_item WHERE text_z IS NULL").fetchone()[0]
-        if "agenda_item" in names
+        if "text_z" in dbmod.columns(db, "agenda_item")
         else 0
     )
     if unpacked:
@@ -278,6 +279,7 @@ def repack(db: dbmod.Connection, data_dir: Path, *, vacuum: bool = True) -> dict
     store = text_store.TextStore.for_data_dir(data_dir)
     stats = {
         "text_pages_moved": text_store.move_from_database(db, store),
+        "vote_attachments_kept": text_store.share_vote_attachments(db),
         "items_compressed": item_text.compress_stored(db),
         "rosters_pruned": rosters.prune(db),
     }
@@ -288,7 +290,7 @@ def repack(db: dbmod.Connection, data_dir: Path, *, vacuum: bool = True) -> dict
             conn = db._conn
             conn.autocommit = True
             try:
-                for table in ("agenda_item", "vote", "roster", "roster_member"):
+                for table in ("agenda_item", "vote", "roster", "roster_member", "vote_text"):
                     conn.execute(f"VACUUM (FULL, ANALYZE) {table}")
             finally:
                 conn.autocommit = False

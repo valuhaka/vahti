@@ -115,6 +115,8 @@ def run(db: Connection) -> FilterStats:
             if found:
                 att_ids.append(att["id"])
                 terms += [t for t in found if t not in terms]
+        for att_id in att_ids:
+            text_store.share(db, att_id)  # for step 3 on a machine without the raw files
         candidate = 1 if terms else 0
         db.execute(
             "UPDATE agenda_item SET vote_candidate = ?, vote_terms = ?, vote_attachment_ids = ?"

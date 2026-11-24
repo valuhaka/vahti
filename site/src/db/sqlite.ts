@@ -15,7 +15,8 @@ export function openSqlite(path: string): SqlClient {
     },
     async hasTable(name: string) {
       const row = db
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+        // `ballot` is a view since the ballots were packed (pipeline/rosters.py).
+        .prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")
         .get(name);
       return row !== undefined;
     },

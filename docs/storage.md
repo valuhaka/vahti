@@ -1,6 +1,173 @@
-# Database storage and SQL review, 24 November 2026
+# Database storage
 
-## Where the storage goes
+## After packing, 25 November 2026
+
+The changes from the review below are in: named ballots are packed,
+extracted page text is out of the database, and agenda item text is
+compressed. Measured on the same kind of full-size model (now a script:
+`uv run python scripts/storage_model.py <postgres URL>`, which builds the
+old layout at production's row counts, applies the migration and
+`make db repack`, and prints `vahti-db size` before and after):
+
+| | Before | After |
+|---|---:|---:|
+| Page text (`document_text`) | 231 MB | 0 (local `data/text.sqlite`) |
+| Named ballots (`ballot` / `roster`, `roster_member`, `vote.choices`) | 109 MB | 7 MB |
+| Agenda item text and rows (`agenda_item`) | 47 MB | 28 MB |
+| Everything else in the model (`document`, `vote`, `extraction`, ...) | 17 MB | 17 MB |
+| **Total in the model** | **404 MB** | **53 MB** |
+
+The model has no `llm_cache` (about 8 MB in production) or people tables
+(about 1 MB), so production should land at about 60 to 65 MB of the 500 MB
+free plan, down from about 375 MB. Check with `make prod db size` after the
+steps below.
+
+How each part works:
+
+- **Ballots** (`pipeline/rosters.py`). A vote's voters are a *roster*: one
+  ordered list of (name as printed, party, source person id) per body,
+  shared by every vote with exactly those voters. Each vote stores its
+  roster id and its choices as 2 bits per voter in roster order
+  (`vote.choices`: 0 yes, 1 no, 2 blank, 3 absent; a 199-member vote is 50
+  bytes). In the model 768,000 ballots became 824 rosters with 70,000
+  members; the Eduskunta part is about 90 rosters, since the same members
+  vote on everything for weeks at a time. Council votes mostly get a roster
+  each (who is present changes), which is fine at their size. Linking to
+  people happens once per roster member instead of once per ballot.
+  `ballot` is now a **view** with the old columns (less `id`, plus
+  `position`), so the site, the pipeline's reads, `psql` and the Supabase
+  API see one row per voter per vote as before.
+- **Page text** (`pipeline/text_store.py`) lives in `data/text.sqlite`
+  next to the raw files, keyed by the raw file's sha256. Only the pipeline
+  reads it. It is a cache: a missing page set is extracted again from the
+  raw file. The GitHub Actions pipeline caches it beside `data/raw`. One
+  part stays in the database: the text of attachments the vote filter
+  found vote wording in (`vote_text`, compressed), because step 3 runs on
+  your machine, which may not have the raw files of meetings collected in
+  Actions.
+- **Item text** (`pipeline/item_text.py`) is zlib-compressed into
+  `agenda_item.text_z`; `text` is left empty. The site shows the text, so it
+  stays in the database the site is built from. Postgres compressed only
+  values over about 2 kB itself; zlib takes the model's items to about 47%
+  (calibrated on the real Pirha item pages, which zlib takes to 58% at
+  their shorter length; longer real items compress better).
+
+### Applying it to production
+
+1. Merge the pull request. Nothing changes in Supabase until the next step.
+2. `make prod db migrate` applies
+   `supabase/migrations/20261125120000_pack_ballots.sql`. It packs the
+   ballots in SQL in one transaction (seconds at this size) and replaces the
+   table with the view, so the site keeps building. Any pipeline command
+   against production applies it too, as migrations always run on connect.
+3. `make prod db repack` copies `document_text` from Supabase into your
+   `data/text.sqlite` (about 160 MB to download), keeps the vote-list
+   attachments in `vote_text`, drops `document_text`, compresses the item
+   text, and runs `VACUUM FULL` so Supabase counts the space as free. Run it
+   from the machine you run step 3 on. It is safe to run again.
+4. `make prod db size` shows the new numbers.
+5. `make site publish` (or wait for the daily deploy) publishes the site
+   with the open data files.
+
+The local Postgres needs the same two steps without `prod` (`make db
+migrate`, `make db repack`); a local SQLite file is converted the first
+time any command opens it. The first Actions pipeline run after step 3 has
+no cached text yet, so it extracts the text of every collected document
+again from the raw cache once (slower than usual, well inside the time
+limit).
+
+Pushing a rebuilt local database instead (`make prod db push
+ARGS=--replace`) also works: run `make db migrate` and `make db repack`
+locally first so both sides have the new tables. It empties production
+first, so the in-place steps above are the safer route.
+
+### Open data instead of an API
+
+Packed ballots are small but awkward to query, so every site build also
+writes the published data unpacked to `/data/` on the site
+(`site/src/dumps.ts`), linked from the About page:
+
+- `ballots.csv.gz` (one row per voter per vote), `votes.csv.gz`,
+  `meetings.csv.gz`, `agenda_items.csv.gz`, `people.csv.gz`,
+  `parties.csv.gz`, `organisations.csv.gz`;
+- `vahti.sqlite.gz`: those tables in one SQLite file, for sqlite3, DuckDB
+  or Datasette;
+- `agenda_item_text-<year>.csv.gz`: item text, the bulk of the bytes, by
+  year;
+- `index.json`: every file's columns, row count, size and sha256.
+
+In the full-size model they are 13 MB (SQLite), 3 MB (ballots CSV) and
+about 3.5 MB per year of item text: 14 files in all, far from the 20,000
+file limit, and each under Cloudflare's 25 MiB limit for a static file. A
+file that grows past it is left out with a warning in the build log; the
+next step then is to upload the dumps to R2 from the deploy workflow
+(`wrangler r2 object put`) and link them from there.
+
+SQL users keep the `ballot` view (in `psql`, or through Supabase's REST API
+if the Data API is on, docs/deploy.md). A separate API server is not
+needed for bulk access; dumps are cheaper to serve and easier to use.
+
+### If every municipality is covered
+
+A projection for collecting all 308 municipal councils, on the per-row
+costs of the model above. The workload numbers are assumptions, not
+measurements: check them against the first few municipalities collected.
+
+Per-row cost after packing: an agenda item about 1.3 kB (1.0 kB of
+compressed text, the rest title, terms and keys); a document row 0.5 kB
+(half of it indexes and the hex sha256 and storage key); a council voter
+on an unshared roster about 95 bytes; an LLM reply about 2 kB.
+
+Assumed per municipality and year, councils (valtuusto) only: 10 meetings
+of 15 items and 40 documents, one named (roll-call) vote per meeting with
+28 councillors (about 8,700 seats over 308 councils), and the vote filter
+flagging one item in ten.
+
+| Per municipality per year | Councils only | Councils and executive boards |
+|---|---:|---:|
+| Agenda items | 200 kB | 630 kB |
+| Document and extraction rows | 240 kB | 560 kB |
+| Named ballots and votes | 30 kB | 35 kB |
+| LLM replies and vote-list text | 55 kB | 120 kB |
+| **Total** | **about 0.5 MB** | **about 1.35 MB** |
+| **All 308 municipalities** | **about 160 MB a year** | **about 415 MB a year** |
+
+Executive boards (kunnanhallitus) are assumed at 22 meetings a year of
+15 items and 25 documents, with roll-call votes rare.
+
+What that means:
+
+- **Database.** Councils only, from about 65 MB today plus a backfill of
+  the current term (since June 2025, about 240 MB), the free plan's
+  500 MB lasts until about 2028; with executive boards, under a year.
+  Supabase Pro, which the budget already plans for launch, includes 8 GB:
+  decades at these rates. Ballots stop mattering; item text and document
+  rows are now most of the growth.
+- **If staying on the free plan matters**, the next levers, largest first:
+  keep item text in the database only for items with a vote or vote
+  wording and link the rest to the source (about a third of growth); slim
+  `document` (store the sha256 as 32 bytes and derive the storage key,
+  about a third of that table); move `llm_cache` out like the page text
+  (only the pipeline reads it); and a zlib preset dictionary of common
+  minutes phrases for item text (perhaps 15 to 25% of item text).
+- **Raw files and page text** grow far faster than the database: about
+  0.9 MB of page text per county meeting in the model, so several GB a
+  year for all municipalities, plus the PDFs. The GitHub Actions cache
+  holds 10 GB per repository, so the raw store has to move to R2, as the
+  stack doc plans, before collecting municipalities in Actions.
+- **Site.** Cloudflare's static assets allow 20,000 files on the free
+  plan, and every meeting is a page in three languages: all municipal
+  councils add about 9,000 pages a year, executive boards another 20,000.
+  That limit comes before the database's. Options: the paid plan's higher
+  limit, fewer pages per meeting, or rendering meeting pages on request
+  from R2.
+- **Open data.** Item text by year would be about 30 MB gzipped per year
+  for councils alone, over the 25 MiB file limit: split it by half-year or
+  serve the dumps from R2. The ballots and SQLite files stay small.
+
+## Storage and SQL review, 24 November 2026
+
+### Where the storage goes
 
 There was no copy of the production database to measure, so these numbers
 come from a **model**: a local Postgres 16 with the current migrations,
@@ -16,7 +183,7 @@ pages of about 2,000 characters each.
 For the real numbers run `make prod db size` (or `make db size` locally).
 It prints the same tables from the database itself and only reads.
 
-### By table
+#### By table
 
 | Table | Rows | Size | Share | Of which indexes |
 |---|---:|---:|---:|---:|
@@ -29,7 +196,7 @@ It prints the same tables from the database itself and only reads.
 | people tables, `meeting`, `organisation`, `body`, `run_log` | | 1 MB | under 1% | |
 | **Total** | | **about 375 MB** | 100% | 20% |
 
-### By kind of data
+#### By kind of data
 
 | Kind | Size | Share |
 |---|---:|---:|
@@ -52,7 +219,7 @@ none of `document_text`; **ballots are about 30%**, half of it indexes.
 Everything that makes up the published votes (meetings, votes, people) is
 under 3%.
 
-## Is the SQL smart?
+### Is the SQL smart?
 
 Mostly yes. The schema is normalised where it matters, every published
 table has row level security, the site reads with a read-only role, and
