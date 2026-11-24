@@ -139,7 +139,8 @@ What that means:
 
 - **Database.** Councils only, from about 65 MB today plus a backfill of
   the current term (since June 2025, about 240 MB), the free plan's
-  500 MB lasts until about 2028; with executive boards, under a year.
+  500 MB lasts until about 2028; with executive boards, the backfill alone
+  fills it.
   Supabase Pro, which the budget already plans for launch, includes 8 GB:
   decades at these rates. Ballots stop mattering; item text and document
   rows are now most of the growth.
