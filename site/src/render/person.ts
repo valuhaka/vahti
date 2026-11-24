@@ -46,8 +46,21 @@ export function partyAbbreviation(party: Party, locale: Locale): string {
   return (locale === 'sv' ? party.abbreviation_sv : null) ?? party.abbreviation_fi ?? party.slug.toUpperCase();
 }
 
+const loose = (text: string) => text.toLocaleLowerCase('fi').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * The abbreviation to print next to the name, or null when it only repeats
+ * the name (a party known only as written, e.g. 'tv TV' or an English group
+ * name in capitals).
+ */
+export function partyAbbreviationShown(party: Party, locale: Locale): string | null {
+  const abbr = partyAbbreviation(party, locale);
+  return loose(abbr) === loose(partyName(party, locale)) ? null : abbr;
+}
+
 function partyLabel(party: Party | null, locale: Locale): SafeHtml | null {
-  return party && html`<a href="${partyPath(locale, party.slug)}">${partyName(party, locale)}</a> (${partyAbbreviation(party, locale)})`;
+  const abbr = party && partyAbbreviationShown(party, locale);
+  return party && html`<a href="${partyPath(locale, party.slug)}">${partyName(party, locale)}</a>${abbr && ` (${abbr})`}`;
 }
 
 function roleLabel(role: string, locale: Locale): string {
@@ -370,7 +383,10 @@ ${
 <select name="party" aria-label="${p.party}">
 <option value="">${p.allParties}</option>
 ${byName(parties, (party) => partyName(party, locale)).map(
-  ([slug, party]) => html`<option value="${slug}">${partyName(party, locale)} (${partyAbbreviation(party, locale)})</option>\n`,
+  ([slug, party]) => {
+    const abbr = partyAbbreviationShown(party, locale);
+    return html`<option value="${slug}">${partyName(party, locale)}${abbr && ` (${abbr})`}</option>\n`;
+  },
 )}</select>
 <select name="area" aria-label="${p.allAreas}">
 <option value="">${p.allAreas}</option>

@@ -235,6 +235,10 @@ export const fi = {
     votesEmpty: 'Puolueen äänestyksiä ei ole vielä kerätty.',
     split: 'Vain äänestykset, joissa puolue jakautui',
     majority: 'Puolueen enemmistö',
+    groupsTitle: 'Muut eduskuntaryhmät',
+    groupsIntro: 'Yhden tai muutaman kansanedustajan ryhmät, jotka eivät ole puolueita. Eduskunta kirjaa jokaisen äänen ryhmälle, johon edustaja kuului sinä päivänä, joten ryhmän äänet ovat tässä erikseen.',
+    groupNote: 'Eduskuntaryhmä, ei puolue. Tässä ovat äänet, jotka eduskunta on kirjannut tälle ryhmälle; jäsenten puolue näkyy heidän omalla sivullaan.',
+    logo: 'Puolueen logo',
   },
   footer: {
     sources: 'Tiedot perustuvat kuntien ja hyvinvointialueiden julkisiin pöytäkirjoihin sekä eduskunnan avoimeen dataan.',

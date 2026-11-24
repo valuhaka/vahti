@@ -5,10 +5,10 @@
  */
 import type { Choice } from '../db/index.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import { cohesion, memberCount, type PartyData, type PartyGroup } from '../parties.ts';
+import { cohesion, isParliamentaryGroup, memberCount, type PartyData, type PartyGroup } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
-import { partyAbbreviation, partyName } from './person.ts';
+import { partyAbbreviationShown, partyName } from './person.ts';
 import { CHOICES, outcomeText, voteLabel } from './vote.ts';
 
 function percentText(share: number | null, locale: Locale): string {
@@ -124,19 +124,26 @@ ${rows}</tbody>
 </section>`;
 }
 
-export function renderParty(locale: Locale, data: PartyData): string {
+/**
+ * One party's page. `logo` is the URL of the party's logo when the site has
+ * one (static/party-logos/<slug>.svg or .png, see scripts/build.ts).
+ */
+export function renderParty(locale: Locale, data: PartyData, logo: string | null = null): string {
   const t = getDictionary(locale);
   const q = t.party;
   const name = partyName(data.party, locale);
+  const abbr = partyAbbreviationShown(data.party, locale);
   const figures: [string, string][] = [
     [q.members, formatNumber(memberCount(data), locale)],
     [q.votes, formatNumber(data.votes.length, locale)],
     [q.cohesion, percentText(cohesion(data), locale)],
   ];
   const body = html`<section class="hero" aria-labelledby="party-heading">
+${logo && html`<img class="party-logo" src="${logo}" alt="${q.logo}: ${name}">`}
 <div class="hero-text">
 <h1 id="party-heading">${name}</h1>
-<p>${partyAbbreviation(data.party, locale)}</p>
+${abbr && html`<p>${abbr}</p>`}
+${isParliamentaryGroup(data.party) && html`<p class="muted">${q.groupNote}</p>`}
 </div>
 <dl class="hero-figures" aria-label="${q.figures}">
 ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
@@ -161,15 +168,12 @@ ${votesSection(data, locale)}`;
   });
 }
 
-/** Every party in one sortable table: members, votes and cohesion. */
-export function renderParties(locale: Locale, parties: readonly PartyData[]): string {
+/** Parties (or groups) in one sortable table: members, votes and cohesion. */
+function partiesTable(parties: readonly PartyData[], locale: Locale, caption: string | null = null): SafeHtml {
   const q = getDictionary(locale).party;
-  const body = html`<h1>${q.indexTitle}</h1>
-${
-  parties.length === 0
-    ? html`<p class="muted">${q.indexEmpty}</p>`
-    : html`<div class="scroll">
+  return html`<div class="scroll">
 <table class="sortable parties-table">
+${caption && html`<caption>${caption}</caption>`}
 <thead>
 <tr>
 <th scope="col" data-type="text">${q.name}</th>
@@ -181,8 +185,9 @@ ${
 <tbody>
 ${parties.map((p) => {
   const share = cohesion(p);
+  const abbr = partyAbbreviationShown(p.party, locale);
   return html`<tr>
-<td data-sort="${partyName(p.party, locale)}"><a href="${partyPath(locale, p.party.slug)}">${partyName(p.party, locale)}</a> <span class="muted">${partyAbbreviation(p.party, locale)}</span></td>
+<td data-sort="${partyName(p.party, locale)}"><a href="${partyPath(locale, p.party.slug)}">${partyName(p.party, locale)}</a>${abbr && html` <span class="muted">${abbr}</span>`}</td>
 <td class="num" data-sort="${memberCount(p)}">${formatNumber(memberCount(p), locale)}</td>
 <td class="num" data-sort="${p.votes.length}">${formatNumber(p.votes.length, locale)}</td>
 <td class="num" data-sort="${share ?? -1}">${percentText(share, locale)}</td>
@@ -190,13 +195,32 @@ ${parties.map((p) => {
 `;
 })}</tbody>
 </table>
-</div>`
+</div>`;
+}
+
+/**
+ * Every party in one sortable table; Eduskunta groups that are not parties
+ * (parties.ts PARLIAMENTARY_GROUPS) in a second one below it.
+ */
+export function renderParties(locale: Locale, all: readonly PartyData[]): string {
+  const q = getDictionary(locale).party;
+  const parties = all.filter((p) => !isParliamentaryGroup(p.party));
+  const groups = all.filter((p) => isParliamentaryGroup(p.party) && (p.votes.length > 0 || memberCount(p) > 0));
+  const body = html`<h1>${q.indexTitle}</h1>
+${parties.length === 0 ? html`<p class="muted">${q.indexEmpty}</p>` : partiesTable(parties, locale)}
+${
+  groups.length > 0 &&
+  html`<section aria-labelledby="groups-heading">
+<h2 id="groups-heading">${q.groupsTitle}</h2>
+<p class="muted">${q.groupsIntro}</p>
+${partiesTable(groups, locale)}
+</section>`
 }`;
   return layout({
     locale,
     title: q.indexTitle,
     body,
-    scripts: parties.length > 0 ? ['table-sort'] : [],
+    scripts: all.length > 0 ? ['table-sort'] : [],
     pathFor: partiesPath,
   });
 }

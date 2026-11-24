@@ -26,6 +26,20 @@ export function partyKey(text: string | null | undefined): string {
     .trim();
 }
 
+/**
+ * Eduskunta parliamentary groups that are not parties: one MP's own group
+ * (Timo Vornanen's 'tv') or an MP outside every group ('erk', Pihla
+ * Keto-Huovinen while suspended from Kokoomus's). Eduskunta records each
+ * ballot under the MP's group that day, so votes are tallied under the
+ * group, but the parties list shows these apart from the parties and a
+ * member's own party stays as the roster gives it.
+ */
+export const PARLIAMENTARY_GROUPS: ReadonlySet<string> = new Set(['tv', 'erk']);
+
+export function isParliamentaryGroup(party: Pick<Party, 'slug'>): boolean {
+  return PARLIAMENTARY_GROUPS.has(party.slug);
+}
+
 /** Is `day` (YYYY-MM-DD...) inside the span? Open ends count as covering. */
 function covers(span: { starts_on: string | null; ends_on: string | null }, day: string): boolean {
   const d = day.slice(0, 10);
