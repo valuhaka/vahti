@@ -220,7 +220,9 @@ export const sv: Dictionary = {
   votes: {
     heading: 'Omröstningar',
     interest: 'Intresse',
-    sort: 'Sortera',
+    interestHelp: 'Läs mer om intresseindexet',
+    showAll: 'Visa alla',
+    showLess: 'Visa färre',
     shownOf: 'Visar de {shown} mest intressanta av {total} omröstningar.',
     intro: 'Omröstningarna plockas automatiskt ur protokollen och kontrolleras. Om kontrollen inte gick igenom är omröstningen märkt för granskning.',
     meeting: 'Sammanträde',

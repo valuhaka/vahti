@@ -223,7 +223,9 @@ export const fi = {
   votes: {
     heading: 'Äänestykset',
     interest: 'Kiinnostavuus',
-    sort: 'Lajittele',
+    interestHelp: 'Lue lisää kiinnostavuusindeksistä',
+    showAll: 'Näytä kaikki',
+    showLess: 'Näytä vähemmän',
     shownOf: 'Näytetään {shown} kiinnostavinta {total} äänestyksestä.',
     intro: 'Äänestykset poimitaan pöytäkirjoista automaattisesti ja tarkistetaan. Jos tarkistus ei mennyt läpi, äänestys on merkitty tarkistettavaksi.',
     meeting: 'Kokous',

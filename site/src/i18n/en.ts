@@ -220,7 +220,9 @@ export const en: Dictionary = {
   votes: {
     heading: 'Votes',
     interest: 'Interest',
-    sort: 'Sort',
+    interestHelp: 'Read more about the interest index',
+    showAll: 'Show all',
+    showLess: 'Show fewer',
     shownOf: 'Showing the {shown} most interesting of {total} votes.',
     intro: 'Votes are extracted from the minutes automatically and checked. A vote that failed a check is marked for review.',
     meeting: 'Meeting',

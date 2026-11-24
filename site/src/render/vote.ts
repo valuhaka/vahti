@@ -106,10 +106,10 @@ const TABLE_CHOICES: readonly Choice[] = ['yes', 'no', 'absent', 'blank'];
 /**
  * Votes as a full sortable table, for the level and region pages: the
  * vote's short name (linking to the vote on its meeting page, the full name
- * on hover), its interestingness when `interest` is given (the column's
- * name links to its explanation on the About page; the rows come in that
- * order), the four counts with the winning side in bold, the date, and
- * the body that voted. `organisation` adds the organisation's name under
+ * on hover), the four counts with the winning side in bold, the date,
+ * the body that voted, and last its interestingness when `interest` is
+ * given (the rows come in that order; a "?" after the column's name links
+ * to its explanation on the About page). `organisation` adds the organisation's name under
  * the body where the page covers several.
  */
 export function voteTable(
@@ -126,13 +126,13 @@ export function voteTable(
 <thead>
 <tr>
 <th scope="col" data-type="text">${t.question}</th>
-${
-  interest &&
-  html`<th scope="col" class="num" data-type="number" data-link="${t.sort}" aria-sort="descending"><a href="${aboutPath(locale)}#ranking">${t.interest}</a></th>\n`
-}${TABLE_CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}
+${TABLE_CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}
 <th scope="col" data-type="text">${t.date}</th>
 <th scope="col" data-type="text">${t.body}</th>
-</tr>
+${
+  interest &&
+  html`<th scope="col" class="num" data-type="number" aria-sort="descending">${t.interest}<sup class="th-help"><a href="${aboutPath(locale)}#ranking" aria-label="${t.interestHelp}" data-tip="${t.interestHelp}">?</a></sup></th>\n`
+}</tr>
 </thead>
 <tbody>
 ${votes.map((v) => {
@@ -144,10 +144,7 @@ ${votes.map((v) => {
 <td class="vote-name" data-sort="${short}"><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
     repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
   }</td>
-${
-  interest &&
-  html`<td class="num interest" data-sort="${interest.get(v.id)?.score ?? 0}">${formatNumber(interest.get(v.id)?.score ?? 0, locale)}</td>\n`
-}${TABLE_CHOICES.map((c) => {
+${TABLE_CHOICES.map((c) => {
   const n = v.counts[c];
   const text = countText(n, locale);
   return html`<td class="num" data-sort="${n ?? -1}">${v.outcome === c ? html`<strong>${text}</strong>` : text}</td>`;
@@ -157,7 +154,10 @@ ${
     organisation &&
     html`<span class="vote-org">${localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}</span>`
   }</td>
-</tr>
+${
+  interest &&
+  html`<td class="num interest" data-sort="${interest.get(v.id)?.score ?? 0}">${formatNumber(interest.get(v.id)?.score ?? 0, locale)}</td>\n`
+}</tr>
 `;
 })}</tbody>
 </table>

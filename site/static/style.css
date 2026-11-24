@@ -779,62 +779,38 @@ main > .about-layout {
   white-space: nowrap;
 }
 
-/* Votes and meetings on the level and region pages, each folded shut ------ */
-
-details.fold {
-  font-size: inherit;
+/*
+ * Votes and meetings on the level and region pages: each table shows its
+ * top and fades out, with a button under it for the rest (src/client/peek.ts).
+ */
+.peek.is-folded {
+  max-height: 420px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
 }
 
-details.fold > summary {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  list-style: none;
-  color: var(--text);
-  cursor: pointer;
-  border-bottom: 1px solid var(--rule);
-  padding-bottom: 8px;
-}
-
-details.fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* A chevron that turns when the part opens. */
-details.fold > summary::before {
-  content: '';
-  flex: none;
-  width: 9px;
-  height: 9px;
-  margin-right: 4px;
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: translateY(-3px) rotate(-45deg);
-  transition: transform 0.15s;
-}
-
-details.fold[open] > summary::before {
-  transform: translateY(-6px) rotate(45deg);
-}
-
-details.fold > summary:hover {
-  text-decoration: none;
-}
-
-details.fold > summary:hover h2 {
+.peek-toggle {
+  display: block;
+  margin: 4px auto 0;
+  min-height: 40px;
+  padding: 6px 18px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--page);
   color: var(--link);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
 }
 
-details.fold > summary h2 {
-  margin: 0;
+.peek-toggle:hover {
+  border-color: var(--link);
+  color: var(--link-hover);
 }
 
-details.fold[open] > summary {
-  margin-bottom: 16px;
-}
-
-main > details.fold + details.fold {
-  margin-top: 32px;
+main > section + section#meetings {
+  margin-top: 48px;
 }
 
 /* Votes table on the level and region pages ---------------------------- */
@@ -843,9 +819,50 @@ main > details.fold + details.fold {
   color: var(--muted);
 }
 
-/* A header that is a link sorts with a small arrow button beside it. */
-.sort-only::after {
-  content: '↕';
+/*
+ * A "?" after a column's name, linking to its explanation, like Wikipedia's:
+ * hovering or focusing it shows the link's text in a small bubble.
+ */
+.th-help {
+  position: relative;
+  margin-left: 2px;
+  font-size: 12px;
+  line-height: 0;
+}
+
+.th-help a {
+  display: inline-block;
+  padding: 2px 3px;
+  text-decoration: none;
+}
+
+.th-help a::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 5;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--page);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+.th-help a:hover::after,
+.th-help a:focus-visible::after {
+  visibility: visible;
+  opacity: 1;
 }
 
 .vote-table .vote-name {

@@ -380,9 +380,9 @@ describe('levels', () => {
     // The terse question is no longer shown as a subtitle under the item title.
     assert.doesNotMatch(page, /26\.01\.50, mietintö/);
     assert.match(page, /<dt>Äänestykset<\/dt><dd>1<\/dd>/);
-    // A full table: name (no "§ N"), interest, Jaa, Ei, Poissa, Tyhjä, date, context.
+    // A full table: name (no "§ N"), Jaa, Ei, Poissa, Tyhjä, date, context, interest last.
     assert.match(page, /<table class="sortable vote-table">/);
-    assert.match(page, /<th scope="col" data-type="text">Asia<\/th>\n<th scope="col" class="num" data-type="number" data-link="Lajittele" aria-sort="descending"><a href="\/about\/#ranking">Kiinnostavuus<\/a><\/th>\n<th[^>]*>Jaa<\/th><th[^>]*>Ei<\/th><th[^>]*>Poissa<\/th><th[^>]*>Tyhjä<\/th>\n<th[^>]*>Päivämäärä<\/th>\n<th[^>]*>Toimielin<\/th>/);
+    assert.match(page, /<th scope="col" data-type="text">Asia<\/th>\n<th[^>]*>Jaa<\/th><th[^>]*>Ei<\/th><th[^>]*>Poissa<\/th><th[^>]*>Tyhjä<\/th>\n<th[^>]*>Päivämäärä<\/th>\n<th[^>]*>Toimielin<\/th>\n<th scope="col" class="num" data-type="number" aria-sort="descending">Kiinnostavuus<sup class="th-help"><a href="\/about\/#ranking" aria-label="Lue lisää kiinnostavuusindeksistä" data-tip="Lue lisää kiinnostavuusindeksistä">\?<\/a><\/sup><\/th>/);
     assert.match(page, /#v20">Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
     // The winning side in bold; one organisation, so only the body as context.
     assert.match(page, /<td class="num" data-sort="45"><strong>45<\/strong><\/td><td class="num" data-sort="30">30<\/td>/);
@@ -795,9 +795,10 @@ describe('interest', () => {
     const order = [...page.matchAll(/#v(\d+)"/g)].map((m) => Number(m[1]));
     assert.equal(order[0], 101);
     assert.equal(order.at(-1), 102);
-    assert.match(page, /<details class="fold" id="votes">\n<summary><h2>Äänestykset <span class="muted count">5<\/span><\/h2><\/summary>/);
-    assert.match(page, /<details class="fold" id="meetings">/);
-    assert.doesNotMatch(page, /<details class="fold"[^>]* open/);
+    // Each table shows its top and fades out (src/client/peek.ts).
+    assert.match(page, /<h2 id="votes-heading">Äänestykset <span class="muted count">5<\/span><\/h2>\n<div class="peek" data-peek data-more="Näytä kaikki" data-less="Näytä vähemmän">/);
+    assert.match(page, /<section id="meetings"[^]*<div class="peek" data-peek/);
+    assert.match(page, /src="\/assets\/peek\.js"/);
     assert.doesNotMatch(page, /class="breadcrumbs"/);
     const about = renderAbout('fi', { counties: null, meetings: null, regions: new Set() });
     assert.match(about, /<section id="ranking"/);

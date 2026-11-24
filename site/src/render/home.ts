@@ -68,6 +68,17 @@ ${choices.map((c) => html`<option value="${c.href}"${c.selected ? raw(' selected
 </div>`;
 }
 
+/**
+ * A long table shown by its top, fading out, with a button under it to show
+ * the rest (src/client/peek.ts). Without JavaScript the whole table shows.
+ */
+function peek(content: SafeHtml, locale: Locale): SafeHtml {
+  const t = getDictionary(locale).votes;
+  return html`<div class="peek" data-peek data-more="${t.showAll}" data-less="${t.showLess}">
+${content}
+</div>`;
+}
+
 /** Meeting and vote counts under a level or region heading. */
 function figures(meetings: number, votes: number, locale: Locale): SafeHtml {
   const t = getDictionary(locale).stats;
@@ -162,19 +173,19 @@ ${picker}
 </section>
 ${
   !emptyLevel &&
-  html`<details class="fold" id="votes">
-<summary><h2>${t.votes.heading} <span class="muted count">${formatNumber(voteRows.length, locale)}</span></h2></summary>
-${votes}
-</details>
-<details class="fold" id="meetings">
-<summary><h2>${t.meetings.heading} <span class="muted count">${formatNumber(meetingRows.length, locale)}</span></h2></summary>
-${meetings}
-</details>`
+  html`<section id="votes" aria-labelledby="votes-heading">
+<h2 id="votes-heading">${t.votes.heading} <span class="muted count">${formatNumber(voteRows.length, locale)}</span></h2>
+${peek(votes, locale)}
+</section>
+<section id="meetings" aria-labelledby="meetings-heading">
+<h2 id="meetings-heading">${t.meetings.heading} <span class="muted count">${formatNumber(meetingRows.length, locale)}</span></h2>
+${peek(meetings, locale)}
+</section>`
 }`;
 
   const scripts = [
     ...(hasPicker ? ['region-select'] : []),
-    ...(meetingRows.length > 0 || shownVotes.length > 0 ? ['table-sort'] : []),
+    ...(meetingRows.length > 0 || shownVotes.length > 0 ? ['table-sort', 'peek'] : []),
   ];
   return layout({
     locale,
