@@ -13,7 +13,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from pipeline import extract_text, filter_votes, split_items
+from pipeline import extract_text, filter_votes, item_text, split_items
 from pipeline.adapters.base import DocumentRef, FetchedDocument, Meeting, Source
 from pipeline.extract_text import extract_bytes, html_to_text
 from pipeline.filter_votes import vote_terms
@@ -262,7 +262,7 @@ def test_full_step(store):
     }
     assert list(rows) == ["98", "99", "104", "105", "106"]
     assert rows["104"]["source"] == "item_page"
-    assert rows["104"]["text"].startswith("§ 104 Pirkanmaan")
+    assert item_text.of(rows["104"]).startswith("§ 104 Pirkanmaan")
     assert rows["104"]["minutes_page"] == 3
     assert rows["104"]["title"].startswith("Pirkanmaan hyvinvointialueen")
     assert rows["106"]["source"] == "minutes_pdf"

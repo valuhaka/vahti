@@ -87,7 +87,7 @@ def council_index(tmp_path, votes: list[tuple[str, list[tuple[str, str | None, s
 
 def person_of(db, name):
     row = db.execute(
-        "SELECT person_id, match FROM ballot WHERE name = ? ORDER BY id DESC", (name,)
+        "SELECT person_id, match FROM ballot WHERE name = ? ORDER BY vote_id DESC", (name,)
     ).fetchone()
     return tuple(row)
 
@@ -470,7 +470,7 @@ def test_group_names_never_become_parties(tmp_path):
 def test_role_names_from_real_linking_are_cleaned(tmp_path):
     index = council_index(tmp_path, [("2025-06-10", [("Rehn-Kivi", None, "yes")])])
     db = index.db
-    db.execute("UPDATE ballot SET name = '2. varapuheenjohtaja Rehn-Kivi'")
+    db.execute("UPDATE roster_member SET name = '2. varapuheenjohtaja Rehn-Kivi'")
     # Link as before the fix: the role made it into the person.
     import pipeline.people as mod
 
@@ -491,9 +491,11 @@ def test_role_names_are_cleaned_and_their_people_dropped(tmp_path):
     index = council_index(tmp_path, votes)
     db = index.db
     # Stored before roles were taken out of ballot names at extraction.
-    db.execute("UPDATE ballot SET name = '2. varapuheenjohtaja Rehn-Kivi' WHERE name = 'Rehn-Kivi'")
     db.execute(
-        "UPDATE ballot SET match = 'new', person_id = ("
+        "UPDATE roster_member SET name = '2. varapuheenjohtaja Rehn-Kivi' WHERE name = 'Rehn-Kivi'"
+    )
+    db.execute(
+        "UPDATE roster_member SET match = 'new', person_id = ("
         " SELECT max(id) + 1 FROM (SELECT id FROM person UNION SELECT 0)) WHERE name LIKE '2.%'"
     )
     db.execute(

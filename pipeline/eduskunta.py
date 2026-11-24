@@ -53,6 +53,7 @@ from urllib.parse import urlencode
 
 from .adapters.base import DocumentRef, FetchedDocument, Meeting, Source
 from .http import PoliteClient
+from .item_text import columns as text_columns
 from .raw_store import Index, LocalRawStore
 from .votes import Ballot, Vote, normalise_choice, save_vote
 
@@ -406,13 +407,13 @@ class EduskuntaImporter:
         no = section_no(row)
         title = _s(row.get("KohtaOtsikko")) or _s(row.get("PaaKohtaOtsikko")) or ""
         item_id = db.execute(
-            "INSERT INTO agenda_item (meeting_id, section_no, title, text, document_id, source,"
-            " vote_candidate, vote_terms, vote_attachment_ids, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, 'api', 0, '[]', '[]', ?)"
+            "INSERT INTO agenda_item (meeting_id, section_no, title, text, text_z, document_id,"
+            " source, vote_candidate, vote_terms, vote_attachment_ids, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'api', 0, '[]', '[]', ?)"
             " ON CONFLICT(meeting_id, section_no) DO UPDATE SET title=excluded.title,"
-            " text=excluded.text, document_id=excluded.document_id, source='api',"
-            " updated_at=excluded.updated_at RETURNING id",
-            (meeting_id, no, title, item_text(row), document_id, now),
+            " text=excluded.text, text_z=excluded.text_z, document_id=excluded.document_id,"
+            " source='api', updated_at=excluded.updated_at RETURNING id",
+            (meeting_id, no, title, *text_columns(item_text(row)), document_id, now),
         ).fetchone()[0]
 
         vote = build_vote(row, members)

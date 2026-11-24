@@ -10,8 +10,8 @@
 # Secrets: VAHTI_DATABASE_URL (the Supabase session pooler string, the
 # writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).
 #
-# Raw files (PDFs, pages) are kept between runs in the Actions cache only,
-# under data/raw/. The database rows are what matter; see docs/deploy.md for
+# Raw files (PDFs, pages) and the text extracted from them (data/text.sqlite,
+# pipeline/text_store.py) are kept between runs in the Actions cache only. The database rows are what matter; see docs/deploy.md for
 # what that means for re-extracting old documents.
 name: pipeline
 on:
@@ -51,10 +51,12 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
 
-      - name: Restore the raw store
+      - name: Restore the raw store and the page text
         uses: actions/cache/restore@v4
         with:
-          path: data/raw
+          path: |
+            data/raw
+            data/text.sqlite
           key: raw-${{ github.run_id }}
           restore-keys: raw-
 
@@ -70,11 +72,13 @@ jobs:
       - name: Step 2 (extract, split, filter)
         run: make process
 
-      - name: Save the raw store
+      - name: Save the raw store and the page text
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: data/raw
+          path: |
+            data/raw
+            data/text.sqlite
           key: raw-${{ github.run_id }}
 
       - name: Summary

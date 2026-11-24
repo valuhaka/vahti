@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from . import db as dbmod
+from . import item_text, text_store
 from .db import Connection, Row
 from .filter_votes import vote_spans
 
@@ -37,10 +38,7 @@ def _lines_matching(text: str, rx: re.Pattern, limit: int = 15) -> list[str]:
 
 
 def _text(db: Connection, doc_id: int) -> str:
-    rows = db.execute(
-        "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (doc_id,)
-    ).fetchall()
-    return "\n".join(r[0] for r in rows)
+    return text_store.text(db, doc_id)
 
 
 def _doc_lines(db: Connection, data_dir: Path, doc: Row) -> list[str]:
@@ -118,7 +116,7 @@ def explain(db: Connection, data_dir: Path, ref: str) -> str:
         )
         out.append(
             f"  text from document {item['document_id']} ({item['source']}),"
-            f" {len(item['text'])} chars"
+            f" {len(item_text.of(item))} chars"
         )
         out.append(
             f"  vote_candidate = {item['vote_candidate']}, stored terms {item['vote_terms']},"
@@ -129,13 +127,13 @@ def explain(db: Connection, data_dir: Path, ref: str) -> str:
             " AND lower(section_no) = lower(?) ORDER BY id",
             (item["meeting_id"], item["section_no"]),
         ).fetchall()
-        texts = [item["text"]] + [_text(db, a["id"]) for a in atts]
+        texts = [item_text.of(item)] + [_text(db, a["id"]) for a in atts]
         now = sorted({t for text in texts for _, _, t in vote_spans(text)})
         out.append(f"  filter terms with the current filter (item + attachments): {now or 'none'}")
         stored = json.loads(item["vote_terms"] or "[]")
         if bool(now) != bool(item["vote_candidate"]) or set(now) != set(stored):
             out.append("  !! stored filter result is stale: run `make filter`")
-        loose = _lines_matching(item["text"], _LOOSE)
+        loose = _lines_matching(item_text.of(item), _LOOSE)
         if loose:
             out.append("  lines in the item text with äänest/JAA/EI:")
             out += [f"    | {ln}" for ln in loose]

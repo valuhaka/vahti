@@ -22,6 +22,7 @@ import datetime as dt
 import re
 from dataclasses import dataclass
 
+from . import item_text, text_store
 from .db import Connection, Row
 
 # A § heading at the start of a line: "§ 104 Title", "§104", "104 § Title".
@@ -191,10 +192,7 @@ def _latest_docs(db: Connection, meeting_id: int, kind: str) -> list[Row]:
 
 
 def _pages(db: Connection, document_id: int) -> list[str]:
-    rows = db.execute(
-        "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (document_id,)
-    ).fetchall()
-    return [r[0] for r in rows]
+    return text_store.pages(db, document_id)
 
 
 @dataclass
@@ -246,17 +244,19 @@ def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
 
     for no, r in rows.items():
         db.execute(
-            "INSERT INTO agenda_item (meeting_id, section_no, title, text, document_id, source,"
-            " minutes_document_id, minutes_page, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO agenda_item (meeting_id, section_no, title, text, text_z, document_id,"
+            " source, minutes_document_id, minutes_page, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(meeting_id, section_no) DO UPDATE SET title=excluded.title,"
-            " text=excluded.text, document_id=excluded.document_id, source=excluded.source,"
+            " text=excluded.text, text_z=excluded.text_z, document_id=excluded.document_id,"
+            " source=excluded.source,"
             " minutes_document_id=excluded.minutes_document_id,"
             " minutes_page=excluded.minutes_page, updated_at=excluded.updated_at",
             (
                 meeting_id,
                 no,
                 r["title"],
-                r["text"],
+                *item_text.columns(r["text"]),
                 r["document_id"],
                 r["source"],
                 pdf_doc["id"] if pdf_doc and r["minutes_page"] else None,

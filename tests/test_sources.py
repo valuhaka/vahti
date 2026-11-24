@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import httpx
 import pytest
 
-from pipeline import extract_text, filter_votes, split_items
+from pipeline import extract_text, filter_votes, item_text, split_items, text_store
 from pipeline.adapters import ADAPTERS, DynastyAdapter
 from pipeline.adapters.base import decode_html
 from pipeline.adapters.dynasty import parse_body_page, parse_item_links
@@ -185,18 +185,17 @@ def test_dynasty_backfill_end_to_end(tmp_path, luvn):
     split_items.run(db)
     filter_votes.run(db)
     item = db.execute(
-        "SELECT title, text, vote_candidate FROM agenda_item WHERE meeting_id = ? AND"
+        "SELECT title, text, text_z, vote_candidate FROM agenda_item WHERE meeting_id = ? AND"
         " section_no = '8'",
         (mid,),
     ).fetchone()
-    assert item["text"].startswith("§ 8")
-    assert "äänestys" in item["text"]
+    assert item_text.of(item).startswith("§ 8")
+    assert "äänestys" in item_text.of(item)
     assert item["vote_candidate"] == 1
-    page_text = db.execute(
-        "SELECT t.text FROM document_text t JOIN document d ON d.id = t.document_id"
-        " WHERE d.kind = 'meeting_page' AND d.meeting_id = ?",
-        (mid,),
-    ).fetchone()[0]
+    (doc_id,) = db.execute(
+        "SELECT id FROM document WHERE kind = 'meeting_page' AND meeting_id = ?", (mid,)
+    ).fetchone()
+    page_text = text_store.text(db, doc_id)
     assert "Pöytäkirja 25.02.2025" in page_text
     index.close()
 
@@ -324,7 +323,7 @@ def test_eduskunta_import(tmp_path, eduskunta):
     item = db.execute("SELECT * FROM agenda_item WHERE id = ?", (v["agenda_item_id"],)).fetchone()
     assert item["section_no"] == "3.2" and item["source"] == "api"
     assert item["title"] == "Pääluokka 26 Sisäministeriön hallinnonala"
-    assert "HE 154/2022 vp" in item["text"]
+    assert "HE 154/2022 vp" in item_text.of(item)
 
     small = db.execute("SELECT * FROM vote WHERE external_id = 'eduskunta:60001'").fetchone()
     assert small["status"] == "needs_review"  # stated 3 yes, 2 yes ballots

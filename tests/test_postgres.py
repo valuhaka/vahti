@@ -90,6 +90,7 @@ def test_pipeline_on_postgres_matches_sqlite(store, pg_url, monkeypatch):  # noq
     # Copy the collected (unprocessed) store into Postgres, then run steps 2
     # and 3 on both.
     pg = dbmod.connect_postgres(pg_url)
+    pg.data_dir = tmp_path  # where the text store is, as dbmod.connect sets it
     counts = import_sqlite(tmp_path / "vahti.sqlite", pg)
     assert counts["document"] > 0 and counts["agenda_item"] == 0
 

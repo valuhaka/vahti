@@ -27,8 +27,8 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from . import db as dbmod
-from .db import Connection, Row
+from . import item_text, text_store
+from .db import Connection
 
 _PHRASES = re.compile(
     r"(?i:"
@@ -84,26 +84,31 @@ class FilterStats:
     by_meeting: dict[str, int] = field(default_factory=dict)
 
 
-def _attachments(db: Connection, meeting_id: int, section_no: str) -> list[Row]:
-    return db.execute(
-        f"SELECT d.id, {dbmod.joined_lines(db, 't.text', 't.page_no')} AS text"
-        " FROM document d JOIN document_text t ON t.document_id = d.id"
+def _attachments(db: Connection, meeting_id: int, section_no: str) -> list[dict]:
+    """The item's attachments that have text: {"id", "text"} each."""
+    out = []
+    for (doc_id,) in db.execute(
+        "SELECT d.id FROM document d"
         " WHERE d.meeting_id = ? AND d.kind = 'attachment' AND lower(d.section_no) = ?"
-        " GROUP BY d.id ORDER BY d.id",
+        " ORDER BY d.id",
         (meeting_id, section_no),
-    ).fetchall()
+    ).fetchall():
+        pages = text_store.pages(db, doc_id)
+        if pages:
+            out.append({"id": doc_id, "text": "\n".join(pages)})
+    return out
 
 
 def run(db: Connection) -> FilterStats:
     stats = FilterStats()
     items = db.execute(
-        "SELECT ai.id, ai.meeting_id, ai.section_no, ai.text, m.held_on"
+        "SELECT ai.id, ai.meeting_id, ai.section_no, ai.text, ai.text_z, m.held_on"
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
         # Items imported from structured data already have their votes.
         " WHERE ai.source != 'api'"
     ).fetchall()
     for item in items:
-        terms = vote_terms(item["text"])
+        terms = vote_terms(item_text.of(item))
         att_ids = []
         for att in _attachments(db, item["meeting_id"], item["section_no"]):
             found = vote_terms(att["text"] or "")

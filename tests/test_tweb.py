@@ -9,7 +9,7 @@ import httpx
 import pytest
 from test_sources import client_for, pdf
 
-from pipeline import extract_text, filter_votes, split_items
+from pipeline import extract_text, filter_votes, item_text, split_items
 from pipeline.adapters import ADAPTERS, TwebAdapter
 from pipeline.adapters.tweb import parse_body_list, parse_documents, tweb_page
 from pipeline.backfill import backfill_source, load_sources
@@ -143,10 +143,11 @@ def test_tweb_backfill_end_to_end(tmp_path, hyvaep):
     split_items.run(db)
     filter_votes.run(db)
     item = db.execute(
-        "SELECT text, vote_candidate FROM agenda_item WHERE meeting_id = ? AND section_no = '85'",
+        "SELECT text, text_z, vote_candidate FROM agenda_item"
+        " WHERE meeting_id = ? AND section_no = '85'",
         (mid,),
     ).fetchone()
-    assert "äänestys" in item["text"]
+    assert "äänestys" in item_text.of(item)
     assert item["vote_candidate"] == 1
     index.close()
 
