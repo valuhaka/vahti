@@ -399,12 +399,18 @@ describe('levels', () => {
     // The terse question is no longer shown as a subtitle under the item title.
     assert.doesNotMatch(page, /26\.01\.50, mietintö/);
     assert.match(page, /<dt>Äänestykset<\/dt><dd>1<\/dd>/);
-    assert.match(page, /#v20">§ 3\.2 Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
-    // One organisation: the cards leave its name out.
-    assert.match(page, /<p class="card-meta"><time datetime="2025-11-03">3\.11\.2025<\/time> · Täysistunto · <span class="tally">/);
+    // A full table: name (no "§ N"), Jaa, Ei, Poissa, Tyhjä, date, context.
+    assert.match(page, /<table class="sortable vote-table">/);
+    assert.match(page, /<th scope="col" data-type="text">Asia<\/th>\n<th[^>]*>Jaa<\/th><th[^>]*>Ei<\/th><th[^>]*>Poissa<\/th><th[^>]*>Tyhjä<\/th>\n<th[^>]*>Päivämäärä<\/th>\n<th[^>]*>Toimielin<\/th>/);
+    assert.match(page, /#v20">Pääluokka 26 Sisäministeriön hallinnonala<\/a>/);
+    // The winning side in bold; one organisation, so only the body as context.
+    assert.match(page, /<td class="num" data-sort="45"><strong>45<\/strong><\/td><td class="num" data-sort="30">30<\/td>/);
+    assert.match(page, /<time datetime="2025-11-03">3\.11\.2025<\/time><\/td>\n<td>Täysistunto<\/td>/);
+    assert.doesNotMatch(page, /vote-org/);
+    assert.match(page, /src="\/assets\/table-sort\.js"/);
     // The Eduskunta region page reads the same.
     const region = renderHome('fi', { ...data, votes: [plenary] }, { kind: 'region', region: eduskunta });
-    assert.match(region, /#v20">§ 3\.2 Pääluokka 26/);
+    assert.match(region, /#v20">Pääluokka 26/);
   });
 
   it('marks the level of a region page and lists only its level', () => {

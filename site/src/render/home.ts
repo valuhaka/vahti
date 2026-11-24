@@ -3,7 +3,7 @@ import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.
 import { html, raw, type SafeHtml } from './html.ts';
 import { LEVELS, levelOf, type Level } from '../levels.ts';
 import { layout, levelPath, localePath, meetingPath, peoplePath, regionPath, type Crumb } from './layout.ts';
-import { voteList } from './vote.ts';
+import { voteList, voteTable } from './vote.ts';
 
 /** How many of the latest votes a home, level or region page lists. */
 export const RECENT_VOTES = 10;
@@ -208,7 +208,9 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope = ALL): 
     ? html`<p class="notice">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="notice">${t.votes.empty}</p>`
-      : voteList(shownVotes, locale, { organisation });
+      : home
+        ? voteList(shownVotes, locale, { organisation })
+        : voteTable(shownVotes, locale, { organisation });
 
   const meetings =
     meetingRows.length === 0
@@ -258,7 +260,7 @@ ${meetings}
 
   const scripts = [
     ...(hasPicker ? ['region-select'] : []),
-    ...(!home && meetingRows.length > 0 ? ['table-sort'] : []),
+    ...(!home && (meetingRows.length > 0 || shownVotes.length > 0) ? ['table-sort'] : []),
   ];
   return layout({
     locale,
