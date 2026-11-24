@@ -10,7 +10,7 @@
  */
 import type { Choice, Party, Person, PersonSeat, Region, VoteBallot, VoteSummary } from './db/index.ts';
 import { majorityOf } from './db/index.ts';
-import { levelOf } from './levels.ts';
+import { levelOf, type Level } from './levels.ts';
 
 /** 'Kok.' -> 'kok', 'kok01' -> 'kok', 'Gröna ' -> 'grona'. */
 export function partyKey(text: string | null | undefined): string {
@@ -287,6 +287,11 @@ export function partyPages(
 /** People in the party's groups, each counted once per organisation. */
 export function memberCount(p: PartyData): number {
   return p.groups.reduce((n, g) => n + g.members.length, 0);
+}
+
+/** People in the party's groups at one level (Eduskunta, hyvinvointialueet or kunnat). */
+export function seatCount(p: PartyData, level: Level): number {
+  return p.groups.reduce((n, g) => n + (levelOf(g.kind) === level ? g.members.length : 0), 0);
 }
 
 /** Share of present ballots that went with the party majority, as 0..1; null with none. */

@@ -35,7 +35,9 @@ import { renderHome } from '../src/render/home.ts';
 import { renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
-import { LEVELS } from '../src/levels.ts';
+import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT } from '../src/levels.ts';
+import { interestScores } from '../src/interest.ts';
+import { COMMONS_IMAGES } from '../src/render/landing.ts';
 import { PartyBook, memberCount, partyPages, type PartyBallot } from '../src/parties.ts';
 import {
   RESERVED_SEGMENTS,
@@ -160,6 +162,17 @@ export async function build(): Promise<void> {
   for (const [meetingId, list] of data.ballots) resolved.set(meetingId, book.resolve(list, voteById));
   const parties = partyPages(book, data.votes, [...resolved.values()].flat(), data.people, data.regions);
   const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
+  const interest = interestScores(data.votes, [...resolved.values()].flat());
+  const home = { ...data, interest };
+
+  // Front page: local copies of the Commons images when static/lander/ has them.
+  const images = Object.fromEntries(
+    Object.entries(COMMONS_IMAGES).map(([key, img]) => [
+      key,
+      existsSync(join(SITE, 'static', 'lander', img.file)) ? `/assets/lander/${img.file}` : img.url,
+    ]),
+  );
+  const landing = { images, parties: book.bySlug, logo: partyLogo };
 
   const votesByMeeting = new Map<number, VoteSummary[]>();
   for (const v of data.votes) {
@@ -185,16 +198,16 @@ export async function build(): Promise<void> {
 
   let pages = 0;
   for (const locale of LOCALES) {
-    await write(localeFile(locale), renderLanding(locale));
+    await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
     pages += 2;
     for (const level of LEVELS) {
-      await write(levelFile(locale, level), renderHome(locale, data, { kind: 'level', level }));
+      await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
       pages += 1;
     }
     for (const region of data.regions) {
-      await write(regionFile(locale, region.slug), renderHome(locale, data, { kind: 'region', region }));
+      await write(regionFile(locale, region.slug), renderHome(locale, home, { kind: 'region', region }));
       pages += 1;
     }
     // Representatives: the browser, and one page per person.
@@ -221,6 +234,16 @@ export async function build(): Promise<void> {
       pages += 1;
     }
   }
+
+  // The level pages' old English addresses (/wellbeing-counties/, ...) redirect to the new ones.
+  const redirects = LOCALES.flatMap((locale) => {
+    const prefix = locale === 'fi' ? '/' : `/${locale}/`;
+    return LEVELS.filter((l) => OLD_LEVEL_SEGMENT[l] !== LEVEL_SEGMENT[l]).flatMap((l) => [
+      `${prefix}${OLD_LEVEL_SEGMENT[l]} ${prefix}${LEVEL_SEGMENT[l]}/ 301`,
+      `${prefix}${OLD_LEVEL_SEGMENT[l]}/* ${prefix}${LEVEL_SEGMENT[l]}/ 301`,
+    ]);
+  });
+  await write('_redirects', `${redirects.join('\n')}\n`);
 
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);

@@ -337,6 +337,9 @@ site-build: ## Build the static site into site/dist
 site-preview: site-build ## Build, then serve site/dist on :4321
 	cd site && npm run serve
 
+site-images: ## Download the front page's Wikimedia Commons images into site/static/lander/ (commit them)
+	cd site && node --disable-warning=ExperimentalWarning scripts/images.ts
+
 site-check: ## Type-check and test the site, as CI does
 	cd site && npm run check && npm test
 

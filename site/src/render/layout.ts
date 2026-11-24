@@ -1,5 +1,5 @@
 import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
-import { LEVELS, LEVEL_SEGMENT, type Level } from '../levels.ts';
+import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, type Level } from '../levels.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
@@ -32,7 +32,7 @@ export function regionFile(locale: Locale, slug: string): string {
   return `${locale === 'fi' ? '' : `${locale}/`}${slug}/index.html`;
 }
 
-/** URL path of a level page, e.g. /wellbeing-counties/ or /sv/municipalities/. */
+/** URL path of a level page, e.g. /hyvinvointialueet/ or /sv/kunnat/. */
 export function levelPath(locale: Locale, level: Level): string {
   return `${localePath(locale)}${LEVEL_SEGMENT[level]}/`;
 }
@@ -92,6 +92,7 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   'party',
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
+  ...Object.values(OLD_LEVEL_SEGMENT),
 ];
 
 /** One step of the breadcrumb trail; the last one is the current page and is not linked. */
@@ -101,7 +102,7 @@ export interface Crumb {
 }
 
 /** Which main menu entry a page belongs to. */
-export type Section = 'home' | Level | 'people' | 'parties';
+export type Section = 'home' | Level | 'people' | 'parties' | 'about';
 
 interface LayoutProps {
   locale: Locale;
@@ -140,11 +141,22 @@ const GITHUB_MARK = raw(
   '<svg class="github-mark" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>',
 );
 
+/**
+ * The day / night toggle's two icons (after Lucide's moon and sun, ISC): the
+ * moon shows by day and switches to night, the sun by night. Which one shows
+ * follows the night-mode class in CSS, so it is right before scripts run.
+ */
+const THEME_ICONS = raw(
+  '<svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>' +
+    '<svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></svg>',
+);
+
 /** The menu entry a page path belongs to, when the caller does not say. */
 function sectionOf(locale: Locale, path: string): Section | null {
   if (path === localePath(locale)) return 'home';
   if (path.startsWith(peoplePath(locale))) return 'people';
   if (path.startsWith(partiesPath(locale))) return 'parties';
+  if (path.startsWith(aboutPath(locale))) return 'about';
   return LEVELS.find((l) => path === levelPath(locale, l)) ?? null;
 }
 
@@ -177,6 +189,7 @@ export function layout({
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
     ['people', peoplePath(locale), t.nav.people],
     ['parties', partiesPath(locale), t.nav.parties],
+    ['about', aboutPath(locale), t.nav.about],
   ];
   const page = html`<!doctype html>
 <html lang="${LOCALE_TAGS[locale]}">
@@ -211,9 +224,9 @@ ${LOCALES.map(
       l === locale ? raw(' aria-current="page"') : ''
     }><span aria-hidden="true">${l.toUpperCase()}</span><span class="sr-only">${LOCALE_NAMES[l]}</span></a></li>\n`,
 )}</ul>
-<button type="button" id="theme-toggle" class="text-btn" hidden data-to-dark="${t.theme.toDark}" data-to-light="${
+<button type="button" id="theme-toggle" class="icon-btn" hidden aria-label="${t.theme.toDark}" title="${t.theme.toDark}" data-to-dark="${t.theme.toDark}" data-to-light="${
     t.theme.toLight
-  }">${t.theme.toDark}</button>
+  }">${THEME_ICONS}</button>
 </div>
 </div>
 </header>

@@ -31,28 +31,41 @@ export const sv: Dictionary = {
     parliament: {
       name: 'Riksdagen',
       all: 'Hela riksdagen',
-      desc: 'Omröstningar i plenum och hur varje riksdagsledamot röstade.',
     },
     county: {
       name: 'Välfärdsområden',
       all: 'Alla välfärdsområden',
-      desc: 'Välfärdsområdesfullmäktige beslutar om social- och hälsovård och om räddningsväsendet.',
     },
     municipality: {
       name: 'Kommuner',
       all: 'Alla kommuner',
-      desc: 'Kommunfullmäktige beslutar till exempel om skolor, planläggning och kommunens ekonomi.',
     },
   },
   home: {
     title: 'Hur röstar dina beslutsfattare?',
   },
   landing: {
-    peopleDesc: 'Riksdagsledamöter och fullmäktigeledamöter: uppdrag, parti och varje röst.',
-    partiesDesc: 'Partiernas ledamöter, omröstningar och hur enigt de röstar.',
+    peopleImage: 'Riksdagens sittordning 2023',
   },
   about: {
     title: 'Om Vahti',
+    contents: 'Innehåll',
+    authorHeading: 'Skapare',
+    author: 'Vahti görs av Luka Ainias.',
+    contact: 'Respons, rättelser och idéer är välkomna: luka [at] havain [dot] org.',
+    dataHeading: 'Data',
+    rankingHeading: 'Intresse',
+    rankingIntro:
+      'Omröstningstabellerna är ordnade efter intresse. Det är ett enkelt poängtal 0–100 som lyfter fram omröstningar där något verkligen stod på spel. Poängen räknas ut av tre delar:',
+    rankingClose:
+      'Jämnhet (vikt 45 %): ju jämnare ja- och nejrösterna fördelades, desto fler poäng. En omröstning 100–99 får nästan full poäng, en enhällig ingen alls. Blanka röster och frånvaro räknas inte.',
+    rankingSplit:
+      'Partigränser (vikt 25 %): hur många röstade mot sitt eget partis majoritet. När en femtedel av de närvarande avviker från sitt parti får delen full poäng. En omröstning utan namngivna röster får noll här.',
+    rankingNew:
+      'Nyhet (vikt 30 %): en färsk omröstning får fler poäng, och poängen halveras för var 90:e dag räknat bakåt från den senaste omröstningen. Om samma ärende röstades om flera gånger (i riksdagen ofta om ändringsförslag) delas delen med kvadratroten av antalet omröstningar.',
+    rankingFormula: 'Intresse = 100 × (0,45 × jämnhet + 0,25 × partigränser + 0,30 × nyhet)',
+    rankingNote:
+      'Formeln är avsiktligt enkel och kan ändras. Tabellen kan också sorteras efter vilken annan kolumn som helst genom att klicka på rubriken.',
     intro:
       'Vahti samlar omröstningar i riksdagen, välfärdsområdena och kommunerna från offentliga källor. Varje resultat länkar till originalprotokollet eller till riksdagens sida, där det kan kontrolleras.',
     sourcesHeading: 'Var uppgifterna kommer ifrån',
@@ -209,7 +222,12 @@ export const sv: Dictionary = {
     tie: 'Lika',
   },
   votes: {
-    heading: 'Senaste omröstningar',
+    heading: 'Omröstningar',
+    interest: 'Intresse',
+    interestHelp: 'Läs mer om intresseindexet',
+    showAll: 'Visa alla',
+    showLess: 'Visa färre',
+    shownOf: 'Visar de {shown} mest intressanta av {total} omröstningar.',
     intro: 'Omröstningarna plockas automatiskt ur protokollen och kontrolleras. Om kontrollen inte gick igenom är omröstningen märkt för granskning.',
     meeting: 'Sammanträde',
     ballots: 'Namngivna röster',

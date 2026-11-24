@@ -12,7 +12,7 @@ describe('front page', () => {
   it('is five cards in order, with no data', () => {
     const page = renderLanding('fi');
     const hrefs = [...page.matchAll(/<a class="landing-card" href="([^"]+)">/g)].map((m) => m[1]);
-    assert.deepEqual(hrefs, ['/parliament/', '/wellbeing-counties/', '/municipalities/', '/party/', '/person/']);
+    assert.deepEqual(hrefs, ['/parliament/', '/hyvinvointialueet/', '/kunnat/', '/party/', '/person/']);
     assert.doesNotMatch(page, /id="votes"|<select|<table/);
   });
 

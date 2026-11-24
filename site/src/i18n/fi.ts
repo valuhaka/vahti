@@ -34,28 +34,41 @@ export const fi = {
     parliament: {
       name: 'Eduskunta',
       all: 'Koko eduskunta',
-      desc: 'Täysistuntojen äänestykset ja jokaisen kansanedustajan ääni.',
     },
     county: {
       name: 'Hyvinvointialueet',
       all: 'Kaikki hyvinvointialueet',
-      desc: 'Aluevaltuustot päättävät sosiaali- ja terveyspalveluista sekä pelastustoimesta.',
     },
     municipality: {
       name: 'Kunnat',
       all: 'Kaikki kunnat',
-      desc: 'Kunnanvaltuustot päättävät esimerkiksi kouluista, kaavoituksesta ja kunnan taloudesta.',
     },
   },
   home: {
     title: 'Miten päättäjäsi äänestävät?',
   },
   landing: {
-    peopleDesc: 'Kansanedustajat ja valtuutetut: tehtävät, puolue ja jokainen ääni.',
-    partiesDesc: 'Puolueiden edustajat, äänestykset ja kuinka yhtenäisesti ne äänestävät.',
+    peopleImage: 'Eduskunnan istumajärjestys 2023',
   },
   about: {
     title: 'Tietoa Vahdista',
+    contents: 'Sisällys',
+    authorHeading: 'Tekijä',
+    author: 'Vahdin tekee Luka Ainias.',
+    contact: 'Palaute, korjaukset ja ideat ovat tervetulleita: luka [at] havain [dot] org.',
+    dataHeading: 'Data',
+    rankingHeading: 'Kiinnostavuus',
+    rankingIntro:
+      'Äänestystaulukot on järjestetty kiinnostavuuden mukaan. Se on yksinkertainen pistemäärä 0–100, joka nostaa esiin äänestykset, joissa jotain oli oikeasti pelissä. Pisteet lasketaan kolmesta osasta:',
+    rankingClose:
+      'Tiukkuus (paino 45 %): mitä tasaisemmin jaa- ja ei-äänet jakautuivat, sitä enemmän pisteitä. 100–99-äänestys saa lähes täydet pisteet, yksimielinen ei yhtään. Tyhjät ja poissaolot eivät vaikuta.',
+    rankingSplit:
+      'Puoluerajat (paino 25 %): kuinka moni äänesti oman puolueensa enemmistöä vastaan. Kun viidennes läsnäolijoista poikkeaa puolueestaan, osa saa täydet pisteet. Äänestys, jossa ei ole nimettyjä ääniä, saa tästä nolla.',
+    rankingNew:
+      'Uutuus (paino 30 %): tuore äänestys saa enemmän pisteitä, ja pisteet puolittuvat 90 päivän välein uusimmasta äänestyksestä taaksepäin. Jos samasta asiakohdasta äänestettiin monta kertaa (eduskunnassa usein muutosehdotuksista), osa jaetaan äänestysten määrän neliöjuurella.',
+    rankingFormula: 'Kiinnostavuus = 100 × (0,45 × tiukkuus + 0,25 × puoluerajat + 0,30 × uutuus)',
+    rankingNote:
+      'Kaava on tarkoituksella yksinkertainen ja voi muuttua. Taulukon voi järjestää myös minkä tahansa muun sarakkeen mukaan otsikkoa napsauttamalla.',
     intro:
       'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset julkisista lähteistä. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan tai eduskunnan sivulle, josta sen voi tarkistaa.',
     sourcesHeading: 'Mistä tiedot tulevat',
@@ -212,7 +225,12 @@ export const fi = {
     tie: 'Tasan',
   },
   votes: {
-    heading: 'Viimeisimmät äänestykset',
+    heading: 'Äänestykset',
+    interest: 'Kiinnostavuus',
+    interestHelp: 'Lue lisää kiinnostavuusindeksistä',
+    showAll: 'Näytä kaikki',
+    showLess: 'Näytä vähemmän',
+    shownOf: 'Näytetään {shown} kiinnostavinta {total} äänestyksestä.',
     intro: 'Äänestykset poimitaan pöytäkirjoista automaattisesti ja tarkistetaan. Jos tarkistus ei mennyt läpi, äänestys on merkitty tarkistettavaksi.',
     meeting: 'Kokous',
     ballots: 'Nimetyt äänet',

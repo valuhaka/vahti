@@ -7,7 +7,8 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import type { Choice, Party, VoteSummary } from '../db/index.ts';
 import { dissents, type PartyBallot } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
-import { meetingPath, partyPath, personPath } from './layout.ts';
+import { aboutPath, meetingPath, partyPath, personPath } from './layout.ts';
+import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
 import { fullVoteName, shortVoteName } from './vote-name.ts';
@@ -105,14 +106,16 @@ const TABLE_CHOICES: readonly Choice[] = ['yes', 'no', 'absent', 'blank'];
 /**
  * Votes as a full sortable table, for the level and region pages: the
  * vote's short name (linking to the vote on its meeting page, the full name
- * on hover), the four counts with the winning side in bold, the date, and
- * the body that voted. `organisation` adds the organisation's name under
+ * on hover), the four counts with the winning side in bold, the date,
+ * the body that voted, and last its interestingness when `interest` is
+ * given (the rows come in that order; a "?" after the column's name links
+ * to its explanation on the About page). `organisation` adds the organisation's name under
  * the body where the page covers several.
  */
 export function voteTable(
   votes: readonly VoteSummary[],
   locale: Locale,
-  { organisation = true }: { organisation?: boolean } = {},
+  { organisation = true, interest }: { organisation?: boolean; interest?: ReadonlyMap<number, Interest> } = {},
 ): SafeHtml {
   const dict = getDictionary(locale);
   const t = dict.votes;
@@ -126,7 +129,10 @@ export function voteTable(
 ${TABLE_CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}
 <th scope="col" data-type="text">${t.date}</th>
 <th scope="col" data-type="text">${t.body}</th>
-</tr>
+${
+  interest &&
+  html`<th scope="col" class="num" data-type="number" aria-sort="descending">${t.interest}<sup class="th-help"><a href="${aboutPath(locale)}#ranking" aria-label="${t.interestHelp}" data-tip="${t.interestHelp}">?</a></sup></th>\n`
+}</tr>
 </thead>
 <tbody>
 ${votes.map((v) => {
@@ -148,7 +154,10 @@ ${TABLE_CHOICES.map((c) => {
     organisation &&
     html`<span class="vote-org">${localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}</span>`
   }</td>
-</tr>
+${
+  interest &&
+  html`<td class="num interest" data-sort="${interest.get(v.id)?.score ?? 0}">${formatNumber(interest.get(v.id)?.score ?? 0, locale)}</td>\n`
+}</tr>
 `;
 })}</tbody>
 </table>

@@ -86,43 +86,110 @@ ${data.meetings && html`<td class="num" data-sort="${count}">${formatNumber(coun
 </div>`;
 }
 
-/** How the data is fetched, and where each wellbeing county's comes from. */
+/** The author's site and photo (hosted there). */
+export const AUTHOR_SITE = 'https://luka.ainias.net';
+const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
+
+interface TocEntry {
+  id: string;
+  label: string;
+  children?: readonly TocEntry[];
+}
+
+/** The contents box: top left beside the text on a wide screen, above it on a narrow one. */
+function toc(entries: readonly TocEntry[], label: string): SafeHtml {
+  const list = (items: readonly TocEntry[]): SafeHtml =>
+    html`<ol>
+${items.map((e) => html`<li><a href="#${e.id}">${e.label}</a>${e.children && list(e.children)}</li>\n`)}</ol>`;
+  return html`<nav class="toc" aria-labelledby="toc-heading">
+<p id="toc-heading" class="toc-title">${label}</p>
+${list(entries)}
+</nav>`;
+}
+
+/**
+ * The About page in three parts, with a contents box like Wikipedia's or
+ * gwern.net's: the author, the data (where it comes from, how votes are
+ * extracted, the county sources table, the source code) and the ranking
+ * (how interestingness is worked out; src/interest.ts).
+ */
 export function renderAbout(locale: Locale, data: AboutData): string {
   const t = getDictionary(locale);
   const a = t.about;
   const fileLink = html`<a href="${REPOSITORY}/blob/master/${SOURCES_FILE}" rel="external"><code>${SOURCES_FILE}</code></a>`;
   const [before, after] = a.tableNote.split('{file}');
-  const body = html`<h1>${a.title}</h1>
-<section class="prose" aria-labelledby="about-intro">
-<p id="about-intro" class="lead">${a.intro}</p>
-<h2>${a.sourcesHeading}</h2>
+  const entries: TocEntry[] = [
+    { id: 'author', label: a.authorHeading },
+    {
+      id: 'data',
+      label: a.dataHeading,
+      children: [
+        { id: 'data-sources', label: a.sourcesHeading },
+        { id: 'data-extraction', label: a.extractionHeading },
+        { id: 'data-collection', label: a.politeHeading },
+        ...(data.counties ? [{ id: 'sources', label: a.countiesHeading }] : []),
+        { id: 'code', label: a.codeHeading },
+      ],
+    },
+    { id: 'ranking', label: a.rankingHeading },
+  ];
+  const body = html`<div class="about-layout">
+${toc(entries, a.contents)}
+<article class="about-body">
+<h1>${a.title}</h1>
+<p class="lead">${a.intro}</p>
+<section id="author" class="prose" aria-labelledby="author-heading">
+<h2 id="author-heading">${a.authorHeading}</h2>
+<div class="author">
+<a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
+<div>
+<p><a href="${AUTHOR_SITE}" rel="external">${a.author}</a></p>
+<p>${a.contact}</p>
+</div>
+</div>
+</section>
+<section id="data" aria-labelledby="data-heading">
+<h2 id="data-heading">${a.dataHeading}</h2>
+<div class="prose">
+<h3 id="data-sources">${a.sourcesHeading}</h3>
 <p>${a.parliament}</p>
 <p>${a.councils}</p>
 <p>${a.elections}</p>
-<h2>${a.extractionHeading}</h2>
+<h3 id="data-extraction">${a.extractionHeading}</h3>
 <p>${a.extraction}</p>
 <p>${a.checks}</p>
-<h2>${a.politeHeading}</h2>
+<h3 id="data-collection">${a.politeHeading}</h3>
 <p>${a.polite}</p>
-</section>
+</div>
 ${
   data.counties &&
-  html`<section id="sources" aria-labelledby="sources-heading">
-<h2 id="sources-heading">${a.countiesHeading}</h2>
+  html`<h3 id="sources">${a.countiesHeading}</h3>
 ${sourcesTable(data, data.counties, locale)}
 <p class="muted table-note">${before}${fileLink}${after ?? ''}</p>
-</section>
 `
 }${data.dumps && dataSection(data.dumps, locale)}<section class="prose" aria-labelledby="code-heading">
 <h2 id="code-heading">${a.codeHeading}</h2>
 <p>${a.code} <a href="${REPOSITORY}" rel="external">github.com/valuhaka/vahti</a></p>
-</section>`;
+</div>
+</section>
+<section id="ranking" class="prose" aria-labelledby="ranking-heading">
+<h2 id="ranking-heading">${a.rankingHeading}</h2>
+<p>${a.rankingIntro}</p>
+<ul class="ranking-parts">
+<li>${a.rankingClose}</li>
+<li>${a.rankingSplit}</li>
+<li>${a.rankingNew}</li>
+</ul>
+<p class="formula">${a.rankingFormula}</p>
+<p>${a.rankingNote}</p>
+</section>
+</article>
+</div>`;
   return layout({
     locale,
     title: a.title,
     body,
     scripts: data.counties ? ['table-sort'] : [],
-    breadcrumbs: [{ href: '', label: t.nav.about }],
     pathFor: aboutPath,
   });
 }

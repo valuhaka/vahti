@@ -271,6 +271,37 @@ a:hover {
   display: none;
 }
 
+/* The day / night toggle: a moon by day, a sun by night. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  align-self: center;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+}
+
+.icon-btn[hidden],
+.icon-sun,
+html.night-mode .icon-moon {
+  display: none;
+}
+
+html.night-mode .icon-sun {
+  display: block;
+}
+
 /* Main column ---------------------------------------------------------- */
 
 main {
@@ -356,9 +387,19 @@ main > .crumb-bar + * {
   min-width: 220px;
 }
 
+/* The front page's question and cards sit in the middle of the window. */
+main:has(> .home-head) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 0;
+}
+
 .home-head {
   display: block;
-  margin-top: 64px;
+  margin-top: 0;
+  padding-top: 40px;
+  padding-bottom: 40px;
 }
 
 .home-head h1 {
@@ -482,19 +523,181 @@ select {
   color: var(--link-hover);
 }
 
-.landing-card-desc {
-  color: var(--muted);
-  font-size: 16px;
+/* Each card's picture fills a box of the same height, centred under the title. */
+.landing-card-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 128px;
+  color: var(--text);
+}
+
+.landing-img,
+.landing-icon {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.landing-img.seating {
+  height: 120px;
+}
+
+.landing-icon {
+  width: 112px;
+  height: 112px;
+}
+
+/* Party logos (or tiles in the party's colour) in Eduskunta's seating order. */
+.party-collage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.party-collage img,
+.party-tile {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 52px;
+  height: 52px;
+}
+
+.party-collage img {
+  object-fit: contain;
+}
+
+.party-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 2px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.party-tile.light {
+  color: #1f2326;
 }
 
 /* About page ------------------------------------------------------------- */
+
+/*
+ * Contents box top left, like Wikipedia's or gwern.net's: on a wide screen a
+ * column beside the text that stays in view; on a narrow one above the text.
+ */
+main > .about-layout {
+  max-width: calc(var(--container) + 240px + 2 * var(--gutter));
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+  margin-top: 48px;
+}
+
+.toc {
+  position: sticky;
+  top: 24px;
+  padding: 12px 16px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  font-size: 15px;
+}
+
+.toc-title {
+  margin: 0 0 6px 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.toc ol {
+  margin: 0;
+  padding: 0 0 0 1.4em;
+}
+
+.toc li {
+  padding: 2px 0;
+}
+
+.toc ol ol {
+  padding-left: 1.1em;
+  list-style: lower-alpha;
+  font-size: 14px;
+}
+
+.about-body .lead {
+  max-width: 68ch;
+}
+
+.about-body > section {
+  margin-top: 48px;
+  scroll-margin-top: 16px;
+}
+
+.about-body h3 {
+  margin-top: 32px;
+  scroll-margin-top: 16px;
+}
+
+.author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.author-photo {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.author p {
+  margin-bottom: 6px;
+}
+
+.ranking-parts {
+  max-width: 68ch;
+  padding-left: 1.2em;
+}
+
+.ranking-parts li {
+  margin-bottom: 8px;
+}
+
+.formula {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 0 8px 16px;
+  border-left: 2px solid var(--rule-strong);
+}
+
+@media (max-width: 900px) {
+  main > .about-layout {
+    display: block;
+  }
+
+  .toc {
+    position: static;
+    display: inline-block;
+    min-width: min(100%, 260px);
+    margin-bottom: 24px;
+  }
+}
 
 .prose p {
   max-width: 68ch;
 }
 
 .prose h2 {
-  margin-top: 40px;
+  margin-top: 0;
 }
 
 .lead {
@@ -576,7 +779,91 @@ select {
   white-space: nowrap;
 }
 
+/*
+ * Votes and meetings on the level and region pages: each table shows its
+ * top and fades out, with a button under it for the rest (src/client/peek.ts).
+ */
+.peek.is-folded {
+  max-height: 420px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+
+.peek-toggle {
+  display: block;
+  margin: 4px auto 0;
+  min-height: 40px;
+  padding: 6px 18px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--page);
+  color: var(--link);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.peek-toggle:hover {
+  border-color: var(--link);
+  color: var(--link-hover);
+}
+
+main > section + section#meetings {
+  margin-top: 48px;
+}
+
 /* Votes table on the level and region pages ---------------------------- */
+
+.vote-table .interest {
+  color: var(--muted);
+}
+
+/*
+ * A "?" after a column's name, linking to its explanation, like Wikipedia's:
+ * hovering or focusing it shows the link's text in a small bubble.
+ */
+.th-help {
+  position: relative;
+  margin-left: 2px;
+  font-size: 12px;
+  line-height: 0;
+}
+
+.th-help a {
+  display: inline-block;
+  padding: 2px 3px;
+  text-decoration: none;
+}
+
+.th-help a::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 5;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--page);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: left;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+.th-help a:hover::after,
+.th-help a:focus-visible::after {
+  visibility: visible;
+  opacity: 1;
+}
 
 .vote-table .vote-name {
   min-width: min(16em, 60vw);
@@ -943,8 +1230,11 @@ main > .hero {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px 12px;
-  margin: 0 0 16px 0;
+  /* Only the bottom margin: a form straight in <main> keeps its auto side margins and stays centred. */
+  margin-top: 0;
+  margin-bottom: 16px;
   font-size: 16px;
 }
 
@@ -953,11 +1243,13 @@ main > .hero {
 }
 
 .vote-filters input[type='search'] {
-  flex: 1 1 220px;
+  flex: 0 1 280px;
+  min-width: 0;
 }
 
 .vote-filters select {
   width: auto;
+  max-width: 100%;
   flex: 0 1 auto;
 }
 
@@ -1048,6 +1340,14 @@ details.more section {
     grid-template-columns: 1fr;
   }
 
+  .landing-card-image {
+    height: 104px;
+  }
+
+  .home-head {
+    padding-top: 24px;
+  }
+
   .landing-cards li,
   .landing-cards li:nth-child(n + 4) {
     grid-column: auto;
@@ -1132,10 +1432,6 @@ h2 .count {
   color: var(--muted);
 }
 
-/* The representatives browser's filters sit centred above the table. */
-.people-filters {
-  justify-content: center;
-}
 
 /* A party's logo beside its name on the party page. */
 .party-logo {
