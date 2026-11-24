@@ -22,7 +22,6 @@ export const sv: Dictionary = {
   },
   region: {
     label: 'Välj område',
-    placeholder: 'Välj i listan',
   },
   levels: {
     label: 'Nivå',
@@ -47,16 +46,6 @@ export const sv: Dictionary = {
   },
   home: {
     title: 'Hur röstar dina beslutsfattare?',
-    intro:
-      'Vahti samlar omröstningarna i riksdagen, välfärdsområdena och kommunerna på ett ställe. Varje resultat länkar till det ursprungliga protokollet.',
-    areaHeading: 'Ditt område',
-    areaText: 'Välj ett välfärdsområde eller en kommun för att se de senaste omröstningarna där.',
-    personHeading: 'Din representant',
-    personText:
-      'Sök en riksdagsledamot eller fullmäktigeledamot med namn och se hur hen har röstat.',
-    personLabel: 'Representantens namn',
-    search: 'Sök',
-    browsePeople: 'Bläddra bland alla ledamöter',
   },
   landing: {
     peopleDesc: 'Riksdagsledamöter och fullmäktigeledamöter: uppdrag, parti och varje röst.',

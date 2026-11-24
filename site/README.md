@@ -44,7 +44,7 @@ scripts/
   serve.ts      local static server for dist/ (not used in production)
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
-  render/       html.ts (escaping tagged template), layout.ts, home.ts, meeting.ts
+  render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts
   client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts)
   i18n/         dictionaries
   db/           SQL data layer
@@ -151,13 +151,10 @@ maps `organisation.kind` to a level: `parliament`, `county` and
 `municipality`. The levels are entries of the main menu, between the front
 page and the representatives; a level page, its region pages and its
 meetings mark their level as current. On the front page each level also
-has a card, marked "coming soon" while it has no regions.
+has a card.
 
-The drop-down follows the page: on the front page it groups the wellbeing
-counties and municipalities by level and starts on a prompt (Eduskunta is
-not an area, so it is left out), and on a level or region page it lists
-that level's regions, with "All <level>" first. A level with one region
-has no drop-down. Level URL segments are reserved, so no region slug can
+A level or region page has a drop-down of that level's regions, with
+"All <level>" first. A level with one region has no drop-down. Level URL segments are reserved, so no region slug can
 take them.
 
 ## Style
