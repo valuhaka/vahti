@@ -2,11 +2,12 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 import { levelOf, type Level } from '../levels.ts';
-import { layout, levelPath, meetingPath, regionPath, type Crumb } from './layout.ts';
+import { layout, levelPath, meetingPath, regionPath } from './layout.ts';
 import { voteTable } from './vote.ts';
+import type { Interest } from '../interest.ts';
 
-/** How many of the latest votes a level or region page lists. */
-export const RECENT_VOTES = 10;
+/** How many votes a level or region page lists: the most interesting ones. */
+export const MAX_VOTES = 200;
 
 /** What a level or region page needs; `null` overview means no database was reachable. */
 export interface HomeData {
@@ -14,6 +15,8 @@ export interface HomeData {
   votes: readonly VoteSummary[];
   meetings: readonly MeetingSummary[];
   regions: readonly Region[];
+  /** Each vote's interestingness by vote id (src/interest.ts); missing scores count as 0. */
+  interest?: ReadonlyMap<number, Interest>;
 }
 
 function statusLabel(status: string | null, locale: Locale): string {
@@ -62,6 +65,17 @@ function regionSelect(regions: readonly Region[], level: Level, current: string 
 <select id="region" data-region-select>
 ${choices.map((c) => html`<option value="${c.href}"${c.selected ? raw(' selected') : ''}>${c.label}</option>\n`)}</select>
 <noscript><ul class="region-links">${choices.map((c) => html`<li><a href="${c.href}">${c.label}</a></li>`)}</ul></noscript>
+</div>`;
+}
+
+/**
+ * A long table shown by its top, fading out, with a button under it to show
+ * the rest (src/client/peek.ts). Without JavaScript the whole table shows.
+ */
+function peek(content: SafeHtml, locale: Locale): SafeHtml {
+  const t = getDictionary(locale).votes;
+  return html`<div class="peek" data-peek data-more="${t.showAll}" data-less="${t.showLess}">
+${content}
 </div>`;
 }
 
@@ -125,12 +139,20 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
   // The organisation's name is left out where the page is about one organisation.
   const organisation = scope.kind !== 'region' && levelRegions.length !== 1;
 
-  const shownVotes = voteRows.slice(0, RECENT_VOTES);
+  // Most interesting first; ties newest first (voteRows is newest first already).
+  const scoreOf = (v: VoteSummary) => data.interest?.get(v.id)?.score ?? 0;
+  const shownVotes = [...voteRows].sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, MAX_VOTES);
   const votes = !data.overview
     ? html`<p class="notice">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="notice">${t.votes.empty}</p>`
-      : voteTable(shownVotes, locale, { organisation });
+      : html`${
+          voteRows.length > shownVotes.length &&
+          html`<p class="muted table-note">${t.votes.shownOf
+            .replace('{shown}', formatNumber(shownVotes.length, locale))
+            .replace('{total}', formatNumber(voteRows.length, locale))}</p>
+`
+        }${voteTable(shownVotes, locale, { organisation, interest: data.interest ?? new Map() })}`;
 
   const meetings =
     meetingRows.length === 0
@@ -139,10 +161,6 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
 
   const levelName = level && t.levels[level].name;
   const title = scope.kind === 'region' ? localisedName(scope.region, locale) : (levelName ?? '');
-  const breadcrumbs: Crumb[] =
-    scope.kind === 'region' && level
-      ? [{ href: levelPath(locale, level), label: t.levels[level].name }, { href: '', label: title }]
-      : [{ href: '', label: title }];
   const picker =
     hasPicker && level !== null && regionSelect(data.regions, level, scope.kind === 'region' ? scope.region.slug : null, locale);
 
@@ -156,25 +174,24 @@ ${picker}
 ${
   !emptyLevel &&
   html`<section id="votes" aria-labelledby="votes-heading">
-<h2 id="votes-heading">${t.votes.heading}</h2>
-${votes}
+<h2 id="votes-heading">${t.votes.heading} <span class="muted count">${formatNumber(voteRows.length, locale)}</span></h2>
+${peek(votes, locale)}
 </section>
 <section id="meetings" aria-labelledby="meetings-heading">
-<h2 id="meetings-heading">${t.meetings.heading}</h2>
-${meetings}
+<h2 id="meetings-heading">${t.meetings.heading} <span class="muted count">${formatNumber(meetingRows.length, locale)}</span></h2>
+${peek(meetings, locale)}
 </section>`
 }`;
 
   const scripts = [
     ...(hasPicker ? ['region-select'] : []),
-    ...(meetingRows.length > 0 || shownVotes.length > 0 ? ['table-sort'] : []),
+    ...(meetingRows.length > 0 || shownVotes.length > 0 ? ['table-sort', 'peek'] : []),
   ];
   return layout({
     locale,
     title,
     body,
     scripts,
-    breadcrumbs,
     section: level ?? undefined,
     pathFor: scope.kind === 'region' ? (l) => regionPath(l, scope.region.slug) : (l) => levelPath(l, scope.level),
   });

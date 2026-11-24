@@ -21,8 +21,19 @@ export function levelOf(kind: string): Level | null {
   return LEVEL_OF_KIND[kind] ?? null;
 }
 
-/** URL segment of a level page, the same in every language: /wellbeing-counties/, /sv/wellbeing-counties/. */
+/**
+ * URL segment of a level page, the same in every language: /hyvinvointialueet/,
+ * /sv/hyvinvointialueet/. Parliament keeps /parliament/ because /eduskunta/ is
+ * the Eduskunta organisation's own region page.
+ */
 export const LEVEL_SEGMENT: Record<Level, string> = {
+  parliament: 'parliament',
+  county: 'hyvinvointialueet',
+  municipality: 'kunnat',
+};
+
+/** The English segments the level pages had before; scripts/build.ts redirects them. */
+export const OLD_LEVEL_SEGMENT: Record<Level, string> = {
   parliament: 'parliament',
   county: 'wellbeing-counties',
   municipality: 'municipalities',

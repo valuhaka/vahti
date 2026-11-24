@@ -31,28 +31,41 @@ export const en: Dictionary = {
     parliament: {
       name: 'Parliament',
       all: 'All of Parliament',
-      desc: 'Plenary votes and how every MP voted.',
     },
     county: {
       name: 'Wellbeing services counties',
       all: 'All wellbeing services counties',
-      desc: 'Regional councils decide on health and social services and on rescue services.',
     },
     municipality: {
       name: 'Municipalities',
       all: 'All municipalities',
-      desc: 'Municipal councils decide on schools, zoning and the municipal budget, among other things.',
     },
   },
   home: {
     title: 'How do your representatives vote?',
   },
   landing: {
-    peopleDesc: 'MPs and councillors: their roles, party and every vote.',
-    partiesDesc: 'Each party\'s representatives, their votes and how united they vote.',
+    peopleImage: 'Seating plan of Parliament, 2023',
   },
   about: {
     title: 'About Vahti',
+    contents: 'Contents',
+    authorHeading: 'Author',
+    author: 'Vahti is made by Luka Ainias.',
+    contact: 'Feedback, corrections and ideas are welcome: luka [at] havain [dot] org.',
+    dataHeading: 'Data',
+    rankingHeading: 'Interest',
+    rankingIntro:
+      'The vote tables are ordered by interest. It is a simple score from 0 to 100 that brings up the votes where something was really at stake. It is made of three parts:',
+    rankingClose:
+      'Closeness (weight 45%): the more evenly the yes and no votes split, the more points. A 100–99 vote scores almost full marks, a unanimous one nothing. Blank votes and absences do not count.',
+    rankingSplit:
+      'Party lines (weight 25%): how many members voted against their own party\'s majority. When a fifth of those present break from their party, this part scores in full. A vote without named ballots scores zero here.',
+    rankingNew:
+      'Novelty (weight 30%): a recent vote scores more, and the points halve every 90 days counting back from the newest vote. If the same agenda item went to several votes (in Parliament often on amendments), this part is divided by the square root of the number of votes.',
+    rankingFormula: 'Interest = 100 × (0.45 × closeness + 0.25 × party lines + 0.30 × novelty)',
+    rankingNote:
+      'The formula is deliberately simple and may change. The table can also be sorted by any other column by clicking its heading.',
     intro:
       'Vahti brings together votes in Parliament, the wellbeing services counties and the municipalities from public sources. Every result links to the original minutes or to Parliament\'s page, where it can be checked.',
     sourcesHeading: 'Where the data comes from',
@@ -205,7 +218,12 @@ export const en: Dictionary = {
     tie: 'Tie',
   },
   votes: {
-    heading: 'Latest votes',
+    heading: 'Votes',
+    interest: 'Interest',
+    interestHelp: 'Read more about the interest index',
+    showAll: 'Show all',
+    showLess: 'Show fewer',
+    shownOf: 'Showing the {shown} most interesting of {total} votes.',
     intro: 'Votes are extracted from the minutes automatically and checked. A vote that failed a check is marked for review.',
     meeting: 'Meeting',
     ballots: 'Named ballots',

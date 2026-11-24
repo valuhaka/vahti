@@ -2,6 +2,10 @@
  * Click a column header of a `table.sortable` to sort its rows; click again
  * to reverse. Cells sort by their `data-sort` value when present, otherwise
  * by text. Without JavaScript the table simply stays in its built order.
+ *
+ * A header's `.th-help` part (a "?" link to an explanation) stays outside
+ * the sort button, after it. A header built with `aria-sort` says the order
+ * the rows come in.
  */
 
 type Direction = 'ascending' | 'descending';
@@ -29,8 +33,9 @@ function enhance(table: HTMLTableElement): void {
   headers.forEach((th, column) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.append(...Array.from(th.childNodes));
-    th.append(button);
+    const help = th.querySelector('.th-help');
+    button.append(...Array.from(th.childNodes).filter((n) => n !== help));
+    th.prepend(button);
     button.addEventListener('click', () => {
       const direction: Direction = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
       headers.forEach((h) => h.removeAttribute('aria-sort'));

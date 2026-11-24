@@ -12,7 +12,9 @@ const button = document.getElementById('theme-toggle');
 function label(): void {
   if (!button) return;
   const night = root.classList.contains('night-mode');
-  button.textContent = (night ? button.dataset.toLight : button.dataset.toDark) ?? '';
+  const text = (night ? button.dataset.toLight : button.dataset.toDark) ?? '';
+  button.setAttribute('aria-label', text);
+  button.title = text;
 }
 
 if (button) {

@@ -5,7 +5,8 @@
  */
 import type { Choice } from '../db/index.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import { cohesion, isParliamentaryGroup, memberCount, type PartyData, type PartyGroup } from '../parties.ts';
+import { cohesion, isParliamentaryGroup, memberCount, seatCount, type PartyData, type PartyGroup } from '../parties.ts';
+import { LEVELS } from '../levels.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
 import { partyAbbreviationShown, partyName } from './person.ts';
@@ -134,7 +135,7 @@ export function renderParty(locale: Locale, data: PartyData, logo: string | null
   const name = partyName(data.party, locale);
   const abbr = partyAbbreviationShown(data.party, locale);
   const figures: [string, string][] = [
-    [q.members, formatNumber(memberCount(data), locale)],
+    ...LEVELS.map((l): [string, string] => [t.levels[l].name, formatNumber(seatCount(data, l), locale)]),
     [q.votes, formatNumber(data.votes.length, locale)],
     [q.cohesion, percentText(cohesion(data), locale)],
   ];
@@ -168,30 +169,31 @@ ${votesSection(data, locale)}`;
   });
 }
 
-/** Parties (or groups) in one sortable table: members, votes and cohesion. */
+/**
+ * Parties (or groups) in one sortable table: how many representatives each
+ * has in Eduskunta, in the hyvinvointialue councils and in the municipal
+ * councils. Built in order of Eduskunta seats, then the other two.
+ */
 function partiesTable(parties: readonly PartyData[], locale: Locale, caption: string | null = null): SafeHtml {
-  const q = getDictionary(locale).party;
+  const t = getDictionary(locale);
+  const q = t.party;
+  const rows = parties
+    .map((p) => ({ p, seats: LEVELS.map((l) => seatCount(p, l)) }))
+    .sort((a, b) => b.seats[0]! - a.seats[0]! || b.seats[1]! - a.seats[1]! || b.seats[2]! - a.seats[2]!);
   return html`<div class="scroll">
 <table class="sortable parties-table">
 ${caption && html`<caption>${caption}</caption>`}
 <thead>
 <tr>
 <th scope="col" data-type="text">${q.name}</th>
-<th scope="col" class="num" data-type="number">${q.members}</th>
-<th scope="col" class="num" data-type="number">${q.votes}</th>
-<th scope="col" class="num" data-type="number">${q.cohesion}</th>
-</tr>
+${LEVELS.map((l, i) => html`<th scope="col" class="num" data-type="number"${i === 0 ? html` aria-sort="descending"` : ''}>${t.levels[l].name}</th>\n`)}</tr>
 </thead>
 <tbody>
-${parties.map((p) => {
-  const share = cohesion(p);
+${rows.map(({ p, seats }) => {
   const abbr = partyAbbreviationShown(p.party, locale);
   return html`<tr>
 <td data-sort="${partyName(p.party, locale)}"><a href="${partyPath(locale, p.party.slug)}">${partyName(p.party, locale)}</a>${abbr && html` <span class="muted">${abbr}</span>`}</td>
-<td class="num" data-sort="${memberCount(p)}">${formatNumber(memberCount(p), locale)}</td>
-<td class="num" data-sort="${p.votes.length}">${formatNumber(p.votes.length, locale)}</td>
-<td class="num" data-sort="${share ?? -1}">${percentText(share, locale)}</td>
-</tr>
+${seats.map((n) => html`<td class="num" data-sort="${n}">${n === 0 ? html`<span class="muted">–</span>` : formatNumber(n, locale)}</td>\n`)}</tr>
 `;
 })}</tbody>
 </table>
