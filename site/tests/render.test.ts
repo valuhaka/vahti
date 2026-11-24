@@ -12,7 +12,7 @@ import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty } from '../src/render/party.ts';
 import { renderAbout } from '../src/render/about.ts';
 import { closeness, interestScores } from '../src/interest.ts';
-import { foldName, renderPeople, renderPerson } from '../src/render/person.ts';
+import { councilName, foldName, personParty, renderPeople, renderPerson } from '../src/render/person.ts';
 
 const vote: VoteSummary = {
   id: 1,
@@ -597,7 +597,7 @@ describe('representative page', () => {
     assert.match(page, /<tr data-search="aino esimerkki maria aino[^"]*esimerkki aino" data-party="kok" data-areas="eduskunta pirha" data-districts="pirkanmaan vaalipiiri" data-current="1">/);
     assert.match(page, /<a href="\/person\/aino-esimerkki\/">Aino Esimerkki<\/a>/);
     assert.match(page, /<abbr title="Kansallinen Kokoomus">KOK<\/abbr>/);
-    assert.match(page, /Eduskunta, Pirkanmaan vaalipiiri<br>Pirkanmaan hyvinvointialue, Aluevaltuusto/);
+    assert.match(page, /Eduskunta, Pirkanmaan vaalipiiri<br>Pirkanmaan aluevaltuusto/);
     // Folded, so "hakkinen" finds Häkkinen; former members are marked.
     assert.match(page, /<tr data-search="pekka hakkinen[^"]*" data-party="" data-areas="pirha" data-districts="" data-current="0">/);
     assert.match(page, /<span class="muted">Entinen<\/span>/);
@@ -607,6 +607,20 @@ describe('representative page', () => {
     assert.match(page, /<option value="pirkanmaan vaalipiiri">Pirkanmaan vaalipiiri<\/option>/);
     assert.match(page, /people-filter\.js/);
     assert.match(page, /table-sort\.js/);
+  });
+
+  it('names county councils briefly and takes a councillor\'s party from the seat', () => {
+    const seat = aino.seats[3]!;
+    assert.equal(councilName(seat, 'fi'), 'Pirkanmaan aluevaltuusto');
+    assert.equal(councilName({ ...seat, organisation_sv: 'Birkalands välfärdsområde' }, 'sv'), 'Birkalands välfärdsområdesfullmäktige');
+    assert.equal(councilName(seat, 'en'), 'Pirkanmaa County Council');
+    assert.equal(councilName(aino.seats[0]!, 'fi'), null);
+    // Elected in 2025: the party is on the council seat only.
+    const elected: Person = { ...councillor, id: 9, slug: 'liisa-laine', seats: [{ ...seat, party: kok, ends_on: null }] };
+    assert.equal(personParty(elected)?.slug, 'kok');
+    const page = renderPeople('fi', [elected]);
+    assert.match(page, /data-party="kok"/);
+    assert.match(page, /<abbr title="Kansallinen Kokoomus">KOK<\/abbr>/);
   });
 
   it('says so when no one has been loaded, and the header links the browser', () => {

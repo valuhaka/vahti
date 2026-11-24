@@ -82,14 +82,77 @@ function currentSeats(person: Person): PersonSeat[] {
   return person.seats.filter((s) => s.ends_on === null);
 }
 
-/** One line for a seat: "Eduskunta, Pirkanmaan vaalipiiri" or "Valtiovarainministeri" or "Pirkanmaan hyvinvointialue, Aluevaltuusto". */
+/**
+ * The English place name of each wellbeing services county, by organisation
+ * slug, for "Satakunta County Council". The schema has no English names.
+ */
+const COUNTY_PLACE_EN: Record<string, string> = {
+  itauusimaa: 'East Uusimaa',
+  keusote: 'Central Uusimaa',
+  luvn: 'West Uusimaa',
+  vakehyva: 'Vantaa and Kerava',
+  varha: 'Southwest Finland',
+  satasote: 'Satakunta',
+  omahame: 'Kanta-Häme',
+  pirha: 'Pirkanmaa',
+  paijatha: 'Päijät-Häme',
+  kymenhva: 'Kymenlaakso',
+  eksote: 'South Karelia',
+  eloisa: 'South Savo',
+  pshva: 'North Savo',
+  siunsote: 'North Karelia',
+  hyvaks: 'Central Finland',
+  hyvaep: 'South Ostrobothnia',
+  pohjanmaa: 'Ostrobothnia',
+  soite: 'Central Ostrobothnia',
+  pohde: 'North Ostrobothnia',
+  kainuu: 'Kainuu',
+  lapha: 'Lapland',
+};
+
+/**
+ * A county council seat in a few words: "Satakunnan aluevaltuusto",
+ * "Satakunta välfärdsområdesfullmäktige", "Satakunta County Council".
+ * Null for any other seat, or when the names do not have the usual form.
+ */
+export function councilName(
+  seat: Pick<PersonSeat, 'organisation_kind' | 'organisation_slug' | 'organisation_fi' | 'organisation_sv' | 'body_fi'>,
+  locale: Locale,
+): string | null {
+  if (seat.organisation_kind !== 'county' || seat.body_fi !== 'Aluevaltuusto') return null;
+  const fi = seat.organisation_fi.endsWith(' hyvinvointialue')
+    ? `${seat.organisation_fi.slice(0, -' hyvinvointialue'.length)} aluevaltuusto`
+    : null;
+  if (locale === 'sv' && seat.organisation_sv?.endsWith(' välfärdsområde')) return `${seat.organisation_sv}sfullmäktige`;
+  if (locale === 'en') {
+    const place = seat.organisation_slug ? COUNTY_PLACE_EN[seat.organisation_slug] : undefined;
+    if (place) return `${place} County Council`;
+  }
+  return fi;
+}
+
+/** One line for a seat: "Eduskunta, Pirkanmaan vaalipiiri" or "Valtiovarainministeri" or "Pirkanmaan aluevaltuusto". */
 function seatSummary(seat: PersonSeat, locale: Locale): string {
   const org = organisationName(seat, locale);
   const body = bodyName(seat, locale);
   const role = seat.role === 'member' ? null : roleLabel(seat.role, locale);
   if (seat.organisation_kind === 'government') return body;
-  const parts = [org, body !== org ? body : null, role, constituency(seat, locale)];
+  const council = councilName(seat, locale);
+  const parts = council ? [council, role] : [org, body !== org ? body : null, role, constituency(seat, locale)];
   return parts.filter(Boolean).join(', ');
+}
+
+/**
+ * The person's party: their current party membership, else the party of a
+ * current seat (county councillors' parties come with their seats, from the
+ * 2025 county election), else of their latest seat.
+ */
+export function personParty(person: Person): Party | null {
+  if (person.party) return person.party;
+  const current = currentSeats(person).find((s) => s.party);
+  if (current?.party) return current.party;
+  const latest = [...person.seats].filter((s) => s.party).sort((a, b) => (b.starts_on ?? '').localeCompare(a.starts_on ?? ''))[0];
+  return latest?.party ?? null;
 }
 
 /** The main current seats for the list: Eduskunta and councils, committees left out. */
@@ -271,7 +334,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
     [p.partyLine, percent(withParty.filter((b) => b.choice === b.party_majority).length, withParty.length, locale)],
   ];
   const fullName = person.given_names ? `${person.given_names} ${person.family_name}` : null;
-  const party = partyLabel(person.party, locale);
+  const party = partyLabel(personParty(person), locale);
   const contact = person.links.filter((l) => l.kind === 'email' || l.kind === 'phone');
   const sites = person.links.filter((l) => l.kind !== 'email' && l.kind !== 'phone');
   const about: [string, string][] = [
@@ -340,7 +403,8 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   const areas = new Map<string, { name: string; kind: string }>();
   const districts = new Map<string, string>();
   for (const person of people) {
-    if (person.party) parties.set(person.party.slug, person.party);
+    const party = personParty(person);
+    if (party) parties.set(party.slug, party);
     for (const s of person.seats) {
       if (s.organisation_kind !== 'government') areas.set(areaOf(s), { name: organisationName(s, locale), kind: s.organisation_kind });
       const d = constituency(s, locale);
@@ -360,14 +424,15 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   })).filter((g) => g.options.length > 0);
 
   const row = (person: Person) => {
+    const party = personParty(person);
     const current = currentSeats(person).length > 0;
     const searchText = foldName([person.display_name, person.given_names ?? '', ...person.names].join(' '));
     const seatAreas = [...new Set(person.seats.filter((s) => s.organisation_kind !== 'government').map(areaOf))];
     const seatDistricts = [...new Set(person.seats.map((s) => s.constituency_fi && foldName(s.constituency_fi)).filter(Boolean))];
     const headline = current ? headlineSeats(person) : [];
-    return html`<tr data-search="${searchText}" data-party="${person.party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
+    return html`<tr data-search="${searchText}" data-party="${party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
 <td data-sort="${person.sort_key}"><a href="${personPath(locale, person.slug)}">${person.display_name}</a></td>
-<td>${person.party ? html`<a href="${partyPath(locale, person.party.slug)}"><abbr title="${partyName(person.party, locale)}">${partyAbbreviation(person.party, locale)}</abbr></a>` : html`<span class="muted">–</span>`}</td>
+<td>${party ? html`<a href="${partyPath(locale, party.slug)}"><abbr title="${partyName(party, locale)}">${partyAbbreviation(party, locale)}</abbr></a>` : html`<span class="muted">–</span>`}</td>
 <td>${headline.length > 0 ? headline.map((s, i) => html`${i > 0 && html`<br>`}${seatSummary(s, locale)}`) : html`<span class="muted">${p.former}</span>`}</td>
 <td data-sort="${person.ballot_count}" class="num">${formatNumber(person.ballot_count, locale)}</td>
 </tr>
