@@ -1,4 +1,4 @@
-"""Database commands: ``vahti-db migrate``, ``import`` and ``site-role``.
+"""Database commands: ``vahti-db migrate``, ``import``, ``site-role`` and ``size``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
 ``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
@@ -15,6 +15,10 @@ version are moved into ``vote``/``ballot``). The target must be empty unless
 member of ``vahti_reader``, the read-only role from the migrations, and
 prints the connection string the site build should use. The password comes
 from ``VAHTI_SITE_DB_PASSWORD`` or is generated, and is only ever printed.
+
+``size`` prints how the database's storage is split: each table's share of
+the total, with its long-text (TOAST) and index parts, and the extracted
+text by document kind. It only reads, and applies no migrations.
 """
 
 from __future__ import annotations
@@ -164,10 +168,75 @@ def create_site_role(target: dbmod.PgConnection, role: str, password: str) -> bo
     return not exists
 
 
+# Every table in the schema: rows (planner estimate), long text kept out of
+# line (TOAST), the table itself, its indexes, and its share of the total.
+SIZE_BY_TABLE = """
+SELECT c.relname,
+       c.reltuples::bigint,
+       pg_table_size(c.oid) - pg_relation_size(c.oid),
+       pg_relation_size(c.oid),
+       pg_indexes_size(c.oid),
+       pg_total_relation_size(c.oid)
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE n.nspname = current_schema() AND c.relkind = 'r'
+ ORDER BY pg_total_relation_size(c.oid) DESC
+"""
+
+# Extracted text (document_text) by the kind of document it came from, as
+# stored on disk (after compression), and item text (agenda_item) by source.
+SIZE_BY_KIND = """
+SELECT 'document_text', d.kind, count(*), sum(pg_column_size(t.text))
+  FROM document_text t JOIN document d ON d.id = t.document_id
+ GROUP BY d.kind
+UNION ALL
+SELECT 'agenda_item', source, count(*), sum(pg_column_size(text))
+  FROM agenda_item
+ GROUP BY source
+ ORDER BY 1, 4 DESC
+"""
+
+
+def _mb(n: int | float | None) -> str:
+    return f"{(n or 0) / 1024 / 1024:,.1f}"
+
+
+def size_report(db: dbmod.PgConnection) -> str:
+    """The storage split as plain-text tables (see ``vahti-db size``)."""
+    tables = db.execute(SIZE_BY_TABLE).fetchall()
+    total = sum(r[5] for r in tables) or 1
+    lines = [
+        f"Tables: {_mb(total)} MB in all (database on disk:"
+        f" {_mb(db.execute('SELECT pg_database_size(current_database())').fetchone()[0])} MB)",
+        "",
+        f"{'table':<18} {'rows':>9} {'text MB':>8} {'table MB':>9} {'index MB':>9}"
+        f" {'total MB':>9} {'share':>6}",
+    ]
+    for name, rows, toast, heap, idx, tot in tables:
+        lines.append(
+            f"{name:<18} {max(rows, 0):>9,} {_mb(toast):>8} {_mb(heap):>9} {_mb(idx):>9}"
+            f" {_mb(tot):>9} {100 * tot / total:>5.1f}%"
+        )
+    lines += [
+        "",
+        "text MB is long text kept out of line (TOAST); short text is in table MB.",
+        "",
+        "Stored text by kind (compressed size on disk):",
+        "",
+        f"{'table':<14} {'kind':<14} {'rows':>9} {'MB':>8}",
+    ]
+    names = {r[0] for r in tables}
+    if {"document_text", "document", "agenda_item"} <= names:
+        for table, kind, rows, size in db.execute(SIZE_BY_KIND).fetchall():
+            lines.append(f"{table:<14} {kind or '-':<14} {rows:>9,} {_mb(size):>8}")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vahti-db", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply supabase/migrations to VAHTI_DATABASE_URL")
+    sub.add_parser("size", help="show how storage is split across tables and text kinds")
     p_imp = sub.add_parser(
         "import", help="copy a vahti.sqlite, or another Postgres, into VAHTI_DATABASE_URL"
     )
@@ -205,6 +274,9 @@ def main(argv: list[str] | None = None) -> int:
     where = dbmod.describe(Path("data"))
     target = dbmod.connect_postgres(url, migrate=False)
     try:
+        if args.cmd == "size":
+            print(f"{where}\n\n{size_report(target)}")
+            return 0
         applied = dbmod.apply_migrations(target)
         if args.cmd == "migrate":
             print(f"{where}: applied {', '.join(applied)}" if applied else f"{where}: up to date")
