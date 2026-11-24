@@ -22,6 +22,7 @@ with plain template functions, and writes:
 ```
 dist/
   index.html          Finnish
+  about/              how the data is fetched, and the county sources table
   sv/index.html       Swedish
   en/index.html       English
   parliament/, wellbeing-counties/, municipalities/
@@ -101,7 +102,8 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | For a voter: the question, two finders side by side, "your area" (a drop-down of wellbeing counties and municipalities) and "your representative" (a name search that opens `/person/?q=<name>`), then the 5 latest votes. Nothing else: the levels are in the menu |
+| `/` | The front page: the question and five cards, no data. Eduskunta, Hyvinvointialueet and Kunnat on the first row, Puolueet and Edustajat on the second (`src/render/landing.ts`) |
+| `/about/` | How the data is fetched and checked, then a table of the wellbeing counties' sources (county, system, link, since, meetings stored, whether it is collected). The table is read from `../pipeline/config/sources.yaml` at build time (`src/sources.ts`), so it follows the config; a disabled source shows robots.txt or "not supported yet" from its note and whether `pipeline/adapters/<platform>.py` exists. The deploy workflow also runs when that file changes |
 | `/parliament/`, `/wellbeing-counties/`, `/municipalities/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): breadcrumbs, a heading with its meeting and vote counts on one line and a region drop-down, then its 10 latest votes and every meeting. A level with no regions yet says its data is coming |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/`, under its level in the breadcrumbs |
 | `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |

@@ -14,6 +14,7 @@ export const en: Dictionary = {
     breadcrumbs: 'Breadcrumb',
     people: 'Representatives',
     parties: 'Parties',
+    about: 'About',
   },
   theme: {
     toDark: 'Night mode',
@@ -56,6 +57,44 @@ export const en: Dictionary = {
     personLabel: 'Representative\'s name',
     search: 'Search',
     browsePeople: 'Browse all representatives',
+  },
+  landing: {
+    peopleDesc: 'MPs and councillors: their roles, party and every vote.',
+    partiesDesc: 'Each party\'s representatives, their votes and how united they vote.',
+  },
+  about: {
+    title: 'About Vahti',
+    intro:
+      'Vahti brings together votes in Parliament, the wellbeing services counties and the municipalities from public sources. Every result links to the original minutes or to Parliament\'s page, where it can be checked.',
+    sourcesHeading: 'Where the data comes from',
+    parliament:
+      'Plenary votes in Parliament are imported as they are from Parliament\'s open data API (avoindata.eduskunta.fi). The results, the named votes and the details of MPs are as Parliament publishes them.',
+    councils:
+      'County councils publish their agendas and minutes on their own publishing systems, such as CloudNC, Dynasty and Tweb. Vahti fetches new meetings and minutes from them every night.',
+    elections:
+      'Minutes seldom give a councillor\'s party, so county councillors\' parties come from the Ministry of Justice\'s results of the 2025 county elections.',
+    extractionHeading: 'How votes are extracted',
+    extraction:
+      'The text is taken from the minutes PDF and split into agenda items (§). Keywords flag the items where there may have been a vote. From those, a language model extracts the vote: what yes and no meant, the counts, the result and the named votes.',
+    checks:
+      'Every extracted vote is checked automatically: the counts must match the named votes, and the quote must appear word for word in the minutes. A vote that fails a check is shown marked "to check".',
+    politeHeading: 'Collection',
+    polite:
+      'Vahti follows each site\'s robots.txt and says in every request who is fetching and how to reach the maintainer. If a site does not allow it, its data is not collected.',
+    countiesHeading: 'Wellbeing county sources',
+    county: 'Wellbeing county',
+    platform: 'System',
+    source: 'Source',
+    since: 'From',
+    meetings: 'Meetings',
+    status: 'Status',
+    collected: 'Collected',
+    robots: 'Site does not allow it (robots.txt)',
+    unsupported: 'System not supported yet',
+    disabled: 'Not collected',
+    tableNote: 'This table is generated from Vahti\'s source settings ({file}) every time the site is built.',
+    codeHeading: 'Source code',
+    code: 'Vahti\'s source code is open and on GitHub:',
   },
   parliament: {
     intro:
@@ -234,7 +273,8 @@ export const en: Dictionary = {
     majority: 'Party majority',
   },
   footer: {
-    sources: 'Based on the public minutes of municipalities and wellbeing counties, and on Parliament\'s open data.',
-    code: 'Source code',
+    openData: 'We use open data.',
+    readMore: 'Read more.',
+    repository: 'Source code on GitHub',
   },
 };

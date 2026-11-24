@@ -30,10 +30,14 @@ import {
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { renderHome } from '../src/render/home.ts';
+import { renderAbout } from '../src/render/about.ts';
+import { renderLanding } from '../src/render/landing.ts';
+import { loadCountySources } from '../src/sources.ts';
 import { LEVELS } from '../src/levels.ts';
 import { PartyBook, memberCount, partyPages, type PartyBallot } from '../src/parties.ts';
 import {
   RESERVED_SEGMENTS,
+  aboutFile,
   levelFile,
   localeFile,
   meetingFile,
@@ -152,11 +156,21 @@ export async function build(): Promise<void> {
   }
   const regionBySlug = new Map(data.regions.map((r) => [r.slug, r]));
 
+  // The About page's sources table: the registry as it is in this checkout.
+  const meetingCounts = new Map<string, number>();
+  for (const m of data.meetings) meetingCounts.set(m.organisation_slug, (meetingCounts.get(m.organisation_slug) ?? 0) + 1);
+  const about = {
+    counties: loadCountySources(join(SITE, '..')),
+    meetings: data.overview ? meetingCounts : null,
+    regions: new Set(regionBySlug.keys()),
+  };
+
   let pages = 0;
   for (const locale of LOCALES) {
-    await write(localeFile(locale), renderHome(locale, data));
+    await write(localeFile(locale), renderLanding(locale));
+    await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
-    pages += 1;
+    pages += 2;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, data, { kind: 'level', level }));
       pages += 1;
