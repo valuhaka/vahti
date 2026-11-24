@@ -58,30 +58,22 @@ export interface LandingData {
 }
 
 /**
- * Hyvinvointialueet: a heart with a cross (health and social care) over a
- * shield (rescue services). Drawn in the text colour, so it follows night mode.
+ * Hyvinvointialueet: a heart with a pulse line, the common health and care
+ * motif. Lucide's heart-pulse (ISC licence, lucide.dev). Drawn in the text
+ * colour, so it follows night mode.
  */
-const COUNTY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 120 96" aria-hidden="true" focusable="false">
-<g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M60 84 C30 64 18 50 18 34 C18 22 27 13 38 13 C48 13 55 19 60 27 C65 19 72 13 82 13 C93 13 102 22 102 34 C102 50 90 64 60 84 Z"/>
-<path d="M54 32 h12 v10 h10 v12 h-10 v10 h-12 v-10 h-10 v-12 h10 Z" stroke="var(--link)"/>
-</g>
+const COUNTY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+<path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" stroke="var(--link)"/>
 </svg>`);
 
-/** Kunnat: a small town: houses, a church with a spire, a tree, on one ground line. */
-const MUNICIPALITY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 120 96" aria-hidden="true" focusable="false">
-<g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-<path d="M8 82 H112"/>
-<path d="M14 82 V56 L28 44 L42 56 V82"/>
-<path d="M24 82 V70 H32 V82"/>
-<path d="M48 82 V44 L60 34 L72 44 V82" stroke="var(--link)"/>
-<path d="M60 34 V14 M54 20 H66" stroke="var(--link)"/>
-<path d="M56 82 V68 a4 4 0 0 1 8 0 V82" stroke="var(--link)"/>
-<path d="M78 82 V60 L90 50 L102 60 V82"/>
-<path d="M86 66 H94 V74 H86 Z"/>
-<path d="M108 82 V70"/>
-<circle cx="108" cy="62" r="8"/>
-</g>
+/**
+ * Kunnat: a house beside a taller town building. Tabler Icons'
+ * building-community (MIT licence, tabler.io/icons).
+ */
+const MUNICIPALITY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 9l5 5v7h-5v-4m0 4h-5v-7l5 -5m1 1v-6a1 1 0 0 1 1 -1h10a1 1 0 0 1 1 1v17h-8"/>
+<path d="M13 7v.01M17 7v.01M17 11v.01M17 15v.01" stroke="var(--link)" stroke-width="2"/>
 </svg>`);
 
 /** The parties in Eduskunta side by side in seating order: logos where the site has them, else coloured tiles. */
