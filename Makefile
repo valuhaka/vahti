@@ -120,7 +120,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
         people people-update people-eduskunta people-eduskunta-all people-aluevaalit people-show \
         gym gym-run gym-stored gym-list gym-check gym-export \
-        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role db-size prod \
+        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role db-size db-repack prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
         _contact _db-ready _where \
@@ -310,6 +310,9 @@ db-psql: ## Open psql on VAHTI_DATABASE_URL
 
 db-size: ## Show how storage is split across tables and kinds of text, as shares
 	$(DBCLI) size
+
+db-repack: ## Move page text to DATA_DIR/text.sqlite, compress item text, VACUUM FULL (once)
+	$(DBCLI) repack --data-dir $(DATA_DIR) $(ARGS)
 
 db-site-role: ## Create the site build's read-only login; prints its connection string
 	$(DBCLI) site-role $(ARGS)

@@ -183,7 +183,7 @@ retried on the next run and the error is in `run_log.error`.
 
 `make collect SOURCE=eduskunta-taysistunto` reads the open data API at avoindata.eduskunta.fi
 (`SaliDBAanestys` for votes, `SaliDBAanestysEdustaja` for each member's
-choice) and writes the votes straight into the `vote` and `ballot` tables, no
+choice) and writes the votes and their named ballots straight into `vote`, no
 documents or LLM involved. Each plenary session becomes a `meeting` linked to
 its minutes, each agenda point with a vote an `agenda_item`, and the raw API
 rows of every vote are kept under `data/raw/eduskunta/` for reference. It
@@ -229,13 +229,18 @@ Tesseract with the Finnish and Swedish language data (e.g.
 `brew install tesseract tesseract-lang`) and run `make process ocr`, then
 `make process split && make process filter`.
 
-New tables in `vahti.sqlite`:
+The extracted text of each document, one row per page, goes to
+`data/text.sqlite` next to the raw files (`pipeline/text_store.py`), not to
+the database: only the pipeline reads it, and it was most of the database.
+It is keyed by the raw file's sha256 and can always be made again from the
+raw files, which happens on its own when it is missing.
+
+New tables in the database:
 
 | Table | Content |
 |---|---|
-| `document_text` | Text of each document, one row per page |
 | `extraction` | Per document: `ok`, `empty`, `needs_ocr`, `unsupported` or `error` |
-| `agenda_item` | One row per § and meeting: title, text, source document, PDF page, `vote_candidate` and the matched terms |
+| `agenda_item` | One row per § and meeting: title, text (zlib-compressed in `text_z`, `pipeline/item_text.py`), source document, PDF page, `vote_candidate` and the matched terms |
 
 ```sh
 sqlite3 data/vahti.sqlite \
@@ -285,13 +290,14 @@ is used.
 |---|---|
 | `vote_extraction` | Per item: status (`ok`, `needs_review`, `no_votes`, `invalid_output`, `error`), input hash, documents sent, backend, model, prompt version |
 | `vote` | One row per vote (shared with Eduskunta): question, what yes and no meant, stated counts, source quote, `valid` or `needs_review` with the failed checks in `problems`, `extracted_by` = the backend |
-| `ballot` | Named ballots of each vote |
+| `roster`, `roster_member` | Who voted: one list of voters shared by every vote of a body with the same voters, linked to `person` (`pipeline/rosters.py`) |
+| `ballot` | A view: named ballots unpacked, one row per voter per vote (`vote.choices` holds 2 bits per voter) |
 | `llm_cache` | Every reply that parsed, so the same prompt is never sent twice |
 
 The site shows these votes: `make site dev`, then the front page lists the
 latest votes and each meeting page shows its votes under their § with the
 counts and named ballots. A database from the first version of this step
-(tables `extracted_vote`/`extracted_ballot`) is moved into `vote`/`ballot` by
+(tables `extracted_vote`/`extracted_ballot`) is moved into `vote` by
 any `vahti-votes` command, e.g. `make votes`.
 
 ## Database

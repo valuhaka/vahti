@@ -28,6 +28,7 @@ import {
   listVotes,
   openDatabase,
 } from '../src/db/index.ts';
+import { writeDumps, type Manifest } from '../src/dumps.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { renderHome } from '../src/render/home.ts';
@@ -181,6 +182,10 @@ export async function build(): Promise<void> {
   }
   const regionBySlug = new Map(data.regions.map((r) => [r.slug, r]));
 
+  // Open data: the same rows, unpacked, as files to download (src/dumps.ts).
+  // Only with a database: the empty state has nothing to publish.
+  const dumps: Manifest | null = data.overview ? await writeDumps(join(DIST, 'data'), data) : null;
+
   // The About page's sources table: the registry as it is in this checkout.
   const meetingCounts = new Map<string, number>();
   for (const m of data.meetings) meetingCounts.set(m.organisation_slug, (meetingCounts.get(m.organisation_slug) ?? 0) + 1);
@@ -188,6 +193,7 @@ export async function build(): Promise<void> {
     counties: loadCountySources(join(SITE, '..')),
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
+    dumps,
   };
 
   let pages = 0;

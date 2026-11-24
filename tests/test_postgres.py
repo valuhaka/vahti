@@ -90,6 +90,7 @@ def test_pipeline_on_postgres_matches_sqlite(store, pg_url, monkeypatch):  # noq
     # Copy the collected (unprocessed) store into Postgres, then run steps 2
     # and 3 on both.
     pg = dbmod.connect_postgres(pg_url)
+    pg.data_dir = tmp_path  # where the text store is, as dbmod.connect sets it
     counts = import_sqlite(tmp_path / "vahti.sqlite", pg)
     assert counts["document"] > 0 and counts["agenda_item"] == 0
 
@@ -194,6 +195,8 @@ def test_site_role_reads_published_tables_only(pg_url):
         db.commit()
         with psycopg.connect(site_url(pg_url, "vahti_site_test", "pw-test")) as reader:
             assert reader.execute("SELECT slug FROM organisation").fetchall() == [("x",)]
+            # The packed ballots read through the view, as the site build does.
+            assert reader.execute("SELECT count(*) FROM ballot").fetchone() == (0,)
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 reader.execute("SELECT 1 FROM llm_cache")
     finally:

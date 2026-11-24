@@ -11,8 +11,11 @@
 # writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).
 #
 # Raw files (PDFs, pages) are kept between runs in the Actions cache only,
-# under data/raw/. The database rows are what matter; see docs/deploy.md for
-# what that means for re-extracting old documents.
+# under data/raw/, and so is the text extracted from them (data/text.sqlite,
+# pipeline/text_store.py; a separate cache entry, so the raw one keeps its
+# key). Lost text is extracted again from the raw files when needed. The
+# database rows are what matter; see docs/deploy.md for what that means for
+# re-extracting old documents.
 name: pipeline
 on:
   schedule:
@@ -58,6 +61,13 @@ jobs:
           key: raw-${{ github.run_id }}
           restore-keys: raw-
 
+      - name: Restore the page text
+        uses: actions/cache/restore@v4
+        with:
+          path: data/text.sqlite
+          key: text-${{ github.run_id }}
+          restore-keys: text-
+
       - name: Collect new meetings
         id: backfill
         # One failed meeting should not stop step 2 for the others; it is
@@ -76,6 +86,13 @@ jobs:
         with:
           path: data/raw
           key: raw-${{ github.run_id }}
+
+      - name: Save the page text
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/text.sqlite
+          key: text-${{ github.run_id }}
 
       - name: Summary
         if: always()

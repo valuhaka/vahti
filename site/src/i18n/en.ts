@@ -97,6 +97,10 @@ export const en: Dictionary = {
     tableNote: 'This table is generated from Vahti\'s source settings ({file}) every time the site is built.',
     codeHeading: 'Source code',
     code: 'Vahti\'s source code is open and on GitHub:',
+    dataHeading: 'Open data',
+    data: 'Everything on the site can be downloaded at once: the votes, every representative\'s vote, the meetings, the agenda items with their text, and the representatives. The files are made again every time the site is updated.',
+    dataFormats: 'The CSV files are UTF-8 and gzipped; the SQLite file has every table in one database. The columns are described in {index}.',
+    dataRows: 'rows',
   },
   parliament: {
     intro:

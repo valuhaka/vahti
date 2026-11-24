@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import db as dbmod
+from . import item_text, rosters, text_store
 from .db import Connection, Row
 from .filter_votes import vote_spans
 from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
@@ -384,13 +385,11 @@ def attachment_texts(db: Connection, item: Row) -> list[tuple[int, str, str]]:
     out = []
     for att_id in json.loads(item["vote_attachment_ids"] or "[]"):
         doc = db.execute("SELECT title FROM document WHERE id = ?", (att_id,)).fetchone()
-        pages = db.execute(
-            "SELECT text FROM document_text WHERE document_id = ? ORDER BY page_no", (att_id,)
-        ).fetchall()
+        pages = text_store.pages(db, att_id)
         if not pages:
             continue
         name = (doc["title"] if doc else None) or f"liite {att_id}"
-        out.append((att_id, name, "\n".join(p[0] for p in pages)))
+        out.append((att_id, name, "\n".join(pages)))
     return out
 
 
@@ -398,7 +397,7 @@ def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -
     atts = attachment_texts(db, item)
     title = item_title(item["section_no"], item["title"])
     chunks, prompts = make_prompts(
-        segments(item["text"], [(name, text) for _, name, text in atts]),
+        segments(item_text.of(item), [(name, text) for _, name, text in atts]),
         title=title,
         body=item["body_name"],
         held_on=item["held_on"],
@@ -598,6 +597,7 @@ def _record(
             status="needs_review" if problems else "valid",
             problems=problems,
         )
+    rosters.prune(db)
     db.commit()
 
 

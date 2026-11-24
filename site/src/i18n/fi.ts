@@ -100,6 +100,10 @@ export const fi = {
     tableNote: 'Taulukko luodaan Vahdin lähdeasetuksista ({file}) aina, kun sivusto rakennetaan.',
     codeHeading: 'Lähdekoodi',
     code: 'Vahdin lähdekoodi on avoin ja luettavissa GitHubissa:',
+    dataHeading: 'Avoin data',
+    data: 'Kaikki sivuston tiedot voi ladata kerralla: äänestykset, jokaisen edustajan ääni, kokoukset, asiakohdat tekstineen ja edustajat. Tiedostot luodaan uudelleen aina, kun sivusto päivittyy.',
+    dataFormats: 'CSV-tiedostot ovat UTF-8-muotoisia ja gzip-pakattuja; SQLite-tiedostossa ovat kaikki taulut yhdessä. Sarakkeiden kuvaukset ovat tiedostossa {index}.',
+    dataRows: 'riviä',
   },
   parliament: {
     intro:

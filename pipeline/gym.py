@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any
 
 from . import extract_votes as ev
+from . import item_text
 from .db import Connection
 from .llm_backends import Backend, BackendError, LLMRequest, RulesBackend
 from .vote_schema import CHOICES, OutputError, check_vote, parse_output
@@ -270,7 +271,7 @@ def stored_prediction(db: Connection, case: Case) -> Prediction:
 
 def _stored_vote(db: Connection, r) -> dict[str, Any]:
     ballots = db.execute(
-        "SELECT name, choice FROM ballot WHERE vote_id = ? ORDER BY id", (r["id"],)
+        "SELECT name, choice FROM ballot WHERE vote_id = ? ORDER BY position", (r["id"],)
     ).fetchall()
     return {
         "question": r["question"],
@@ -693,7 +694,7 @@ def export_item(
     if (path / "case.json").exists() and not overwrite:
         raise CaseError(f"{path} exists; pass --overwrite to replace it")
     path.mkdir(parents=True, exist_ok=True)
-    (path / "item.txt").write_text(item["text"])
+    (path / "item.txt").write_text(item_text.of(item))
     documents: list[dict[str, Any]] = [{"file": "item.txt", "url": item["source_url"]}]
     for n, (att_id, name, text) in enumerate(ev.attachment_texts(db, item), 1):
         url = db.execute("SELECT source_url FROM document WHERE id = ?", (att_id,)).fetchone()

@@ -10,8 +10,10 @@ later without touching the adapters.
 ``Index`` wraps the database every stage reads and writes: Postgres
 (Supabase) when ``VAHTI_DATABASE_URL`` is set, else ``data/vahti.sqlite``
 (see ``pipeline/db.py``). It holds the scraper's tables (organisation, body,
-meeting, document, run_log), the build step 2 tables (document_text,
-extraction, agenda_item) and the shared ``vote``/``ballot`` tables. Columns
+meeting, document, run_log), the build step 2 tables (extraction,
+agenda_item) and the shared ``vote`` table with its packed ballots
+(``pipeline/rosters.py``). Extracted page text is in the local text store,
+not here (``pipeline/text_store.py``). Columns
 follow vahti-stack.md, section 4. ``SCHEMA`` below is the SQLite form; the
 Postgres form is ``supabase/migrations/``, and tests/test_postgres.py checks
 they match. ``document.extracted_at`` stays NULL: that is the queue the
@@ -26,6 +28,7 @@ import mimetypes
 from pathlib import Path
 
 from . import db as dbmod
+from . import item_text, rosters, text_store
 from .adapters.base import FetchedDocument, Meeting, Source
 
 _EXT_BY_TYPE = {
@@ -136,12 +139,14 @@ CREATE INDEX IF NOT EXISTS document_queue ON document(extracted_at) WHERE extrac
 -- meeting_id, which the UNIQUE index above covers.
 DROP INDEX IF EXISTS document_url;
 -- Build step 2 (pipeline/extract_text.py, split_items.py, filter_votes.py).
--- One row per page; HTML and DOCX are a single page 1.
-CREATE TABLE IF NOT EXISTS document_text (
-  document_id INTEGER NOT NULL REFERENCES document(id),
-  page_no INTEGER NOT NULL,
-  text TEXT NOT NULL,
-  PRIMARY KEY (document_id, page_no)
+-- The extracted page text is not in this database: it is in the local text
+-- store next to the raw files (pipeline/text_store.py, data/text.sqlite).
+-- The text of the attachments step 3 reads (agenda_item.vote_attachment_ids),
+-- pages joined by form feeds and zlib-compressed: step 3 may run where the
+-- raw files are not (pipeline/text_store.py, share).
+CREATE TABLE IF NOT EXISTS vote_text (
+  document_id INTEGER PRIMARY KEY REFERENCES document(id),
+  pages_z BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS extraction (
   document_id INTEGER PRIMARY KEY REFERENCES document(id),
@@ -158,7 +163,11 @@ CREATE TABLE IF NOT EXISTS agenda_item (
   meeting_id INTEGER NOT NULL REFERENCES meeting(id),
   section_no TEXT NOT NULL,
   title TEXT,
+  -- The item's text is text_z, zlib-compressed UTF-8 (pipeline/item_text.py);
+  -- text is '' once it has been compressed, and is kept only so that files
+  -- written before text_z still open.
   text TEXT NOT NULL,
+  text_z BLOB,
   -- where the text came from: the item page, or the whole-minutes PDF
   document_id INTEGER NOT NULL REFERENCES document(id),
   source TEXT NOT NULL,            -- 'item_page' | 'minutes_pdf' | 'api'
@@ -172,9 +181,11 @@ CREATE TABLE IF NOT EXISTS agenda_item (
   updated_at TEXT NOT NULL,
   UNIQUE (meeting_id, section_no)
 );
--- Votes: one row per vote taken on an agenda item, and one ballot per
--- representative. Filled directly from structured sources (Eduskunta, with
--- extracted_by = 'source') and, from step 3, from validated LLM output. The
+-- Votes: one row per vote taken on an agenda item, with the named ballots
+-- packed into it (roster_id, choices; see pipeline/rosters.py, which also
+-- holds the roster tables and the ballot view). Filled directly from
+-- structured sources (Eduskunta, with extracted_by = 'source') and, from
+-- step 3, from validated LLM output. The
 -- columns follow vahti-stack.md section 4, aligned with Eduskunta's
 -- SaliDBAanestys / SaliDBAanestysEdustaja tables. Only status = 'valid' is
 -- published.
@@ -200,24 +211,13 @@ CREATE TABLE IF NOT EXISTS vote (
   external_id TEXT UNIQUE,         -- source's id, e.g. 'eduskunta:50001'; NULL for councils
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  -- Named ballots, packed (pipeline/rosters.py): who voted, and each
+  -- voter's choice in roster order, 2 bits each. Read them through the
+  -- ballot view. NULL = no named ballots.
+  roster_id INTEGER REFERENCES roster(id),
+  choices BLOB,
   UNIQUE (agenda_item_id, seq)
 );
-CREATE TABLE IF NOT EXISTS ballot (
-  id INTEGER PRIMARY KEY,
-  vote_id INTEGER NOT NULL REFERENCES vote(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,              -- as printed in the source
-  party TEXT,                      -- abbreviation as printed (Eduskunta: 'kok', 'sd', ...)
-  person_external_id TEXT,         -- Eduskunta henkilönumero; NULL for councils
-  person_id INTEGER,               -- person.id, filled by pipeline/people.py
-  choice TEXT NOT NULL,            -- 'yes' | 'no' | 'blank' | 'absent'
-  -- how person_id was found: 'identifier' (source's person id), 'exact' or
-  -- 'alias' (name), 'family' (family name alone, unique in the body),
-  -- 'new' (no match: a person was created); NULL = not linked yet
-  match TEXT,
-  UNIQUE (vote_id, name)
-);
-CREATE INDEX IF NOT EXISTS ballot_person ON ballot(person_external_id);
-CREATE INDEX IF NOT EXISTS ballot_person_id ON ballot(person_id);
 CREATE TABLE IF NOT EXISTS run_log (
   id INTEGER PRIMARY KEY,
   started_at TEXT NOT NULL,
@@ -343,7 +343,9 @@ def _now() -> str:
 # added on open.
 _ADDED_COLUMNS = (
     ("vote", "problems", "TEXT"),
-    ("ballot", "match", "TEXT"),
+    ("vote", "roster_id", "INTEGER REFERENCES roster(id)"),
+    ("vote", "choices", "BLOB"),
+    ("agenda_item", "text_z", "BLOB"),
     ("party_membership", "group_name_sv", "TEXT"),
     ("party_membership", "group_name_en", "TEXT"),
 )
@@ -354,10 +356,20 @@ def migrate(db: dbmod.Connection) -> None:
     Postgres changes go in a new file under ``supabase/migrations/``."""
     if db.dialect != "sqlite":
         return
+    db.executescript(rosters.SQLITE_TABLES)
     for table, column, definition in _ADDED_COLUMNS:
         have = dbmod.columns(db, table)
         if have and column not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    db.execute("CREATE INDEX IF NOT EXISTS vote_roster ON vote(roster_id)")
+    db.execute("DROP INDEX IF EXISTS ballot_person")
+    db.execute("DROP INDEX IF EXISTS ballot_person_id")
+    rosters.migrate_sqlite(db)
+    data_dir = dbmod.data_dir_of(db)
+    if data_dir is not None and "document_text" in dbmod.tables(db):
+        text_store.move_from_database(db, text_store.TextStore.for_data_dir(data_dir))
+        text_store.share_vote_attachments(db)
+    item_text.compress_stored(db)
     db.commit()
 
 

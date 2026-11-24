@@ -1,8 +1,8 @@
 """Build step 2a: turn raw documents into plain text, page by page.
 
-Reads the queue (``document.extracted_at IS NULL``), writes one
-``document_text`` row per page and one ``extraction`` row per document, then
-sets ``document.extracted_at``. Raw files are never modified.
+Reads the queue (``document.extracted_at IS NULL``), writes the pages to
+the local text store (pipeline/text_store.py) and one ``extraction`` row per
+document to the database, then sets ``document.extracted_at``. Raw files are never modified.
 
 Formats:
 
@@ -31,6 +31,7 @@ from xml.etree import ElementTree
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
+from . import text_store
 from .adapters.base import decode_html
 from .adapters.cloudnc import ITEM_HREF
 from .db import Connection, Row
@@ -236,11 +237,7 @@ def pending_documents(
 
 def save(db: Connection, document_id: int, result: Extracted) -> None:
     now = _now()
-    db.execute("DELETE FROM document_text WHERE document_id = ?", (document_id,))
-    db.executemany(
-        "INSERT INTO document_text (document_id, page_no, text) VALUES (?, ?, ?)",
-        [(document_id, i, text) for i, text in enumerate(result.pages, start=1)],
-    )
+    text_store.save(db, document_id, result.pages)
     db.execute(
         "INSERT INTO extraction (document_id, status, method, pages, chars, error, extracted_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)"

@@ -4,7 +4,8 @@ A person (table ``person``) is one human. Sources name people in different
 ways, so identity is built from what each source offers:
 
 - **Eduskunta** gives every MP a permanent person number (henkilönumero),
-  on every ballot (``ballot.person_external_id``) and in the member roster
+  on every ballot (``ballot.person_external_id``, stored on the vote's
+  roster, see pipeline/rosters.py) and in the member roster
   (``MemberOfParliament``). Ballots link by that number
   (``person_identifier`` scheme ``eduskunta``), never by name.
 - **Council minutes** give only a name as printed, sometimes with a party.
@@ -59,6 +60,7 @@ from urllib.parse import urlencode
 
 import yaml
 
+from . import rosters
 from .db import Connection
 from .votes import clean_ballot_name
 
@@ -427,12 +429,20 @@ def load_scope(db: Connection, organisation_id: int, slug: str) -> Scope:
 
 def link_eduskunta_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
     """Give every Eduskunta ballot its person, by henkilönumero."""
+    # Roster members, not ballots: one row stands for every vote that shares
+    # the roster. A roster holds one body's votes, so an Eduskunta roster's
+    # votes all come from the Eduskunta import.
+    eduskunta_rosters = (
+        "SELECT v.roster_id FROM vote v WHERE v.roster_id IS NOT NULL AND v.external_id LIKE ?"
+    )
     rows = db.execute(
-        "SELECT b.person_external_id, MAX(b.name), MAX(b.party), COUNT(*) FROM ballot b"
-        " JOIN vote v ON v.id = b.vote_id"
-        " WHERE b.person_id IS NULL AND b.person_external_id IS NOT NULL"
-        " AND v.external_id LIKE ?"
-        " GROUP BY b.person_external_id",
+        "SELECT rm.person_external_id, MAX(rm.name), MAX(rm.party),"
+        " (SELECT COUNT(*) FROM vote v JOIN roster_member x ON x.roster_id = v.roster_id"
+        "  WHERE x.person_external_id = rm.person_external_id AND x.person_id IS NULL)"
+        " FROM roster_member rm"
+        " WHERE rm.person_id IS NULL AND rm.person_external_id IS NOT NULL"
+        f" AND rm.roster_id IN ({eduskunta_rosters})"
+        " GROUP BY rm.person_external_id",
         ("eduskunta:%",),
     ).fetchall()
     created = linked = 0
@@ -452,9 +462,9 @@ def link_eduskunta_ballots(db: Connection, parties: PartyBook) -> dict[str, int]
             created += 1
         add_names(db, pid, [(name, "written")])
         db.execute(
-            "UPDATE ballot SET person_id = ?, match = 'identifier'"
+            "UPDATE roster_member SET person_id = ?, match = 'identifier'"
             " WHERE person_external_id = ? AND person_id IS NULL"
-            " AND vote_id IN (SELECT id FROM vote WHERE external_id LIKE ?)",
+            f" AND roster_id IN ({eduskunta_rosters})",
             (pid, external_id, "eduskunta:%"),
         )
         linked += n
@@ -505,23 +515,26 @@ def _best_form(forms: dict[str, list], givens: set[str]) -> str:
 
 def link_council_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
     """Give every council ballot its person, by name within the organisation."""
+    # One row per unlinked roster member and vote that uses the roster (so
+    # spellings and parties weigh by how often they were voted under, as
+    # when each ballot was a row), in the order the votes were taken.
     rows = db.execute(
-        "SELECT b.id, b.name, b.party, o.id, o.slug FROM ballot b"
-        " JOIN vote v ON v.id = b.vote_id"
+        "SELECT rm.roster_id, rm.position, rm.name, rm.party, o.id, o.slug FROM roster_member rm"
+        " JOIN vote v ON v.roster_id = rm.roster_id"
         " JOIN agenda_item ai ON ai.id = v.agenda_item_id"
         " JOIN meeting m ON m.id = ai.meeting_id"
         " JOIN body bo ON bo.id = m.body_id"
         " JOIN organisation o ON o.id = bo.organisation_id"
-        " WHERE b.person_id IS NULL AND b.person_external_id IS NULL"
+        " WHERE rm.person_id IS NULL AND rm.person_external_id IS NULL"
         " AND v.status <> 'rejected'"
-        " ORDER BY o.id, m.held_on, b.id"
+        " ORDER BY o.id, m.held_on, v.id, rm.position"
     ).fetchall()
-    # organisation -> name key -> spelling -> [(ballot id, party)]
+    # organisation -> name key -> spelling -> [((roster id, position), party)]
     by_org: dict[tuple[int, str], dict[str, dict[str, list]]] = defaultdict(
         lambda: defaultdict(lambda: defaultdict(list))
     )
-    for ballot_id, name, party, org_id, slug in rows:
-        by_org[(org_id, slug)][name_key(name)][name].append((ballot_id, party))
+    for roster_id, position, name, party, org_id, slug in rows:
+        by_org[(org_id, slug)][name_key(name)][name].append(((roster_id, position), party))
     givens = known_given_names(db) if by_org else set()
     counts: dict[str, int] = defaultdict(int)
     for (org_id, slug), keys in by_org.items():
@@ -554,8 +567,9 @@ def link_council_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
             family = db.execute("SELECT family_name FROM person WHERE id = ?", (pid,)).fetchone()[0]
             scope.add(pid, family, key)
             db.executemany(
-                "UPDATE ballot SET person_id = ?, match = ? WHERE id = ?",
-                [(pid, how, bid) for bid, _ in ballots],
+                "UPDATE roster_member SET person_id = ?, match = ?"
+                " WHERE roster_id = ? AND position = ?",
+                sorted({(pid, how, *member) for member, _ in ballots}),
             )
             counts["ballots_linked"] += len(ballots)
             counts[f"match_{how}"] += len(ballots)
@@ -692,7 +706,7 @@ def merge_people(db: Connection, keep: int, drop: int) -> None:
     seats and party history move; ``drop`` is deleted. Does not commit."""
     if keep == drop:
         return
-    db.execute("UPDATE ballot SET person_id = ? WHERE person_id = ?", (keep, drop))
+    db.execute("UPDATE roster_member SET person_id = ? WHERE person_id = ?", (keep, drop))
     db.execute(
         "INSERT INTO person_name (person_id, name_key, name, kind)"
         " SELECT ?, name_key, name, kind FROM person_name WHERE person_id = ?"
@@ -777,21 +791,22 @@ def clean_role_names(db: Connection) -> dict[str, int]:
     nothing. A cleaned name that another ballot of the same vote already has
     is left as it is (the vote is flagged for its duplicate anyway)."""
     rows = db.execute(
-        "SELECT id, vote_id, name FROM ballot WHERE person_external_id IS NULL"
+        "SELECT roster_id, position, name FROM roster_member WHERE person_external_id IS NULL"
     ).fetchall()
     fixed = 0
-    for ballot_id, vote_id, name in rows:
+    for roster_id, position, name in rows:
         clean = clean_ballot_name(name)
         if clean == name:
             continue
         taken = db.execute(
-            "SELECT 1 FROM ballot WHERE vote_id = ? AND name = ?", (vote_id, clean)
+            "SELECT 1 FROM roster_member WHERE roster_id = ? AND name = ?", (roster_id, clean)
         ).fetchone()
         if taken:
             continue
         db.execute(
-            "UPDATE ballot SET name = ?, person_id = NULL, match = NULL WHERE id = ?",
-            (clean, ballot_id),
+            "UPDATE roster_member SET name = ?, person_id = NULL, match = NULL"
+            " WHERE roster_id = ? AND position = ?",
+            (clean, roster_id, position),
         )
         fixed += 1
     # A person made from such a name would take the cleaned ballots back by
@@ -801,7 +816,8 @@ def clean_role_names(db: Connection) -> dict[str, int]:
     ).fetchall():
         if clean_ballot_name(shown) != shown:
             db.execute(
-                "UPDATE ballot SET person_id = NULL, match = NULL WHERE person_id = ?", (pid,)
+                "UPDATE roster_member SET person_id = NULL, match = NULL WHERE person_id = ?",
+                (pid,),
             )
             db.execute("DELETE FROM person_name WHERE person_id = ?", (pid,))
             db.execute("DELETE FROM person_identifier WHERE person_id = ?", (pid,))
@@ -817,7 +833,7 @@ def drop_unused(db: Connection) -> dict[str, int]:
         r[0]
         for r in db.execute(
             "SELECT p.id FROM person p WHERE p.source = 'ballot'"
-            " AND NOT EXISTS (SELECT 1 FROM ballot b WHERE b.person_id = p.id)"
+            " AND NOT EXISTS (SELECT 1 FROM roster_member rm WHERE rm.person_id = p.id)"
         ).fetchall()
     ]
     for pid in ids:
@@ -837,6 +853,9 @@ def update(db: Connection) -> dict[str, int]:
     folded = parties.fold_unknown()
     if folded:
         stats["parties_folded"] = folded
+    pruned = rosters.prune(db)
+    if pruned:
+        stats["rosters_pruned"] = pruned
     for part in (
         clean_role_names(db),
         link_eduskunta_ballots(db, parties),

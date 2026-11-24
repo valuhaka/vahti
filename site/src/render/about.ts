@@ -1,5 +1,6 @@
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { PLATFORM_NAMES, SOURCES_FILE, type CountySource, type SourceStatus } from '../sources.ts';
+import type { Manifest } from '../dumps.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 import { REPOSITORY, aboutPath, layout, regionPath } from './layout.ts';
 
@@ -10,6 +11,35 @@ export interface AboutData {
   meetings: ReadonlyMap<string, number> | null;
   /** Organisation slugs that have a region page. */
   regions: ReadonlySet<string>;
+  /** The open data files written by this build (src/dumps.ts); null or absent without data. */
+  dumps?: Manifest | null;
+}
+
+/** File size for people: 3.4 MB, 120 kB. */
+function fileSize(bytes: number, locale: Locale): string {
+  return bytes >= 1024 * 1024
+    ? `${formatNumber(Math.round((bytes / 1024 / 1024) * 10) / 10, locale)} MB`
+    : `${formatNumber(Math.max(1, Math.round(bytes / 1024)), locale)} kB`;
+}
+
+/** The open data files, linked, with their size. */
+function dataSection(manifest: Manifest, locale: Locale): SafeHtml {
+  const a = getDictionary(locale).about;
+  const [before, after] = a.dataFormats.split('{index}');
+  const files = manifest.files.filter((f) => !f.omitted);
+  return html`<section id="data" class="prose" aria-labelledby="data-heading">
+<h2 id="data-heading">${a.dataHeading}</h2>
+<p>${a.data}</p>
+<ul class="data-files">
+${files.map(
+  (f) => html`<li><a href="/data/${f.path}" download><code>${f.path}</code></a> <span class="muted">${
+    f.rows === null ? '' : `${formatNumber(f.rows, locale)} ${a.dataRows}, `
+  }${fileSize(f.bytes, locale)}</span></li>
+`,
+)}</ul>
+<p class="muted">${before}<a href="/data/index.json"><code>index.json</code></a>${after ?? ''}</p>
+</section>
+`;
 }
 
 /** The host (and port) of a URL, for a short link text. */
@@ -137,8 +167,8 @@ ${
 ${sourcesTable(data, data.counties, locale)}
 <p class="muted table-note">${before}${fileLink}${after ?? ''}</p>
 `
-}<div class="prose">
-<h3 id="code">${a.codeHeading}</h3>
+}${data.dumps && dataSection(data.dumps, locale)}<section class="prose" aria-labelledby="code-heading">
+<h2 id="code-heading">${a.codeHeading}</h2>
 <p>${a.code} <a href="${REPOSITORY}" rel="external">github.com/valuhaka/vahti</a></p>
 </div>
 </section>

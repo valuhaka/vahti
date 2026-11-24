@@ -2,6 +2,7 @@
  * Every query the site runs. Keep SQL to the subset SQLite and Postgres
  * share, with `?` placeholders.
  */
+import { inflateSync } from 'node:zlib';
 import type { SqlClient } from './client.ts';
 import type {
   AgendaItem,
@@ -135,7 +136,18 @@ export async function getMeeting(db: SqlClient, id: number): Promise<MeetingSumm
   return all.find((m) => m.id === id) ?? null;
 }
 
-type AgendaItemRow = Omit<AgendaItem, 'vote_terms'> & { vote_terms: string | null };
+type AgendaItemRow = Omit<AgendaItem, 'vote_terms'> & {
+  vote_terms: string | null;
+  text_z?: Uint8Array | null;
+};
+
+/**
+ * An item's text: agenda_item.text_z is the text zlib-compressed by the
+ * pipeline (pipeline/item_text.py); rows from before it keep plain `text`.
+ */
+export function itemText(row: { text: string | null; text_z?: Uint8Array | null }): string {
+  return row.text_z ? inflateSync(row.text_z).toString('utf8') : (row.text ?? '');
+}
 
 function parseTerms(json: string | null): string[] {
   if (!json) return [];
@@ -152,12 +164,14 @@ const sectionOrder = new Intl.Collator('fi', { numeric: true });
 
 async function queryAgendaItems(db: SqlClient, meetingId: number | null): Promise<(AgendaItem & { meeting_id: number })[]> {
   if (!(await db.hasTable('agenda_item'))) return [];
+  const compressed = await db.hasColumn('agenda_item', 'text_z');
   const rows = await db.all<AgendaItemRow & { meeting_id: number | string }>(
     `SELECT ai.id,
             ai.meeting_id,
             ai.section_no,
             ai.title,
             ai.text,
+            ${compressed ? 'ai.text_z' : 'NULL AS text_z'},
             ai.source,
             d.source_url,
             md.source_url AS minutes_url,
@@ -171,7 +185,12 @@ async function queryAgendaItems(db: SqlClient, meetingId: number | null): Promis
     meetingId === null ? [] : [meetingId],
   );
   return rows
-    .map((r) => ({ ...r, meeting_id: Number(r.meeting_id), vote_terms: parseTerms(r.vote_terms) }))
+    .map(({ text_z, ...r }) => ({
+      ...r,
+      text: itemText({ text: r.text, text_z }),
+      meeting_id: Number(r.meeting_id),
+      vote_terms: parseTerms(r.vote_terms),
+    }))
     .sort((a, b) => sectionOrder.compare(a.section_no, b.section_no));
 }
 
@@ -322,8 +341,11 @@ async function queryBallots(db: SqlClient, meetingId: number | null): Promise<(V
   for (const table of ['vote', 'ballot', 'agenda_item']) {
     if (!(await db.hasTable(table))) return [];
   }
-  // person_id arrived with the people tables; older files lack it.
+  // person_id arrived with the people tables; older files lack it. The
+  // ballot view (packed ballots, pipeline/rosters.py) orders by position; the
+  // older ballot table by id.
   const linked = (await db.hasColumn('ballot', 'person_id')) && (await db.hasTable('person'));
+  const order = (await db.hasColumn('ballot', 'position')) ? 'x.position' : 'x.id';
   const rows = await db.all<VoteBallot & { meeting_id: number | string }>(
     `SELECT ai.meeting_id, x.vote_id, x.name, x.party, x.choice,
             ${linked ? 'x.person_id, p.slug AS person_slug' : 'NULL AS person_id, NULL AS person_slug'}
@@ -332,7 +354,7 @@ async function queryBallots(db: SqlClient, meetingId: number | null): Promise<(V
        JOIN agenda_item ai ON ai.id = v.agenda_item_id
        ${linked ? 'LEFT JOIN person p ON p.id = x.person_id' : ''}
       WHERE v.status <> 'rejected'${meetingId === null ? '' : ' AND ai.meeting_id = ?'}
-      ORDER BY x.vote_id, x.id`,
+      ORDER BY x.vote_id, ${order}`,
     meetingId === null ? [] : [meetingId],
   );
   return rows.map((r) => ({
@@ -343,7 +365,7 @@ async function queryBallots(db: SqlClient, meetingId: number | null): Promise<(V
   }));
 }
 
-/** The named ballots of a meeting's votes, in source order. */
+/** The named ballots of a meeting's votes, in roster order (by name). */
 export async function listBallots(db: SqlClient, meetingId: number): Promise<VoteBallot[]> {
   return (await queryBallots(db, meetingId)).map(({ meeting_id: _, ...ballot }) => ballot);
 }
@@ -501,8 +523,9 @@ export async function listPersonBallots(
   const out = new Map<number, PersonBallot[]>();
   if (!(await db.hasTable('ballot')) || !(await db.hasColumn('ballot', 'person_id'))) return out;
   const byId = new Map(votes.map((v) => [v.id, v]));
+  const order = (await db.hasColumn('ballot', 'position')) ? 'position' : 'id';
   const rows = await db.all<{ vote_id: number; person_id: number | null; party: string | null; choice: Choice }>(
-    'SELECT vote_id, person_id, party, choice FROM ballot ORDER BY vote_id, id',
+    `SELECT vote_id, person_id, party, choice FROM ballot ORDER BY vote_id, ${order}`,
   );
   const partyChoices = new Map<string, Choice[]>();
   for (const r of rows) {

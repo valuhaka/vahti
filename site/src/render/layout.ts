@@ -86,6 +86,7 @@ export function aboutFile(locale: Locale): string {
 export const RESERVED_SEGMENTS: readonly string[] = [
   'about',
   'assets',
+  'data',
   'meetings',
   'person',
   'party',

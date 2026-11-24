@@ -1,4 +1,5 @@
-"""Database commands: ``vahti-db migrate``, ``import``, ``site-role`` and ``size``.
+"""Database commands: ``vahti-db migrate``, ``import``, ``site-role``, ``size``
+and ``repack``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
 ``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
@@ -8,7 +9,7 @@ project).
 Postgres given by URL (the local one, to push it to Supabase), into that database,
 one time, keeping every id so the raw files and links stay valid. The SQLite
 file is first brought up to date (the vote tables of the first step 3
-version are moved into ``vote``/``ballot``). The target must be empty unless
+version are moved into ``vote``). The target must be empty unless
 ``--replace`` is given, which empties the Vahti tables first.
 
 ``site-role`` creates (or resets the password of) a login role that is a
@@ -19,6 +20,11 @@ from ``VAHTI_SITE_DB_PASSWORD`` or is generated, and is only ever printed.
 ``size`` prints how the database's storage is split: each table's share of
 the total, with its long-text (TOAST) and index parts, and the extracted
 text by document kind. It only reads, and applies no migrations.
+
+``repack`` finishes the November 2026 slimming (docs/storage.md): it copies
+extracted page text out of the database into the local text store
+(``<data dir>/text.sqlite``), compresses agenda item text, and runs VACUUM
+FULL so Supabase counts the space as free.
 """
 
 from __future__ import annotations
@@ -33,7 +39,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from . import db as dbmod
-from . import extract_votes
+from . import extract_votes, item_text, rosters, text_store
 from .raw_store import Index
 
 # Parents before children, so foreign keys hold while copying.
@@ -42,11 +48,12 @@ TABLES = (
     "body",
     "meeting",
     "document",
-    "document_text",
+    "vote_text",
     "extraction",
     "agenda_item",
+    "roster",
+    "roster_member",
     "vote",
-    "ballot",
     "run_log",
     "llm_cache",
     "vote_extraction",
@@ -65,8 +72,8 @@ IDENTITY = (
     "meeting",
     "document",
     "agenda_item",
+    "roster",
     "vote",
-    "ballot",
     "run_log",
     "party",
     "person",
@@ -183,17 +190,31 @@ SELECT c.relname,
  ORDER BY pg_total_relation_size(c.oid) DESC
 """
 
-# Extracted text (document_text) by the kind of document it came from, as
-# stored on disk (after compression), and item text (agenda_item) by source.
+# Item text (agenda_item) by source, as stored on disk: text_z
+# (zlib-compressed) plus whatever is still in text before `make db repack`.
+# Then the packed ballots: the choices on vote and the roster members.
 SIZE_BY_KIND = """
-SELECT 'document_text', d.kind, count(*), sum(pg_column_size(t.text))
-  FROM document_text t JOIN document d ON d.id = t.document_id
- GROUP BY d.kind
-UNION ALL
-SELECT 'agenda_item', source, count(*), sum(pg_column_size(text))
+SELECT 'agenda_item', source, count(*),
+       sum(coalesce(pg_column_size(text_z), 0) + pg_column_size(text))
   FROM agenda_item
  GROUP BY source
+UNION ALL
+SELECT 'vote', 'choices', count(*), sum(pg_column_size(choices))
+  FROM vote WHERE choices IS NOT NULL
+UNION ALL
+SELECT 'roster_member', 'voters', count(*),
+       sum(pg_column_size(name) + coalesce(pg_column_size(party), 0))
+  FROM roster_member
  ORDER BY 1, 4 DESC
+"""
+
+# What the packed ballots stand for: ballots as the view shows them, and the
+# rosters they share.
+BALLOT_COUNTS = """
+SELECT (SELECT count(*) FROM vote WHERE roster_id IS NOT NULL),
+       (SELECT coalesce(sum(r.size), 0) FROM vote v JOIN roster r ON r.id = v.roster_id),
+       (SELECT count(*) FROM roster),
+       (SELECT count(*) FROM roster_member)
 """
 
 
@@ -226,10 +247,56 @@ def size_report(db: dbmod.PgConnection) -> str:
         f"{'table':<14} {'kind':<14} {'rows':>9} {'MB':>8}",
     ]
     names = {r[0] for r in tables}
-    if {"document_text", "document", "agenda_item"} <= names:
+    if {"agenda_item", "vote", "roster_member"} <= names:
         for table, kind, rows, size in db.execute(SIZE_BY_KIND).fetchall():
             lines.append(f"{table:<14} {kind or '-':<14} {rows:>9,} {_mb(size):>8}")
+        votes, ballots, rosters_, members = db.execute(BALLOT_COUNTS).fetchone()
+        lines += [
+            "",
+            f"Named ballots: {ballots:,} in {votes:,} votes, stored as {rosters_:,} rosters"
+            f" with {members:,} members.",
+        ]
+    if "document_text" in names:
+        lines += [
+            "",
+            "document_text is still here: run `make db repack` to move it to the local text store.",
+        ]
+    unpacked = (
+        db.execute("SELECT count(*) FROM agenda_item WHERE text_z IS NULL").fetchone()[0]
+        if "text_z" in dbmod.columns(db, "agenda_item")
+        else 0
+    )
+    if unpacked:
+        lines.append(f"{unpacked:,} agenda items have uncompressed text: run `make db repack`.")
     return "\n".join(lines)
+
+
+def repack(db: dbmod.Connection, data_dir: Path, *, vacuum: bool = True) -> dict[str, int]:
+    """Finish the move to the smaller layout (supabase/migrations/
+    20261125120000_pack_ballots.sql): copy ``document_text`` to the local
+    text store and drop it, compress item text, drop unused rosters, then
+    give the space back (VACUUM FULL). Safe to run again. Commits."""
+    store = text_store.TextStore.for_data_dir(data_dir)
+    stats = {
+        "text_pages_moved": text_store.move_from_database(db, store),
+        "vote_attachments_kept": text_store.share_vote_attachments(db),
+        "items_compressed": item_text.compress_stored(db),
+        "rosters_pruned": rosters.prune(db),
+    }
+    db.commit()
+    if vacuum:
+        if db.dialect == "postgres":
+            # VACUUM cannot run inside a transaction.
+            conn = db._conn
+            conn.autocommit = True
+            try:
+                for table in ("agenda_item", "vote", "roster", "roster_member", "vote_text"):
+                    conn.execute(f"VACUUM (FULL, ANALYZE) {table}")
+            finally:
+                conn.autocommit = False
+        else:
+            db.execute("VACUUM")
+    return stats
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -237,6 +304,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply supabase/migrations to VAHTI_DATABASE_URL")
     sub.add_parser("size", help="show how storage is split across tables and text kinds")
+    p_rep = sub.add_parser(
+        "repack",
+        help="move document_text to the local text store, compress item text, VACUUM FULL",
+    )
+    p_rep.add_argument("--data-dir", type=Path, default=Path("data"))
+    p_rep.add_argument("--no-vacuum", action="store_true", help="skip VACUUM FULL")
     p_imp = sub.add_parser(
         "import", help="copy a vahti.sqlite, or another Postgres, into VAHTI_DATABASE_URL"
     )
@@ -280,6 +353,14 @@ def main(argv: list[str] | None = None) -> int:
         applied = dbmod.apply_migrations(target)
         if args.cmd == "migrate":
             print(f"{where}: applied {', '.join(applied)}" if applied else f"{where}: up to date")
+            return 0
+        if args.cmd == "repack":
+            target.data_dir = args.data_dir
+            stats = repack(target, args.data_dir, vacuum=not args.no_vacuum)
+            print(
+                f"{where}: " + ", ".join(f"{k.replace('_', ' ')} {v:,}" for k, v in stats.items())
+            )
+            print(f"Page text is in {args.data_dir / text_store.FILENAME}.")
             return 0
         if args.cmd == "site-role":
             password = os.environ.get("VAHTI_SITE_DB_PASSWORD") or secrets.token_urlsafe(24)

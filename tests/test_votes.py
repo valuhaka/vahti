@@ -14,7 +14,7 @@ import textwrap
 import pytest
 from test_step2 import store  # noqa: F401  (pytest fixture)
 
-from pipeline import extract_votes
+from pipeline import extract_votes, item_text
 from pipeline.explain import explain
 from pipeline.llm_backends import (
     BackendError,
@@ -254,8 +254,9 @@ def test_legacy_extracted_vote_tables_move_into_vote(processed):
         (item,),
     ).fetchone()
     assert tuple(row) == ("Q", 2, "needs_review", '["quote_not_found"]', "codex")
-    names = [r[0] for r in db.execute("SELECT name FROM ballot ORDER BY id")]
-    assert names == ["Virtanen Matti", "Korhonen Liisa", "Nieminen"]
+    # Rosters keep voters sorted by name (pipeline/rosters.py), not in source order.
+    names = [r[0] for r in db.execute("SELECT name FROM ballot ORDER BY position")]
+    assert names == ["Korhonen Liisa", "Nieminen", "Virtanen Matti"]
     assert extract_votes.list_votes(db)[0].startswith("2025-11-03 § 104")
 
 
@@ -291,7 +292,11 @@ def test_cache_is_per_backend_and_model(processed):
 def test_changed_input_is_requeued(processed):
     db = processed[1].db
     extract_votes.run(db, RulesBackend())
-    db.execute("UPDATE agenda_item SET text = text || ' Lisäys.' WHERE section_no = '106'")
+    row = db.execute("SELECT text, text_z FROM agenda_item WHERE section_no = '106'").fetchone()
+    db.execute(
+        "UPDATE agenda_item SET text = ?, text_z = ? WHERE section_no = '106'",
+        item_text.columns(item_text.of(row) + " Lisäys."),
+    )
     db.commit()
     items = extract_votes.queue(db)
     assert [i.section_no for i in items] == ["106"]
@@ -347,7 +352,10 @@ def test_long_item_is_cut_and_split_not_skipped(processed):
             + RULES_TEXT[:60_000]
         )
     )
-    db.execute("UPDATE agenda_item SET text = ? WHERE section_no = '104'", (long_text,))
+    db.execute(
+        "UPDATE agenda_item SET text = ?, text_z = ? WHERE section_no = '104'",
+        item_text.columns(long_text),
+    )
     db.commit()
     (inp,) = [i for i in extract_votes.queue(db, max_chars=6_000) if i.section_no == "104"]
     assert len(inp.prompts) > 1 and all(len(c) <= 6_000 for c in inp.chunks)

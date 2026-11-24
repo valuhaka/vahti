@@ -3,7 +3,8 @@
 The shape follows Eduskunta's open data (one ``SaliDBAanestys`` row per vote,
 one ``SaliDBAanestysEdustaja`` row per member) and the LLM output contract in
 vahti-stack.md section 5, so structured imports and LLM extraction write the
-same ``vote`` and ``ballot`` rows (tables in ``raw_store.SCHEMA``).
+same ``vote`` rows and named ballots (packed into rosters, see
+``pipeline/rosters.py``; read them through the ``ballot`` view).
 
 Choices are normalised to 'yes' | 'no' | 'blank' | 'absent'.
 """
@@ -15,6 +16,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from . import rosters
 from .db import Connection
 
 CHOICES = ("yes", "no", "blank", "absent")
@@ -145,6 +147,7 @@ def save_vote(
     problems: list[str] | None = None,
 ) -> tuple[int, str]:
     """Insert or replace one vote (keyed by item and ``seq``) and its ballots.
+    A roster the vote no longer uses is left for ``rosters.prune``.
 
     ``problems`` defaults to what ``check`` finds, and ``status`` to 'valid'
     when there are none, else 'needs_review'. Returns (vote id, status).
@@ -191,17 +194,14 @@ def save_vote(
             now,
         ),
     ).fetchone()[0]
-    db.execute("DELETE FROM ballot WHERE vote_id = ?", (vote_id,))
     seen: set[str] = set()
+    ballots = []
     for b in vote.ballots:
         if _person(b) in seen:  # already flagged by check(); keep the first
             continue
         seen.add(_person(b))
-        db.execute(
-            "INSERT INTO ballot (vote_id, name, party, person_external_id, choice)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (vote_id, b.name, b.party, b.person_external_id, b.choice),
-        )
+        ballots.append((b.name, b.party, b.person_external_id, b.choice))
+    rosters.save_ballots(db, vote_id, ballots)
     return vote_id, status
 
 
@@ -217,14 +217,11 @@ def save_votes(
     keep = [v.seq for v in votes]
     marks = ",".join("?" * len(keep)) or "NULL"
     db.execute(
-        f"DELETE FROM ballot WHERE vote_id IN (SELECT id FROM vote WHERE agenda_item_id = ?"
-        f" AND seq NOT IN ({marks}))",
-        (agenda_item_id, *keep),
-    )
-    db.execute(
         f"DELETE FROM vote WHERE agenda_item_id = ? AND seq NOT IN ({marks})",
         (agenda_item_id, *keep),
     )
-    return [
+    saved = [
         save_vote(db, agenda_item_id, v, extracted_by=extracted_by, status=status) for v in votes
     ]
+    rosters.prune(db)
+    return saved

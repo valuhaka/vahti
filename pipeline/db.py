@@ -72,11 +72,13 @@ def describe(data_dir: Path) -> str:
 
 class SqliteConnection(sqlite3.Connection):
     dialect = "sqlite"
+    data_dir: Path | None = None
 
 
 def connect_sqlite(path: Path) -> SqliteConnection:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, factory=SqliteConnection)
+    db.data_dir = Path(path).parent
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     return db
@@ -154,6 +156,9 @@ class PgConnection:
     """psycopg connection with the sqlite3-style surface the pipeline uses."""
 
     dialect = "postgres"
+    # The pipeline's data directory, set by ``connect``: where the local text
+    # store is (pipeline/text_store.py). None for a bare connection.
+    data_dir: Path | None = None
 
     def __init__(self, url: str) -> None:
         import psycopg
@@ -246,8 +251,15 @@ def connect(data_dir: Path, *, migrate: bool = True) -> Connection:
     ``<data_dir>/vahti.sqlite``."""
     url = database_url()
     if url:
-        return connect_postgres(url, migrate=migrate)
+        db = connect_postgres(url, migrate=migrate)
+        db.data_dir = Path(data_dir)
+        return db
     return connect_sqlite(Path(data_dir) / "vahti.sqlite")
+
+
+def data_dir_of(db: Connection) -> Path | None:
+    """The data directory a connection was opened for, if known."""
+    return getattr(db, "data_dir", None)
 
 
 def exists(data_dir: Path) -> bool:
