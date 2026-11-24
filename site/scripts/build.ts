@@ -14,11 +14,11 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, Party, Person, PersonBallot, VoteBallot } from '../src/db/index.ts';
+import type { AgendaItem, Party, Person, PersonBallot, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import {
   getOverview,
-  listAgendaItems,
-  listBallots,
+  listAgendaItemsByMeeting,
+  listBallotsByMeeting,
   listMeetings,
   listParties,
   listPeople,
@@ -95,12 +95,10 @@ async function loadData(): Promise<SiteData> {
     if (meetings.length === 0 && requireData()) {
       throw new Error('VAHTI_REQUIRE_DATA is set but the database has no meetings');
     }
-    const items = new Map<number, AgendaItem[]>();
-    const ballots = new Map<number, VoteBallot[]>();
-    for (const m of meetings) {
-      items.set(m.id, await listAgendaItems(db, m.id));
-      if (m.votes > 0) ballots.set(m.id, await listBallots(db, m.id));
-    }
+    // Whole tables in one query each, grouped by meeting here: a query per
+    // meeting cost one network round trip each against Supabase.
+    const items = await listAgendaItemsByMeeting(db);
+    const ballots = await listBallotsByMeeting(db);
     const regions = await listRegions(db);
     for (const r of regions) {
       if (!/^[a-z0-9-]+$/.test(r.slug) || RESERVED_SEGMENTS.includes(r.slug)) {
@@ -132,6 +130,8 @@ async function write(relative: string, content: string): Promise<void> {
 export async function build(): Promise<void> {
   const started = performance.now();
   const data = await loadData();
+  // Reading and rendering are logged apart, so a slow build shows which one grew.
+  const loaded = Math.round(performance.now() - started);
 
   await rm(DIST, { recursive: true, force: true });
   await cp(join(SITE, 'static'), join(DIST, 'assets'), { recursive: true });
@@ -143,6 +143,14 @@ export async function build(): Promise<void> {
   for (const [meetingId, list] of data.ballots) resolved.set(meetingId, book.resolve(list, voteById));
   const parties = partyPages(book, data.votes, [...resolved.values()].flat(), data.people, data.regions);
   const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
+
+  const votesByMeeting = new Map<number, VoteSummary[]>();
+  for (const v of data.votes) {
+    const list = votesByMeeting.get(v.meeting_id);
+    if (list) list.push(v);
+    else votesByMeeting.set(v.meeting_id, [v]);
+  }
+  const regionBySlug = new Map(data.regions.map((r) => [r.slug, r]));
 
   let pages = 0;
   for (const locale of LOCALES) {
@@ -174,9 +182,9 @@ export async function build(): Promise<void> {
     }
     for (const meeting of data.meetings) {
       const items = data.items.get(meeting.id) ?? [];
-      const votes = data.votes.filter((v) => v.meeting_id === meeting.id);
+      const votes = votesByMeeting.get(meeting.id) ?? [];
       const ballots = resolved.get(meeting.id) ?? [];
-      const region = data.regions.find((r) => r.slug === meeting.organisation_slug);
+      const region = regionBySlug.get(meeting.organisation_slug);
       await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots, region }));
       pages += 1;
     }
@@ -189,7 +197,9 @@ export async function build(): Promise<void> {
     : 'no database';
   // Peak memory, so a build that grows towards the deploy runner's limit shows in the log.
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
-  console.log(`[vahti] built ${pages} pages (${source}) in ${ms} ms, peak ${peak} MB -> ${DIST}`);
+  console.log(
+    `[vahti] built ${pages} pages (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
