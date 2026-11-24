@@ -48,7 +48,6 @@ export const fi = {
     title: 'Miten päättäjäsi äänestävät?',
   },
   landing: {
-    parliamentImage: 'Eduskunnan tunnus',
     peopleImage: 'Eduskunnan istumajärjestys 2023',
   },
   about: {

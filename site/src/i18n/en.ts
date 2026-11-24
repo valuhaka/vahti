@@ -45,7 +45,6 @@ export const en: Dictionary = {
     title: 'How do your representatives vote?',
   },
   landing: {
-    parliamentImage: 'Emblem of the Parliament of Finland',
     peopleImage: 'Seating plan of Parliament, 2023',
   },
   about: {

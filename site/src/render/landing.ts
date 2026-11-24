@@ -11,11 +11,6 @@ import { partyAbbreviation, partyName } from './person.ts';
  * Commons directly.
  */
 export const COMMONS_IMAGES = {
-  /** Eduskunta's emblem. Public domain (Finnish state emblem). */
-  parliament: {
-    file: 'eduskunta-logo.svg',
-    url: 'https://upload.wikimedia.org/wikipedia/commons/3/3c/Logo_of_the_Parliament_of_Finland.svg',
-  },
   /** Eduskunta's seating plan after the 2023 election. */
   seating: {
     file: 'eduskunta-istumajarjestys-2023.svg',
@@ -58,13 +53,21 @@ export interface LandingData {
 }
 
 /**
- * Hyvinvointialueet: a heart with a pulse line, the common health and care
- * motif. Lucide's heart-pulse (ISC licence, lucide.dev). Drawn in the text
- * colour, so it follows night mode.
+ * Eduskunta: a building with columns under a pediment. Lucide's landmark
+ * (ISC licence, lucide.dev), like the other card icons drawn in the text
+ * colour with the accent in link blue, so they follow night mode.
  */
+const PARLIAMENT_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 22h18M12 2l8 5H4Z"/>
+<path d="M6 18v-7M10 18v-7M14 18v-7M18 18v-7" stroke="var(--link)"/>
+</svg>`);
+
+/** Hyvinvointialueet: a hospital with a cross. Lucide's hospital (ISC licence). */
 const COUNTY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-<path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27" stroke="var(--link)"/>
+<path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/>
+<path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18"/>
+<path d="M14 14h-4M14 18h-4"/>
+<path d="M12 6v4M14 8h-4" stroke="var(--link)"/>
 </svg>`);
 
 /**
@@ -105,11 +108,7 @@ export function renderLanding(locale: Locale, data: LandingData = {}): string {
   const l = t.landing;
   const image = (key: keyof typeof COMMONS_IMAGES) => data.images?.[key] ?? COMMONS_IMAGES[key].url;
   const cards: Card[] = [
-    {
-      href: levelPath(locale, 'parliament'),
-      title: t.levels.parliament.name,
-      image: html`<img class="landing-img emblem" src="${image('parliament')}" alt="${l.parliamentImage}" loading="eager">`,
-    },
+    { href: levelPath(locale, 'parliament'), title: t.levels.parliament.name, image: PARLIAMENT_ICON },
     { href: levelPath(locale, 'county'), title: t.levels.county.name, image: COUNTY_ICON },
     { href: levelPath(locale, 'municipality'), title: t.levels.municipality.name, image: MUNICIPALITY_ICON },
     { href: partiesPath(locale), title: t.nav.parties, image: partyCollage(locale, data) },

@@ -45,7 +45,6 @@ export const sv: Dictionary = {
     title: 'Hur röstar dina beslutsfattare?',
   },
   landing: {
-    parliamentImage: 'Riksdagens emblem',
     peopleImage: 'Riksdagens sittordning 2023',
   },
   about: {

@@ -540,10 +540,6 @@ select {
   object-fit: contain;
 }
 
-.landing-img.emblem {
-  height: 112px;
-}
-
 .landing-img.seating {
   height: 120px;
 }

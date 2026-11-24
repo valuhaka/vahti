@@ -810,13 +810,13 @@ describe('front page images and About contents', () => {
     const page = renderLanding('fi');
     assert.equal(page.match(/class="landing-card-image"/g)?.length, 5);
     assert.doesNotMatch(page, /landing-card-desc/);
-    assert.match(page, /src="https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/3\/3c\/Logo_of_the_Parliament_of_Finland\.svg"/);
+    assert.equal(page.match(/class="landing-icon"/g)?.length, 3);
     assert.match(page, /Eduskunta_istumaj%C3%A4rjestys_2023\.svg/);
     // The parties in seating order, left to right.
     const tiles = [...page.matchAll(/class="party-tile[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]);
     assert.deepEqual(tiles, ['VAS', 'SD', 'VIHR', 'KESK', 'R', 'KD', 'KOK', 'PS', 'LIIK']);
-    const local = renderLanding('fi', { images: { parliament: '/assets/lander/eduskunta-logo.svg' }, logo: (s) => (s === 'kok' ? '/assets/party-logos/kok.svg' : null) });
-    assert.match(local, /src="\/assets\/lander\/eduskunta-logo\.svg"/);
+    const local = renderLanding('fi', { images: { seating: '/assets/lander/eduskunta-istumajarjestys-2023.svg' }, logo: (s) => (s === 'kok' ? '/assets/party-logos/kok.svg' : null) });
+    assert.match(local, /src="\/assets\/lander\/eduskunta-istumajarjestys-2023\.svg"/);
     assert.match(local, /<img src="\/assets\/party-logos\/kok\.svg"/);
   });
 
