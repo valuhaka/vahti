@@ -10,6 +10,7 @@ import { html, type SafeHtml } from './html.ts';
 import { meetingPath, partyPath, personPath } from './layout.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
+import { fullVoteName, shortVoteName } from './vote-name.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
@@ -96,6 +97,62 @@ export function voteList(
   for (const v of votes) perItem.set(v.agenda_item_id, (perItem.get(v.agenda_item_id) ?? 0) + 1);
   return html`<ul class="vote-list">
 ${votes.map((v) => voteCard(v, locale, { ...options, repeated: (perItem.get(v.agenda_item_id) ?? 0) > 1 }))}</ul>`;
+}
+
+/** The order of the count columns in the votes table. */
+const TABLE_CHOICES: readonly Choice[] = ['yes', 'no', 'absent', 'blank'];
+
+/**
+ * Votes as a full sortable table, for the level and region pages: the
+ * vote's short name (linking to the vote on its meeting page, the full name
+ * on hover), the four counts with the winning side in bold, the date, and
+ * the body that voted. `organisation` adds the organisation's name under
+ * the body where the page covers several.
+ */
+export function voteTable(
+  votes: readonly VoteSummary[],
+  locale: Locale,
+  { organisation = true }: { organisation?: boolean } = {},
+): SafeHtml {
+  const dict = getDictionary(locale);
+  const t = dict.votes;
+  const perItem = new Map<number, number>();
+  for (const v of votes) perItem.set(v.agenda_item_id, (perItem.get(v.agenda_item_id) ?? 0) + 1);
+  return html`<div class="scroll">
+<table class="sortable vote-table">
+<thead>
+<tr>
+<th scope="col" data-type="text">${t.question}</th>
+${TABLE_CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}
+<th scope="col" data-type="text">${t.date}</th>
+<th scope="col" data-type="text">${t.body}</th>
+</tr>
+</thead>
+<tbody>
+${votes.map((v) => {
+  const label = voteLabel(v);
+  const full = fullVoteName(label);
+  const short = shortVoteName(label);
+  const repeated = (perItem.get(v.agenda_item_id) ?? 0) > 1;
+  return html`<tr>
+<td class="vote-name" data-sort="${short}"><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
+    repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
+  }</td>
+${TABLE_CHOICES.map((c) => {
+  const n = v.counts[c];
+  const text = countText(n, locale);
+  return html`<td class="num" data-sort="${n ?? -1}">${v.outcome === c ? html`<strong>${text}</strong>` : text}</td>`;
+})}
+<td class="nowrap" data-sort="${v.held_on}"><time datetime="${v.held_on.slice(0, 10)}">${formatDate(v.held_on, locale)}</time></td>
+<td>${localisedName({ name_fi: v.body_fi, name_sv: v.body_sv }, locale)}${
+    organisation &&
+    html`<span class="vote-org">${localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}</span>`
+  }</td>
+</tr>
+`;
+})}</tbody>
+</table>
+</div>`;
 }
 
 /** A party as a short link to its page: the abbreviation, the full name on hover. */

@@ -514,6 +514,25 @@ select {
   white-space: nowrap;
 }
 
+/* Votes table on the level and region pages ---------------------------- */
+
+.vote-table .vote-name {
+  min-width: min(16em, 60vw);
+  /* The narrow-screen rule keeps sortable cells on one line; names wrap. */
+  white-space: normal !important;
+}
+
+.vote-table .vote-seq,
+.vote-table .vote-org {
+  display: block;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.vote-table .nowrap {
+  white-space: nowrap;
+}
+
 /* Tables ----------------------------------------------------------------- */
 
 .scroll {
