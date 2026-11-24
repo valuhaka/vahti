@@ -11,6 +11,7 @@
  * database cannot be reached or has no meetings, so a broken connection is
  * never published over the live site.
  */
+import { existsSync } from 'node:fs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,6 +122,17 @@ async function loadData(): Promise<SiteData> {
   }
 }
 
+/**
+ * A party's logo, when static/party-logos/ has one named by its slug
+ * (kok.svg, sd.png, ...). Copied to /assets/ with the rest of static/.
+ */
+function partyLogo(slug: string): string | null {
+  for (const ext of ['svg', 'png', 'webp']) {
+    if (existsSync(join(SITE, 'static', 'party-logos', `${slug}.${ext}`))) return `/assets/party-logos/${slug}.${ext}`;
+  }
+  return null;
+}
+
 async function write(relative: string, content: string): Promise<void> {
   const file = join(DIST, relative);
   await mkdir(dirname(file), { recursive: true });
@@ -177,7 +189,7 @@ export async function build(): Promise<void> {
     await write(partyFile(locale, null), renderParties(locale, listed));
     pages += 1;
     for (const party of parties) {
-      await write(partyFile(locale, party.party.slug), renderParty(locale, party));
+      await write(partyFile(locale, party.party.slug), renderParty(locale, party, partyLogo(party.party.slug)));
       pages += 1;
     }
     for (const meeting of data.meetings) {

@@ -232,6 +232,10 @@ export const en: Dictionary = {
     votesEmpty: 'No votes have been collected for the party yet.',
     split: 'Only votes where the party split',
     majority: 'Party majority',
+    groupsTitle: 'Other parliamentary groups',
+    groupsIntro: 'Groups of one or a few MPs that are not parties. Eduskunta records each vote under the group the MP belonged to that day, so these groups’ votes are shown separately.',
+    groupNote: 'A parliamentary group, not a party. These are the votes Eduskunta recorded under this group; its members’ party is shown on their own pages.',
+    logo: 'Party logo',
   },
   footer: {
     sources: 'Based on the public minutes of municipalities and wellbeing counties, and on Parliament\'s open data.',

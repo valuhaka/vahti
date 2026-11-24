@@ -710,6 +710,22 @@ describe('representative page', () => {
       assert.match(page, /table-sort\.js/);
       assert.match(renderParties('fi', []), /Puolueita ei ole vielä tuotu\./);
     });
+
+    it('lists one-MP parliamentary groups apart, and prints no abbreviation that repeats the name', () => {
+      const tv: Party = { slug: 'tv', name_fi: 'Eduskuntaryhmä Timo Vornanen', name_sv: null, name_en: null, abbreviation_fi: 'TV', abbreviation_sv: null };
+      const raw: Party = { slug: 'liike', name_fi: 'liike', name_sv: null, name_en: null, abbreviation_fi: 'LIIKE', abbreviation_sv: null };
+      const tvPage = { party: tv, votes: kokPage.votes, groups: [] };
+      const page = renderParties('fi', [...pages, tvPage, { party: raw, votes: kokPage.votes, groups: [] }]);
+      const [parties, groups] = page.split('<h2 id="groups-heading">');
+      assert.match(groups!, /Muut eduskuntaryhmät/);
+      assert.match(groups!, /Eduskuntaryhmä Timo Vornanen<\/a> <span class="muted">TV<\/span>/);
+      assert.doesNotMatch(parties!, /party\/tv\//);
+      assert.match(parties!, /party\/liike\/">liike<\/a><\/td>/);
+      const one = renderParty('fi', tvPage, '/assets/party-logos/tv.svg');
+      assert.match(one, /Eduskuntaryhmä, ei puolue\./);
+      assert.match(one, /<img class="party-logo" src="\/assets\/party-logos\/tv.svg" alt="Puolueen logo: Eduskuntaryhmä Timo Vornanen">/);
+      assert.doesNotMatch(renderParty('fi', kokPage), /party-logo/);
+    });
   });
 });
 

@@ -1017,3 +1017,17 @@ h2 .count {
 .person-parties tr.former {
   color: var(--muted);
 }
+
+/* The representatives browser's filters sit centred above the table. */
+.people-filters {
+  justify-content: center;
+}
+
+/* A party's logo beside its name on the party page. */
+.party-logo {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  align-self: center;
+}
