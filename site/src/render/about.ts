@@ -113,7 +113,7 @@ ${toc(entries, a.contents)}
 <div class="author">
 <a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
 <div>
-<p>${a.author} <a href="${AUTHOR_SITE}" rel="external">luka.ainias.net</a></p>
+<p><a href="${AUTHOR_SITE}" rel="external">${a.author}</a></p>
 <p>${a.contact}</p>
 </div>
 </div>
