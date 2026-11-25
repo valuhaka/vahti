@@ -138,6 +138,50 @@ try {
 /** The source code, linked from the footer and the About page. */
 export const REPOSITORY = 'https://github.com/valuhaka/vahti';
 
+/**
+ * Where the site is served. Link previews (Open Graph, Twitter cards) need
+ * absolute URLs: WhatsApp, LinkedIn and the rest do not resolve relative ones.
+ */
+export const SITE_ORIGIN = 'https://havain.org';
+
+/**
+ * The link preview image per language: a 1200×630 screenshot of the front
+ * page, kept small (well under WhatsApp's ~300 KB) in static/og/. See the
+ * site README for how to make it again.
+ */
+export function previewImage(locale: Locale): string {
+  return `${SITE_ORIGIN}/assets/og/lander-${locale}.png`;
+}
+
+/** Open Graph locales (language_TERRITORY). */
+const OG_LOCALES: Record<Locale, string> = { fi: 'fi_FI', sv: 'sv_FI', en: 'en_GB' };
+
+/**
+ * Open Graph and Twitter card tags, so a shared link shows the page's title,
+ * the site's tagline and a picture of the front page.
+ */
+function socialMeta(locale: Locale, title: string, path: string): SafeHtml {
+  const t = getDictionary(locale).site;
+  const image = previewImage(locale);
+  return html`<meta property="og:type" content="website">
+<meta property="og:site_name" content="${t.name}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${t.tagline}">
+<meta property="og:url" content="${SITE_ORIGIN}${path}">
+<meta property="og:locale" content="${OG_LOCALES[locale]}">
+${LOCALES.filter((l) => l !== locale).map((l) => html`<meta property="og:locale:alternate" content="${OG_LOCALES[l]}">\n`)}<meta property="og:image" content="${image}">
+<meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${t.previewAlt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${t.tagline}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${t.previewAlt}">`;
+}
+
 /** The GitHub mark (Octicons mark-github, MIT), drawn in the text colour. */
 const GITHUB_MARK = raw(
   '<svg class="github-mark" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>',
@@ -205,6 +249,7 @@ export function layout({
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${t.site.tagline}">
 <title>${title} · ${t.site.name}</title>
+${socialMeta(locale, `${title} · ${t.site.name}`, pathFor(locale))}
 ${THEME_BOOT}
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
