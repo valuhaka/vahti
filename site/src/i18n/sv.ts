@@ -53,7 +53,6 @@ export const sv: Dictionary = {
     authorHeading: 'Skapare',
     author: 'Vahti görs av Luka Ainias.',
     contact: 'Respons, rättelser och idéer är välkomna: luka [at] havain [dot] org.',
-    dataHeading: 'Data',
     rankingHeading: 'Intresse',
     rankingIntro:
       'Omröstningstabellerna är ordnade efter intresse. Det är ett enkelt poängtal 0–100 som lyfter fram omröstningar där något verkligen stod på spel. Poängen räknas ut av tre delar:',

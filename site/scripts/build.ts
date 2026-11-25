@@ -12,7 +12,7 @@
  * never published over the live site.
  */
 import { existsSync } from 'node:fs';
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgendaItem, Party, Person, PersonBallot, VoteBallot, VoteSummary } from '../src/db/index.ts';
@@ -49,10 +49,11 @@ import {
   personFile,
   regionFile,
 } from '../src/render/layout.ts';
-import { renderMeeting } from '../src/render/meeting.ts';
+import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty } from '../src/render/party.ts';
-import { renderPeople, renderPerson } from '../src/render/person.ts';
+import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
+import { STATIC_ROWS, ShardWriter, meetingRows, personRows } from '../src/pages.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -146,6 +147,15 @@ async function write(relative: string, content: string): Promise<void> {
   await writeFile(file, content);
 }
 
+/** Cloudflare Workers static assets: files per deploy on the free plan (100,000 on Workers Paid). */
+export const FREE_PLAN_FILES = 20_000;
+
+async function countFiles(dir: string): Promise<number> {
+  let n = 0;
+  for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) if (entry.isFile()) n += 1;
+  return n;
+}
+
 export async function build(): Promise<void> {
   const started = performance.now();
   const data = await loadData();
@@ -196,6 +206,33 @@ export async function build(): Promise<void> {
     dumps,
   };
 
+  // Meeting and person pages: small ones go into shards for the Worker to
+  // render on request, big ones are written as files (src/pages.ts).
+  const shards = new ShardWriter();
+  const staticMeetings: MeetingData[] = [];
+  for (const meeting of data.meetings) {
+    const input: MeetingData = {
+      meeting,
+      items: data.items.get(meeting.id) ?? [],
+      votes: votesByMeeting.get(meeting.id) ?? [],
+      ballots: resolved.get(meeting.id) ?? [],
+      region: regionBySlug.get(meeting.organisation_slug),
+    };
+    if (meetingRows(input) > STATIC_ROWS) staticMeetings.push(input);
+    else shards.addMeeting(input);
+  }
+  const staticPeople: PersonData[] = [];
+  for (const person of data.people) {
+    const input: PersonData = { person, ballots: data.personBallots.get(person.id) ?? [] };
+    if (personRows(input) > STATIC_ROWS) staticPeople.push(input);
+    else shards.addPerson(input);
+  }
+  let shardFiles = 0;
+  for (const [file, json] of shards.files()) {
+    await write(file, json);
+    shardFiles += 1;
+  }
+
   let pages = 0;
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
@@ -213,9 +250,8 @@ export async function build(): Promise<void> {
     // Representatives: the browser, and one page per person.
     await write(personFile(locale, null), renderPeople(locale, data.people));
     pages += 1;
-    for (const person of data.people) {
-      const ballots = data.personBallots.get(person.id) ?? [];
-      await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
+    for (const input of staticPeople) {
+      await write(personFile(locale, input.person.slug), renderPerson(locale, input));
       pages += 1;
     }
     // Parties: the index, and one page per party.
@@ -225,12 +261,8 @@ export async function build(): Promise<void> {
       await write(partyFile(locale, party.party.slug), renderParty(locale, party, partyLogo(party.party.slug)));
       pages += 1;
     }
-    for (const meeting of data.meetings) {
-      const items = data.items.get(meeting.id) ?? [];
-      const votes = votesByMeeting.get(meeting.id) ?? [];
-      const ballots = resolved.get(meeting.id) ?? [];
-      const region = regionBySlug.get(meeting.organisation_slug);
-      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots, region }));
+    for (const input of staticMeetings) {
+      await write(meetingFile(locale, input.meeting.id), renderMeeting(locale, input));
       pages += 1;
     }
   }
@@ -252,8 +284,17 @@ export async function build(): Promise<void> {
     : 'no database';
   // Peak memory, so a build that grows towards the deploy runner's limit shows in the log.
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
+  const files = await countFiles(DIST);
   console.log(
-    `[vahti] built ${pages} pages (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
+    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files; ${files} files in all`,
+  );
+  if (files > FREE_PLAN_FILES) {
+    console.warn(
+      `::warning::dist/ has ${files} files; Cloudflare's free plan deploys at most ${FREE_PLAN_FILES} (docs/storage.md)`,
+    );
+  }
+  console.log(
+    `[vahti] built (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
   );
 }
 

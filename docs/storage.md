@@ -1,5 +1,167 @@
 # Database storage
 
+## Scaling to every council since 2020, 25 November 2026
+
+The goal: Eduskunta, all 21 wellbeing county councils and all 308
+municipal councils, from 1 January 2020 on. This section lists every size
+and count limit on the way, with numbers, and what was done about the ones
+that block it. Run the numbers again with
+`uv run python scripts/scale_projection.py`; the per-row sizes in it are
+production's after the repack (`make prod db size`: 17.7 MB of tables,
+29.4 MB on disk) and the workload numbers are assumptions written out at
+the top of the script:
+
+- Eduskunta: 800 votes a year (production has 2,913 since April 2023) in
+  110 sessions; 200 named ballots each.
+- County councils (from March 2022): 10 meetings a year, 25 agenda items,
+  2 named votes of 79 voters per meeting.
+- Municipal councils (valtuusto only, not executive boards): 10 meetings a
+  year, 15 items, 1 named vote of 29 voters per meeting.
+- 3 documents per agenda item (production's counties have about 3), 250 kB
+  per raw file, 6.5% of items sent to step 3 (production: 132 of 2,032).
+- 25,000 people: 330 MPs, 2,800 county and 22,000 municipal councillors
+  over three council terms, deputies included.
+
+```
+Workload, 2020 to the end of 2026
+  Eduskunta: 5,600 votes in 770 sessions
+  Councils: 22,574 meetings (21,560 municipal), 348,758 agenda items, 1,046,272 documents, 23,589 named votes
+  Named ballots: 1,905,499; people: 25,130
+
+Database
+  agenda items (text)                   907 MB
+  documents and extraction              920 MB
+  votes and rosters                     103 MB
+  LLM replies and vote-list text        120 MB
+  people                                 34 MB
+  meetings and the rest                  21 MB
+  total                               2,105 MB  (free plan 500 MB)
+  growth after the backfill: about 300 MB a year
+  read by one site build: about 1,044 MB; daily: 31.3 GB a month (free egress 5 GB)
+
+Site files
+  every page a file:   146,542  (free 20,000, paid 100,000)
+  with shards:         8,362, plus about 741 a year
+
+Raw files and collection
+  raw files: 262 GB (+37 GB a year); page text 12.6 GB
+  requests: 1,113,995; at 1 a second: 309 hours, 39 with 8 jobs
+  vote candidates for step 3: 22,669
+
+Open data
+  item text per year: about 39 MB gzipped (limit 26 MB a file)
+  SQLite: about 42 MB gzipped
+```
+
+### The limits
+
+Limits as published in November 2026 (Cloudflare Workers limits and pricing,
+the September 2025 static assets change, Supabase pricing, GitHub Actions
+limits and the November 2025 cache change).
+
+| Limit | Plan | Now | At the goal (2020 to 2026) | Blocks the goal? | Done |
+|---|---|---:|---:|---|---|
+| Cloudflare static files per deploy | Free 20,000 (Paid 100,000) | about 2,000 | **146,000** if every page is a file | **Yes, on any plan** | Fixed: meeting and person pages rendered on request from 8,400 files |
+| Cloudflare file size | 25 MiB | 13 MB (SQLite dump) | item text 39 MB a year, SQLite 42 MB | **Yes** for the open data | Fixed: big dumps split into parts |
+| Supabase database size | Free 500 MB (Pro 8 GB) | 29 MB | **2.1 GB**, then about 300 MB a year | **Yes, on the free plan** | Needs Supabase Pro ($25 a month), a decision for you |
+| Supabase egress | Free 5 GB a month (Pro 250 GB) | under 1 GB | about 1 GB per site build, **31 GB a month** with daily builds | **Yes, on the free plan** | Same: Pro |
+| GitHub Actions cache | 10 GB per repository | under 1 GB | raw files **262 GB** (+37 GB a year), page text 13 GB | **Yes** for the Actions pipeline | Fixed: the Actions copy keeps 30 days, at most 6 GB |
+| Collection time | Actions job 6 hours; private repository minutes | minutes | **1.1 million requests**: 309 hours at one a second | **Yes** in one run | Fixed: `--jobs` collects several sites at once (39 hours with 8); run the backfill on your machine |
+| Raw file archive | R2 free 10 GB, then $0.015 per GB-month | local and Actions | 262 GB | No (keep it on your machine) | Optional: R2 for about $4 a month, a decision for you |
+| Worker requests | Free 100,000 a day; Paid 10 million a month | none | only page views of rendered pages count; static files are free | Not now | Watch it; Workers Paid ($5 a month) when traffic or crawlers near it |
+| Worker CPU per request | Free 10 ms | none | about 1 ms per council page (measured); big pages stay static | No | Pages over 600 rows are written as files |
+| Site build time and memory | Actions runner 16 GB, deploy timeout 20 minutes | 36 s, 0.9 GB (model) | see below | No, with the change | Rendering 140,000 pages is gone; the build writes JSON |
+| Step 3 (LLM) | Codex on your machine | 132 replies | **22,700** vote candidates | Slow, not blocked | Weeks of runs through Codex, or a paid API; a decision for later |
+| Worker script size | 64 MiB | | 77 KiB | No | |
+| `ballot` rows | none (packed) | 565,000 | 1.9 million ballots in about 110 MB with rosters | No | Packing (above) already did it |
+
+Not a size limit, but the first thing in the way: municipal councils are
+not in `pipeline/config/sources.yaml` yet, and many are on platforms with no
+adapter. Eduskunta's `since` there is still 3 April 2023; set it to
+2020-01-01 to collect from 2020 (about 2,700 more votes, small).
+
+### Fixed: pages rendered on request
+
+Every meeting and representative page was a file in three languages: with
+every council since 2020 that is about 70,000 meeting files and 75,000
+person files, past even the paid plan's 100,000. It would also have meant
+rendering and uploading about 7 GB of HTML on every deploy.
+
+Now the build writes small meeting and person pages not as HTML but as
+their render input, JSON, into shards under `dist/_pages/`
+(`site/src/pages.ts`): meetings 8 consecutive ids to a file, people by a
+hash of the slug into 1,024 files. One shard serves all three languages. A
+Worker (`site/src/worker.ts`) runs only for addresses that have no file;
+for a meeting or person page it reads the shard from the site's own files
+and renders the page with the same functions as the build, so the HTML is
+the same. Big pages stay static files: an Eduskunta session and an MP have
+hundreds or thousands of ballots, too many for the free plan's 10 ms of CPU.
+The cut-off is 600 rows (agenda items plus ballots, or a person's ballots).
+
+Measured on the full-size model (830 meetings): rendering a county meeting
+page takes 0.5 ms (at most 2.5 ms), an Eduskunta session 4 to 7 ms; parsing
+a shard of 8 county meetings (1.2 MB) about 1.5 ms. The model now builds
+1,507 files instead of 2,599. At the goal: about 8,400 files, growing by
+about 750 a year, so the free plan's 20,000 lasts until well past 2035.
+
+`npm run serve` and `npm run dev` use the same Worker code, so local
+preview matches production. The build log prints the number of static
+pages, pages in shards and files, and warns over 20,000. A shard only
+changes when one of its pages does, so a deploy uploads little.
+
+What it costs: the Worker counts against the free plan's 100,000 requests
+a day, but only for those pages: files (front page, level and region pages,
+assets, Eduskunta sessions, MPs) are free and unlimited. If crawlers or
+traffic come near it, Workers Paid ($5 a month) gives 10 million a month.
+
+### Fixed: open data files over 25 MiB
+
+A CSV dump over the limit is now split by rows into parts, each a complete
+CSV with its header (`agenda_item_text-2025.part1.csv.gz`, ...), and the
+SQLite file is split by bytes (`vahti.sqlite.gz.part1`, ...; `cat` them
+together before `gunzip`). `index.json` lists every part with its rows, size
+and checksum, and the About page links each one.
+
+### Fixed: the Actions cache and collection time
+
+`pipeline/cache_prune.py` runs before the pipeline workflow saves its
+cache: it keeps raw files fetched in the last 30 days, at most 6 GB, and
+the page text of those, and deletes the rest. The database already has what
+the site and step 3 need, and a collected meeting is skipped by its
+database row, so nothing is downloaded again. A complete archive of the
+raw files belongs on your own machine (or R2, below).
+
+`vahti-backfill --jobs N` (or `VAHTI_JOBS`, or `make collect ARGS="--jobs
+8"`) collects up to N sites at once, one thread per host, each host still
+at one request a second. It needs Postgres (a SQLite file collects one
+site at a time). The Actions pipeline uses 4. The backfill of every
+council since 2020 is about 1.1 million requests: 309 hours one at a time,
+about 39 hours with 8 jobs. Run it on your own machine
+(`make prod collect ARGS="--jobs 8"`), in chunks if you like
+(`--kind municipality`, a list of source ids, or `--limit`); daily
+collection after that is a few hundred requests.
+
+### Decisions that cost money (not done)
+
+- **Supabase Pro, $25 a month** (the budget plans it for launch anyway).
+  The data since 2020 is about 2.1 GB against the free plan's 500 MB, and a
+  daily site build reads about 1 GB, 31 GB a month against 5 GB of free
+  egress. Pro includes 8 GB of disk and 250 GB of egress: decades of growth
+  at about 300 MB a year. Staying on the free plan would mean leaving most
+  of the data out: even without item text and attachment rows the councils
+  would not fit.
+- **Cloudflare R2 for the raw archive**, about $4 a month for 262 GB (the
+  first 10 GB are free), plus about $0.55 a month more each year. Needs R2
+  turned on in your Cloudflare account (it asks for a payment method) and an
+  `R2RawStore` beside `LocalRawStore`. Only needed if the archive should
+  live somewhere other than your machine.
+- **Workers Paid, $5 a month**, only if the rendered pages approach 100,000
+  requests a day.
+- **Step 3 at this volume**: about 22,700 vote candidates. Through Codex on
+  your machine that is weeks of runs within its rate limits; a paid API
+  would be roughly $0.01 to $0.03 a candidate. Worth deciding once a few
+  municipalities show the real candidate rate.
+
 ## After packing, 25 November 2026
 
 The changes from the review below are in: named ballots are packed,
@@ -99,15 +261,17 @@ writes the published data unpacked to `/data/` on the site
 In the full-size model they are 13 MB (SQLite), 3 MB (ballots CSV) and
 about 3.5 MB per year of item text: 14 files in all, far from the 20,000
 file limit, and each under Cloudflare's 25 MiB limit for a static file. A
-file that grows past it is left out with a warning in the build log; the
-next step then is to upload the dumps to R2 from the deploy workflow
-(`wrangler r2 object put`) and link them from there.
+file that grows past it is split into parts (see "Fixed: open data files
+over 25 MiB" above).
 
 SQL users keep the `ballot` view (in `psql`, or through Supabase's REST API
 if the Data API is on, docs/deploy.md). A separate API server is not
 needed for bulk access; dumps are cheaper to serve and easier to use.
 
 ### If every municipality is covered
+
+The first projection, kept for the record; the section at the top of this
+file replaces it with production's measured row sizes.
 
 A projection for collecting all 308 municipal councils, on the per-row
 costs of the model above. The workload numbers are assumptions, not

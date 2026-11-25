@@ -11,7 +11,8 @@
 # writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).
 #
 # Raw files (PDFs, pages) are kept between runs in the Actions cache only,
-# under data/raw/, and so is the text extracted from them (data/text.sqlite,
+# under data/raw/, the last 30 days of them (see "Trim the raw store"), and
+# so is the text extracted from them (data/text.sqlite,
 # pipeline/text_store.py; a separate cache entry, so the raw one keeps its
 # key). Lost text is extracted again from the raw files when needed. The
 # database rows are what matter; see docs/deploy.md for what that means for
@@ -75,10 +76,19 @@ jobs:
         continue-on-error: true
         env:
           SOURCES: ${{ inputs.sources }}
-        run: uv run vahti-backfill --data-dir data $SOURCES
+        # Up to 4 sites at once, each still at one request a second.
+        run: uv run vahti-backfill --data-dir data --jobs 4 $SOURCES
 
       - name: Step 2 (extract, split, filter)
         run: make process
+
+      # The cache holds 10 GB per repository and is restored whole each run:
+      # keep the last 30 days of raw files, at most 6 GB, and their page text
+      # (pipeline/cache_prune.py). The database already has what the site and
+      # step 3 need; keep a full archive on your own machine.
+      - name: Trim the raw store
+        if: always()
+        run: uv run python -m pipeline.cache_prune --data-dir data --keep-days 30 --max-gb 6
 
       - name: Save the raw store
         if: always()

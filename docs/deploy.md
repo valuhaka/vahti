@@ -20,8 +20,12 @@ make site publish ─────────┘            │                 
 - **Supabase** holds the data. The pipeline writes to it with the
   `postgres` user; the site build reads it with a read-only role.
 - **Cloudflare** serves the built site as static files (Workers static
-  assets, configured in `site/wrangler.jsonc`). There is no server code and
-  the database is never reachable from the public site.
+  assets, configured in `site/wrangler.jsonc`). Most meeting and
+  representative pages are not files but are rendered on request by a small
+  Worker (`site/src/worker.ts`) from JSON files the build writes
+  (`dist/_pages/`), to stay under Cloudflare's 20,000 files per deploy
+  (docs/storage.md). The Worker reads only those files; the database is
+  never reachable from the public site.
 - **GitHub Actions** builds and deploys (`.github/workflows/deploy.yml`):
   after a site change on `master`, after a pipeline run, once a day, and on
   demand with `make site publish`. A build that cannot reach the database,

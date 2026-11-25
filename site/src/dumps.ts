@@ -21,9 +21,13 @@
  * parties are named by the slug of their page. The files are made from the
  * same rows the pages are, so they always agree with the site.
  *
- * Cloudflare serves files of up to 25 MiB as static assets. A file over
- * that is left out with a warning (index.json says so); docs/storage.md
- * says how to move such files to R2 instead.
+ * Cloudflare serves files of up to 25 MiB as static assets. A CSV file
+ * that would be bigger is split by rows into parts, each a complete CSV
+ * with its header (ballots.part1.csv.gz, ballots.part2.csv.gz, ...); the
+ * SQLite file is split by bytes (vahti.sqlite.gz.part1, ...), to be joined
+ * with `cat` before gunzip. index.json lists every part. With every
+ * municipal council since 2020 the item text of one year is about 40 MB
+ * and the SQLite file about 40 MB (docs/storage.md).
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -73,8 +77,10 @@ export interface DumpFile {
   bytes: number;
   sha256: string;
   columns?: { name: string; type: ColumnType; description: string }[];
-  /** Set when the file was over MAX_FILE_BYTES and left out. */
+  /** Set when a file was too big to split under MAX_FILE_BYTES and was left out. */
   omitted?: string;
+  /** For a part of a split file: which part, of how many, and the whole file's name. */
+  part?: { index: number; of: number; of_file: string };
 }
 
 export interface Manifest {
@@ -303,39 +309,80 @@ function sha256(data: Buffer): string {
   return createHash('sha256').update(data).digest('hex');
 }
 
+/** Parts of a file split to stay under the size limit: `ballots.part2.csv.gz`, `vahti.sqlite.gz.part2`. */
+export function partPath(path: string, index: number): string {
+  return path.endsWith('.csv.gz') ? path.replace(/\.csv\.gz$/, `.part${index}.csv.gz`) : `${path}.part${index}`;
+}
+
 /** Write every dump into `dir` (dist/data) and return what was written. */
-export async function writeDumps(dir: string, data: DumpData, now: Date = new Date()): Promise<Manifest> {
+export async function writeDumps(
+  dir: string,
+  data: DumpData,
+  now: Date = new Date(),
+  maxBytes: number = MAX_FILE_BYTES,
+): Promise<Manifest> {
   await mkdir(dir, { recursive: true });
   const tables = dumpTables(data);
   const files: DumpFile[] = [];
-  const add = async (path: string, format: DumpFile['format'], description: string, raw: Buffer, table?: Table) => {
-    const gz = gzipSync(raw, { level: 9 });
-    const entry: DumpFile = { path, format, description, rows: table ? table.rows.length : null, bytes: gz.length, sha256: sha256(gz) };
-    if (table) entry.columns = table.columns.map(([name, type, desc]) => ({ name, type, description: desc }));
-    if (gz.length > MAX_FILE_BYTES) {
-      entry.omitted = `over ${MAX_FILE_BYTES / 1024 / 1024} MiB, the largest file Cloudflare serves`;
-      console.warn(`[vahti] data dump ${path} is ${(gz.length / 1024 / 1024).toFixed(1)} MiB; left out (see docs/storage.md)`);
-    } else {
-      await writeFile(join(dir, path), gz);
-    }
-    files.push(entry);
+  const entry = (path: string, format: DumpFile['format'], description: string, gz: Buffer, rows: number | null, table?: Table): DumpFile => {
+    const e: DumpFile = { path, format, description, rows, bytes: gz.length, sha256: sha256(gz) };
+    if (table) e.columns = table.columns.map(([name, type, desc]) => ({ name, type, description: desc }));
+    return e;
   };
-  for (const t of tables.filter((t) => !t.csvOnly)) {
-    await add(`${t.name}.csv.gz`, 'csv.gz', t.description, Buffer.from(toCsv(t), 'utf8'), t);
+  const save = async (e: DumpFile, gz: Buffer) => {
+    await writeFile(join(dir, e.path), gz);
+    files.push(e);
+  };
+  const omit = (e: DumpFile) => {
+    e.omitted = `over ${maxBytes / 1024 / 1024} MiB, the largest file Cloudflare serves`;
+    console.warn(`[vahti] data dump ${e.path} is ${(e.bytes / 1024 / 1024).toFixed(1)} MiB; left out (see docs/storage.md)`);
+    files.push(e);
+  };
+  const gzip = (text: string) => gzipSync(Buffer.from(text, 'utf8'), { level: 9 });
+
+  // A table as one CSV file, or split by rows into as many parts as it takes.
+  const addCsv = async (t: Table) => {
+    const path = `${t.name}.csv.gz`;
+    const whole = gzip(toCsv(t));
+    if (whole.length <= maxBytes) return save(entry(path, 'csv.gz', t.description, whole, t.rows.length, t), whole);
+    for (let n = Math.ceil(whole.length / (maxBytes * 0.9)); n <= t.rows.length; n += 1) {
+      const size = Math.ceil(t.rows.length / n);
+      const parts = Array.from({ length: Math.ceil(t.rows.length / size) }, (_, i) => t.rows.slice(i * size, (i + 1) * size));
+      const gzs = parts.map((rows) => gzip(toCsv({ ...t, rows })));
+      if (gzs.some((g) => g.length > maxBytes)) continue;
+      for (const [i, gz] of gzs.entries()) {
+        const e = entry(partPath(path, i + 1), 'csv.gz', `${t.description} Part ${i + 1} of ${gzs.length}, by row order.`, gz, parts[i]!.length, t);
+        e.part = { index: i + 1, of: gzs.length, of_file: path };
+        await save(e, gz);
+      }
+      return;
+    }
+    omit(entry(path, 'csv.gz', t.description, whole, t.rows.length, t));
+  };
+
+  for (const t of tables.filter((t) => !t.csvOnly)) await addCsv(t);
+
+  // The SQLite file is one database: split by bytes, joined again with cat.
+  const sqlitePath = 'vahti.sqlite.gz';
+  const sqliteText = 'The tables above in one SQLite database (gunzip, then open with sqlite3, DuckDB, Datasette, ...).';
+  const db = gzipSync(await toSqlite(tables, dir), { level: 9 });
+  if (db.length <= maxBytes) {
+    await save(entry(sqlitePath, 'sqlite.gz', sqliteText, db, null), db);
+  } else {
+    const of = Math.ceil(db.length / maxBytes);
+    for (let i = 0; i < of; i += 1) {
+      const gz = db.subarray(i * maxBytes, (i + 1) * maxBytes);
+      const e = entry(partPath(sqlitePath, i + 1), 'sqlite.gz', `${sqliteText} Part ${i + 1} of ${of}: join the parts in order (cat ${sqlitePath}.part* > ${sqlitePath}).`, gz, null);
+      e.part = { index: i + 1, of, of_file: sqlitePath };
+      await save(e, gz);
+    }
   }
-  await add(
-    'vahti.sqlite.gz',
-    'sqlite.gz',
-    'The tables above in one SQLite database (gunzip, then open with sqlite3, DuckDB, Datasette, ...).',
-    await toSqlite(tables, dir),
-  );
-  for (const t of tables.filter((t) => t.csvOnly)) {
-    await add(`${t.name}.csv.gz`, 'csv.gz', t.description, Buffer.from(toCsv(t), 'utf8'), t);
-  }
+
+  for (const t of tables.filter((t) => t.csvOnly)) await addCsv(t);
   const manifest: Manifest = {
     generated_at: now.toISOString(),
     description:
-      'Vahti open data: votes, named ballots, meetings, agenda items and representatives as published on havain.org. Regenerated on every publish.',
+      'Vahti open data: votes, named ballots, meetings, agenda items and representatives as published on havain.org. Regenerated on every publish. Files over 25 MiB are split into parts (the part field).',
     files,
   };
   await writeFile(join(dir, 'index.json'), JSON.stringify(manifest, null, 2) + '\n');

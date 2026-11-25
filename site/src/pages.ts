@@ -1,0 +1,135 @@
+/**
+ * Pages rendered on request.
+ *
+ * Cloudflare serves at most 20,000 files per deploy on the free plan
+ * (100,000 on Workers Paid), and every meeting and representative page is
+ * three files, one per language. With every municipal council since 2020
+ * that would be about 70,000 meeting files and 75,000 person files
+ * (docs/storage.md). So the build writes most meeting and person pages not
+ * as HTML but as their render input, JSON, a few hundred pages to a file
+ * ("shard"), and the Worker in src/worker.ts renders the page when it is
+ * asked for, with the same render functions the build uses. One shard
+ * serves all three languages.
+ *
+ * Big pages stay static: an Eduskunta session has hundreds of named
+ * ballots and an MP thousands, which would take too long to render inside
+ * the free plan's 10 ms of CPU per request. Small council meetings and
+ * councillors are rendered on request (about 1 ms each).
+ *
+ * The Worker finds a page's shard from its address alone: meetings by id
+ * (MEETINGS_PER_SHARD consecutive ids to a file), people by a hash of the
+ * slug (PERSON_SHARDS files). No index file is needed.
+ */
+import { LOCALES, type Locale } from './i18n/index.ts';
+import type { MeetingData } from './render/meeting.ts';
+import type { PersonData } from './render/person.ts';
+
+/** Consecutive meeting ids per shard file: 8 council meetings are about 1 MB of JSON. */
+export const MEETINGS_PER_SHARD = 8;
+/** Person shard files; about 25 councillors each with every council since 2020. */
+export const PERSON_SHARDS = 1024;
+/**
+ * A page whose input has more rows than this (named ballots plus agenda
+ * items, or a person's ballots) is written as a static file. A council
+ * meeting has tens to a few hundred; an Eduskunta session with two votes
+ * already has 400.
+ */
+export const STATIC_ROWS = 600;
+
+/** Where the shards go in dist/ and on the site. Not a valid slug, so no page can clash with it. */
+export const SHARD_DIR = '_pages';
+
+export function meetingShard(id: number): number {
+  return Math.floor(id / MEETINGS_PER_SHARD);
+}
+
+/** FNV-1a, 32 bits: the same number in the build and the Worker. */
+export function personShard(slug: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < slug.length; i++) {
+    h ^= slug.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h % PERSON_SHARDS;
+}
+
+export function meetingShardFile(shard: number): string {
+  return `${SHARD_DIR}/meetings/${shard}.json`;
+}
+
+export function personShardFile(shard: number): string {
+  return `${SHARD_DIR}/people/${shard}.json`;
+}
+
+/** Rows of a meeting page's input, for STATIC_ROWS. */
+export function meetingRows(data: MeetingData): number {
+  return data.items.length + (data.ballots?.length ?? 0);
+}
+
+/** Rows of a person page's input, for STATIC_ROWS. */
+export function personRows(data: PersonData): number {
+  return data.ballots.length;
+}
+
+/** A page the Worker may render: which kind, which language, and its key in the shard. */
+export type PageRoute =
+  | { kind: 'meeting'; locale: Locale; id: number; slash: boolean }
+  | { kind: 'person'; locale: Locale; slug: string; slash: boolean };
+
+const ROUTE = /^\/(?:(sv|en)\/)?(meetings|person)\/([a-z0-9-]+)(\/?)$/;
+
+/** The meeting or person page an address names, or null for any other address. */
+export function routeOf(pathname: string): PageRoute | null {
+  const m = ROUTE.exec(pathname);
+  if (!m) return null;
+  const locale = (m[1] ?? 'fi') as Locale;
+  if (!LOCALES.includes(locale)) return null;
+  const slash = m[4] === '/';
+  if (m[2] === 'meetings') {
+    if (!/^[0-9]{1,9}$/.test(m[3]!)) return null;
+    return { kind: 'meeting', locale, id: Number(m[3]), slash };
+  }
+  return { kind: 'person', locale, slug: m[3]!, slash };
+}
+
+/** The shard file that holds a route's page input. */
+export function shardFileOf(route: PageRoute): string {
+  return route.kind === 'meeting' ? meetingShardFile(meetingShard(route.id)) : personShardFile(personShard(route.slug));
+}
+
+/** Shard contents: page input by meeting id or person slug. */
+export type MeetingShard = Record<string, MeetingData>;
+export type PersonShard = Record<string, PersonData>;
+
+/** Collects page inputs into shards while the build runs. */
+export class ShardWriter {
+  readonly meetings = new Map<number, MeetingShard>();
+  readonly people = new Map<number, PersonShard>();
+
+  addMeeting(data: MeetingData): void {
+    const shard = meetingShard(data.meeting.id);
+    const map = this.meetings.get(shard) ?? {};
+    map[String(data.meeting.id)] = data;
+    this.meetings.set(shard, map);
+  }
+
+  addPerson(data: PersonData): void {
+    const shard = personShard(data.person.slug);
+    const map = this.people.get(shard) ?? {};
+    map[data.person.slug] = data;
+    this.people.set(shard, map);
+  }
+
+  /** [path relative to dist/, JSON] for every shard. */
+  *files(): Generator<[string, string]> {
+    for (const [shard, map] of this.meetings) yield [meetingShardFile(shard), JSON.stringify(map)];
+    for (const [shard, map] of this.people) yield [personShardFile(shard), JSON.stringify(map)];
+  }
+
+  get pageCount(): number {
+    let n = 0;
+    for (const map of this.meetings.values()) n += Object.keys(map).length;
+    for (const map of this.people.values()) n += Object.keys(map).length;
+    return n;
+  }
+}

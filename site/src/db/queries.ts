@@ -3,6 +3,7 @@
  * share, with `?` placeholders.
  */
 import { inflateSync } from 'node:zlib';
+import { majorityOf } from './majority.ts';
 import type { SqlClient } from './client.ts';
 import type {
   AgendaItem,
@@ -496,19 +497,6 @@ export async function listPeople(db: SqlClient): Promise<Person[]> {
     .sort((a, b) => collator.compare(a.sort_key, b.sort_key) || a.id - b.id);
 }
 
-/** The most common non-absent choice in a list; null when empty or tied. */
-export function majorityOf(choices: readonly Choice[]): Choice | null {
-  const counts = new Map<Choice, number>();
-  for (const c of choices) if (c !== 'absent') counts.set(c, (counts.get(c) ?? 0) + 1);
-  let best: Choice | null = null;
-  let top = 0;
-  let tied = false;
-  for (const [c, n] of counts) {
-    if (n > top) [best, top, tied] = [c, n, false];
-    else if (n === top) tied = true;
-  }
-  return tied ? null : best;
-}
 
 /**
  * Each person's ballots, newest first, joined with the vote they belong to.

@@ -56,7 +56,6 @@ export const fi = {
     authorHeading: 'Tekijä',
     author: 'Vahdin tekee Luka Ainias.',
     contact: 'Palaute, korjaukset ja ideat ovat tervetulleita: luka [at] havain [dot] org.',
-    dataHeading: 'Data',
     rankingHeading: 'Kiinnostavuus',
     rankingIntro:
       'Äänestystaulukot on järjestetty kiinnostavuuden mukaan. Se on yksinkertainen pistemäärä 0–100, joka nostaa esiin äänestykset, joissa jotain oli oikeasti pelissä. Pisteet lasketaan kolmesta osasta:',
