@@ -6,6 +6,8 @@ __pycache__/
 .ruff_cache/
 # Local raw store output
 data/
+# ...but the site's committed figure data (make site figures-data) is source
+!site/data/
 .DS_Store
 # Cloudflare and local secrets
 .wrangler/
