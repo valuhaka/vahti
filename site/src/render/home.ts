@@ -3,7 +3,8 @@ import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.
 import { html, raw, type SafeHtml } from './html.ts';
 import { levelOf, type Level } from '../levels.ts';
 import { layout, levelPath, meetingPath, regionPath } from './layout.ts';
-import { voteTable } from './vote.ts';
+import { voteRows as voteRows_, voteTable } from './vote.ts';
+import { peek } from './card-table.ts';
 import type { Interest } from '../interest.ts';
 
 /** How many votes a level or region page lists: the most interesting ones. */
@@ -68,17 +69,6 @@ ${choices.map((c) => html`<option value="${c.href}"${c.selected ? raw(' selected
 </div>`;
 }
 
-/**
- * A long table shown by its top, fading out, with a button under it to show
- * the rest (src/client/peek.ts). Without JavaScript the whole table shows.
- */
-function peek(content: SafeHtml, locale: Locale): SafeHtml {
-  const t = getDictionary(locale).votes;
-  return html`<div class="peek" data-peek data-more="${t.showAll}" data-less="${t.showLess}">
-${content}
-</div>`;
-}
-
 /** Meeting and vote counts under a level or region heading. */
 function figures(meetings: number, votes: number, locale: Locale): SafeHtml {
   const t = getDictionary(locale).stats;
@@ -120,8 +110,8 @@ ${meetings.map(
  * drop-down, then its latest votes and every meeting. A level with no regions
  * yet says its data is coming. The front page is src/render/landing.ts.
  */
-export function renderHome(locale: Locale, data: HomeData, scope: Scope): string {
-  const t = getDictionary(locale);
+/** What a level or region page shows, worked out once for the page and its rest-of-votes file. */
+function pageRows(data: HomeData, scope: Scope) {
   const level = scopeLevel(scope);
   // A region of a kind with no level is still shown on its own page.
   const levelRegions =
@@ -132,27 +122,51 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
     scope.kind === 'region' ? new Set([scope.region.slug]) : new Set(levelRegions.map((r) => r.slug));
   const inScope = <T extends { organisation_slug: string }>(rows: readonly T[]) =>
     rows.filter((r) => slugs.has(r.organisation_slug));
-  const meetingRows = inScope(data.meetings);
   const voteRows = inScope(data.votes);
-  const emptyLevel = scope.kind === 'level' && levelRegions.length === 0;
-  const hasPicker = level !== null && !emptyLevel && levelRegions.length > 1;
-  // The organisation's name is left out where the page is about one organisation.
-  const organisation = scope.kind !== 'region' && levelRegions.length !== 1;
-
   // Most interesting first; ties newest first (voteRows is newest first already).
   const scoreOf = (v: VoteSummary) => data.interest?.get(v.id)?.score ?? 0;
-  const shownVotes = [...voteRows].sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, MAX_VOTES);
+  const ranked = [...voteRows].sort((a, b) => scoreOf(b) - scoreOf(a));
+  // The organisation's name is left out where the page is about one organisation.
+  const organisation = scope.kind !== 'region' && levelRegions.length !== 1;
+  return { level, levelRegions, meetingRows: inScope(data.meetings), voteRows, ranked, organisation };
+}
+
+/** The page's path in a locale, e.g. /parliament/ or /sv/pirha/. */
+function scopePath(locale: Locale, scope: Scope): string {
+  return scope.kind === 'region' ? regionPath(locale, scope.region.slug) : levelPath(locale, scope.level);
+}
+
+/** The file, next to the page, with the votes the page leaves out (past MAX_VOTES). */
+export const REST_FILE = 'votes-rest.html';
+
+/**
+ * The votes a level or region page leaves out, as table rows for its card
+ * to fetch (src/client/peek.ts); null when the page shows them all.
+ */
+export function renderVoteRest(locale: Locale, data: HomeData, scope: Scope): string | null {
+  const { ranked, voteRows, organisation } = pageRows(data, scope);
+  if (!data.overview || ranked.length <= MAX_VOTES) return null;
+  return voteRows_(ranked.slice(MAX_VOTES), locale, { organisation, interest: data.interest ?? new Map(), all: voteRows }).__html;
+}
+
+export function renderHome(locale: Locale, data: HomeData, scope: Scope): string {
+  const t = getDictionary(locale);
+  const { level, levelRegions, meetingRows, voteRows, ranked, organisation } = pageRows(data, scope);
+  const emptyLevel = scope.kind === 'level' && levelRegions.length === 0;
+  const hasPicker = level !== null && !emptyLevel && levelRegions.length > 1;
+  const shownVotes = ranked.slice(0, MAX_VOTES);
+  const hasRest = ranked.length > shownVotes.length;
   const votes = !data.overview
     ? html`<p class="notice">${t.votes.noDatabase}</p>`
     : voteRows.length === 0
       ? html`<p class="notice">${t.votes.empty}</p>`
       : html`${
           voteRows.length > shownVotes.length &&
-          html`<p class="muted table-note">${t.votes.shownOf
+          html`<p class="muted table-note" data-shown-note>${t.votes.shownOf
             .replace('{shown}', formatNumber(shownVotes.length, locale))
             .replace('{total}', formatNumber(voteRows.length, locale))}</p>
 `
-        }${voteTable(shownVotes, locale, { organisation, interest: data.interest ?? new Map() })}`;
+        }${voteTable(shownVotes, locale, { organisation, interest: data.interest ?? new Map(), all: voteRows })}`;
 
   const meetings =
     meetingRows.length === 0
@@ -175,11 +189,14 @@ ${
   !emptyLevel &&
   html`<section id="votes" aria-labelledby="votes-heading">
 <h2 id="votes-heading">${t.votes.heading} <span class="muted count">${formatNumber(voteRows.length, locale)}</span></h2>
-${peek(votes, locale)}
+${peek(votes, locale, {
+  title: `${title}: ${t.votes.heading}`,
+  ...(hasRest && data.overview ? { rest: `${scopePath(locale, scope)}${REST_FILE}`, total: voteRows.length } : {}),
+})}
 </section>
 <section id="meetings" aria-labelledby="meetings-heading">
 <h2 id="meetings-heading">${t.meetings.heading} <span class="muted count">${formatNumber(meetingRows.length, locale)}</span></h2>
-${peek(meetings, locale)}
+${peek(meetings, locale, { title: `${title}: ${t.meetings.heading}` })}
 </section>`
 }`;
 

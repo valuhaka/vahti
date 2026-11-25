@@ -151,6 +151,11 @@ const THEME_ICONS = raw(
     '<svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></svg>',
 );
 
+/** The menu button's icon (Lucide's menu, ISC): three lines. */
+const MENU_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>',
+);
+
 /** The menu entry a page path belongs to, when the caller does not say. */
 function sectionOf(locale: Locale, path: string): Section | null {
   if (path === localePath(locale)) return 'home';
@@ -183,7 +188,7 @@ export function layout({
   section,
 }: LayoutProps): string {
   const t = getDictionary(locale);
-  const allScripts = ['theme', ...scripts];
+  const allScripts = ['theme', 'menu', ...scripts];
   const current = section ?? sectionOf(locale, pathFor(locale));
   const menu: [Section, string, string][] = [
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
@@ -201,6 +206,7 @@ export function layout({
 ${THEME_BOOT}
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
 ${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(l)}">\n`)}${allScripts.map(
     (s) => html`<script type="module" src="/assets/${s}.js"></script>\n`,
   )}</head>
@@ -208,15 +214,13 @@ ${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(
 <a class="skip" href="#main">${t.nav.skipToContent}</a>
 <header class="site-header">
 <div class="container">
-<a class="brand" href="${localePath(locale)}">${t.site.name}</a>
-<nav class="main-nav" aria-label="${t.nav.main}">
+<a class="brand" href="${localePath(locale)}"><img class="brand-logo" src="/assets/logo.svg" alt="" width="40" height="40"><span class="brand-name">${t.site.name}</span></a>
+<nav class="main-nav" id="site-menu" aria-label="${t.nav.main}">
 <ul>
 ${menu.map(
   ([key, href, label]) =>
-    html`<li><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
+    html`<li${key === 'about' ? '' : raw(' class="menu-only"')}><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
 )}</ul>
-</nav>
-<div class="header-tools">
 <ul class="languages" aria-label="${t.nav.language}">
 ${LOCALES.map(
   (l) =>
@@ -224,9 +228,12 @@ ${LOCALES.map(
       l === locale ? raw(' aria-current="page"') : ''
     }><span aria-hidden="true">${l.toUpperCase()}</span><span class="sr-only">${LOCALE_NAMES[l]}</span></a></li>\n`,
 )}</ul>
+</nav>
+<div class="header-tools">
 <button type="button" id="theme-toggle" class="icon-btn" hidden aria-label="${t.theme.toDark}" title="${t.theme.toDark}" data-to-dark="${t.theme.toDark}" data-to-light="${
     t.theme.toLight
   }">${THEME_ICONS}</button>
+<button type="button" id="menu-toggle" class="icon-btn menu-btn" hidden aria-controls="site-menu" aria-expanded="false" aria-label="${t.nav.menu}" title="${t.nav.menu}">${MENU_ICON}</button>
 </div>
 </div>
 </header>

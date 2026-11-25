@@ -13,6 +13,8 @@ export interface AboutData {
   regions: ReadonlySet<string>;
   /** The open data files written by this build (src/dumps.ts); null or absent without data. */
   dumps?: Manifest | null;
+  /** URL of the author's photo as a local thumbnail; the full photo on the author's site when absent. */
+  authorPhoto?: string;
 }
 
 /** File size for people: 3.4 MB, 120 kB. */
@@ -88,7 +90,9 @@ ${data.meetings && html`<td class="num" data-sort="${count}">${formatNumber(coun
 
 /** The author's site and photo (hosted there). */
 export const AUTHOR_SITE = 'https://luka.ainias.net';
-const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
+export const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
+/** The thumbnail `make site images` makes of it, in static/about/ (scripts/images.ts). */
+export const AUTHOR_THUMBNAIL = 'author-240.jpg';
 
 interface TocEntry {
   id: string;
@@ -142,7 +146,7 @@ ${toc(entries, a.contents)}
 <section id="author" class="prose" aria-labelledby="author-heading">
 <h2 id="author-heading">${a.authorHeading}</h2>
 <div class="author">
-<a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
+<a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${data.authorPhoto ?? AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
 <div>
 <p><a href="${AUTHOR_SITE}" rel="external">${a.author}</a></p>
 <p>${a.contact}</p>

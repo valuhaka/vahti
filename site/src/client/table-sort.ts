@@ -6,6 +6,8 @@
  * A header's `.th-help` part (a "?" link to an explanation) stays outside
  * the sort button, after it. A header built with `aria-sort` says the order
  * the rows come in.
+ *
+ * After sorting, the table gets a `table-sorted` event.
  */
 
 type Direction = 'ascending' | 'descending';
@@ -26,6 +28,8 @@ function sortTable(table: HTMLTableElement, column: number, numeric: boolean, di
     return sign * (numeric ? Number(x) - Number(y) : collator.compare(x, y));
   });
   body.append(...rows);
+  // The pager (src/client/peek.ts) shows the first page of the new order.
+  table.dispatchEvent(new Event('table-sorted', { bubbles: true }));
 }
 
 function enhance(table: HTMLTableElement): void {
@@ -42,6 +46,13 @@ function enhance(table: HTMLTableElement): void {
       th.setAttribute('aria-sort', direction);
       sortTable(table, column, th.dataset.type === 'number', direction);
     });
+  });
+  // Rows added later (src/client/peek.ts) are sorted in by the current order.
+  table.addEventListener('rows-added', () => {
+    const column = headers.findIndex((h) => h.hasAttribute('aria-sort'));
+    const th = headers[column];
+    if (th) sortTable(table, column, th.dataset.type === 'number', th.getAttribute('aria-sort') as Direction);
+    else table.dispatchEvent(new Event('table-sorted', { bubbles: true }));
   });
 }
 

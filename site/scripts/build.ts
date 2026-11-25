@@ -31,8 +31,8 @@ import {
 import { writeDumps, type Manifest } from '../src/dumps.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
-import { renderHome } from '../src/render/home.ts';
-import { renderAbout } from '../src/render/about.ts';
+import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
+import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT } from '../src/levels.ts';
@@ -140,6 +140,11 @@ function partyLogo(slug: string): string | null {
   return null;
 }
 
+/** Next to a level or region page, the votes it leaves out, for its table's card (src/client/peek.ts). */
+async function writeRest(pageFile: string, rows: string | null): Promise<void> {
+  if (rows !== null) await write(join(dirname(pageFile), REST_FILE), rows);
+}
+
 async function write(relative: string, content: string): Promise<void> {
   const file = join(DIST, relative);
   await mkdir(dirname(file), { recursive: true });
@@ -194,6 +199,8 @@ export async function build(): Promise<void> {
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
     dumps,
+    // The author's photo as a small local thumbnail once `make site images` has made it.
+    authorPhoto: existsSync(join(SITE, 'static', 'about', AUTHOR_THUMBNAIL)) ? `/assets/about/${AUTHOR_THUMBNAIL}` : undefined,
   };
 
   let pages = 0;
@@ -204,10 +211,12 @@ export async function build(): Promise<void> {
     pages += 2;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
+      await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
       pages += 1;
     }
     for (const region of data.regions) {
       await write(regionFile(locale, region.slug), renderHome(locale, home, { kind: 'region', region }));
+      await writeRest(regionFile(locale, region.slug), renderVoteRest(locale, home, { kind: 'region', region }));
       pages += 1;
     }
     // Representatives: the browser, and one page per person.
@@ -219,7 +228,7 @@ export async function build(): Promise<void> {
       pages += 1;
     }
     // Parties: the index, and one page per party.
-    await write(partyFile(locale, null), renderParties(locale, listed));
+    await write(partyFile(locale, null), renderParties(locale, listed, partyLogo));
     pages += 1;
     for (const party of parties) {
       await write(partyFile(locale, party.party.slug), renderParty(locale, party, partyLogo(party.party.slug)));

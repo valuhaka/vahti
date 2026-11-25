@@ -26,6 +26,7 @@ dist/
   sv/index.html       Swedish
   en/index.html       English
   parliament/, hyvinvointialueet/, kunnat/
+                      each with votes-rest.html: the votes past the page's top 200, fetched when its table's card opens
   _redirects          the levels' old addresses (/wellbeing-counties/, /municipalities/) to the new
                       one page per level (and under sv/, en/)
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
@@ -45,8 +46,8 @@ scripts/
   serve.ts      local static server for dist/ (not used in production)
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
-  render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts
-  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts)
+  render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts, card-table.ts (long tables: folded, opened in a card with a pager)
+  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu)
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is

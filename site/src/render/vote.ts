@@ -11,6 +11,7 @@ import { aboutPath, meetingPath, partyPath, personPath } from './layout.ts';
 import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
+import { peek } from './card-table.ts';
 import { fullVoteName, shortVoteName } from './vote-name.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
@@ -115,53 +116,76 @@ const TABLE_CHOICES: readonly Choice[] = ['yes', 'no', 'absent', 'blank'];
 export function voteTable(
   votes: readonly VoteSummary[],
   locale: Locale,
-  { organisation = true, interest }: { organisation?: boolean; interest?: ReadonlyMap<number, Interest> } = {},
+  {
+    organisation = true,
+    interest,
+    all = votes,
+  }: { organisation?: boolean; interest?: ReadonlyMap<number, Interest>; all?: readonly VoteSummary[] } = {},
 ): SafeHtml {
-  const dict = getDictionary(locale);
-  const t = dict.votes;
-  const perItem = new Map<number, number>();
-  for (const v of votes) perItem.set(v.agenda_item_id, (perItem.get(v.agenda_item_id) ?? 0) + 1);
+  const t = getDictionary(locale).votes;
   return html`<div class="scroll">
-<table class="sortable vote-table">
+<table class="sortable stack vote-table">
 <thead>
 <tr>
 <th scope="col" data-type="text">${t.question}</th>
-${TABLE_CHOICES.map((c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`)}
+${TABLE_CHOICES.map((c) => html`<th scope="col" class="num count" data-type="number">${t[c]}</th>`)}
 <th scope="col" data-type="text">${t.date}</th>
 <th scope="col" data-type="text">${t.body}</th>
 ${
   interest &&
-  html`<th scope="col" class="num" data-type="number" aria-sort="descending">${t.interest}<sup class="th-help"><a href="${aboutPath(locale)}#ranking" aria-label="${t.interestHelp}" data-tip="${t.interestHelp}">?</a></sup></th>\n`
+  html`<th scope="col" class="num interest" data-type="number" aria-sort="descending">${t.interest}<sup class="th-help"><a href="${aboutPath(locale)}#ranking" aria-label="${t.interestHelp}" data-tip="${t.interestHelp}">?</a></sup></th>\n`
 }</tr>
 </thead>
 <tbody>
-${votes.map((v) => {
-  const label = voteLabel(v);
-  const full = fullVoteName(label);
-  const short = shortVoteName(label);
-  const repeated = (perItem.get(v.agenda_item_id) ?? 0) > 1;
-  return html`<tr>
+${voteRows(votes, locale, { organisation, interest, all })}</tbody>
+</table>
+</div>`;
+}
+
+/**
+ * The rows of voteTable, on their own: the level and region pages write the
+ * rows they leave out to a file the table's card fetches (src/client/peek.ts).
+ * `all` is every vote of the page, so an item voted on more than once gets
+ * "Vote N" whichever of its votes are in `votes`.
+ */
+export function voteRows(
+  votes: readonly VoteSummary[],
+  locale: Locale,
+  {
+    organisation = true,
+    interest,
+    all = votes,
+  }: { organisation?: boolean; interest?: ReadonlyMap<number, Interest>; all?: readonly VoteSummary[] } = {},
+): SafeHtml {
+  const dict = getDictionary(locale);
+  const t = dict.votes;
+  const perItem = new Map<number, number>();
+  for (const v of all) perItem.set(v.agenda_item_id, (perItem.get(v.agenda_item_id) ?? 0) + 1);
+  return html`${votes.map((v) => {
+    const label = voteLabel(v);
+    const full = fullVoteName(label);
+    const short = shortVoteName(label);
+    const repeated = (perItem.get(v.agenda_item_id) ?? 0) > 1;
+    return html`<tr>
 <td class="vote-name" data-sort="${short}"><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
-    repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
-  }</td>
+      repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
+    }</td>
 ${TABLE_CHOICES.map((c) => {
   const n = v.counts[c];
   const text = countText(n, locale);
-  return html`<td class="num" data-sort="${n ?? -1}">${v.outcome === c ? html`<strong>${text}</strong>` : text}</td>`;
+  return html`<td class="num count" data-label="${t[c]}" data-sort="${n ?? -1}">${v.outcome === c ? html`<strong>${text}</strong>` : text}</td>`;
 })}
-<td class="nowrap" data-sort="${v.held_on}"><time datetime="${v.held_on.slice(0, 10)}">${formatDate(v.held_on, locale)}</time></td>
-<td>${localisedName({ name_fi: v.body_fi, name_sv: v.body_sv }, locale)}${
-    organisation &&
-    html`<span class="vote-org">${localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}</span>`
-  }</td>
+<td class="nowrap meta" data-sort="${v.held_on}"><time datetime="${v.held_on.slice(0, 10)}">${formatDate(v.held_on, locale)}</time></td>
+<td class="meta">${localisedName({ name_fi: v.body_fi, name_sv: v.body_sv }, locale)}${
+      organisation &&
+      html`<span class="vote-org">${localisedName({ name_fi: v.organisation_fi, name_sv: v.organisation_sv }, locale)}</span>`
+    }</td>
 ${
   interest &&
-  html`<td class="num interest" data-sort="${interest.get(v.id)?.score ?? 0}">${formatNumber(interest.get(v.id)?.score ?? 0, locale)}</td>\n`
+  html`<td class="num interest" data-label="${t.interest}" data-sort="${interest.get(v.id)?.score ?? 0}">${formatNumber(interest.get(v.id)?.score ?? 0, locale)}</td>\n`
 }</tr>
 `;
-})}</tbody>
-</table>
-</div>`;
+  })}`;
 }
 
 /** A party as a short link to its page: the abbreviation, the full name on hover. */
@@ -213,14 +237,15 @@ ${rows.map((list) => {
  * known), party (linked to its page), vote, and whether the vote went
  * against the party's majority. Built in choice order, then by name.
  */
-function ballotTable(ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
+function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: string): SafeHtml {
   const t = getDictionary(locale).votes;
   const withParty = ballots.some((b) => b.party_row || b.party);
   const collator = new Intl.Collator(locale);
   const rows = [...ballots].sort(
     (a, b) => CHOICES.indexOf(a.choice) - CHOICES.indexOf(b.choice) || collator.compare(a.name, b.name),
   );
-  return html`<div class="scroll ballot-scroll">
+  return peek(
+    html`<div class="scroll">
 <table class="sortable ballot-table">
 <caption>${t.ballots} (${formatNumber(ballots.length, locale)})</caption>
 <thead><tr>
@@ -240,7 +265,10 @@ ${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dis
 `,
 )}</tbody>
 </table>
-</div>`;
+</div>`,
+    locale,
+    { title },
+  );
 }
 
 export function voteBlock(vote: VoteSummary, ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
@@ -269,7 +297,7 @@ ${vote.source_quote && html`<blockquote><span class="muted">${t.quote}:</span> $
 ${
   ballots.length > 0
     ? html`${partyTable(ballots, locale)}
-${ballotTable(ballots, locale)}`
+${ballotTable(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${t.ballots}`)}`
     : html`<p class="muted">${t.ballotsMissing}</p>`
 }
 <p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}.</p>
