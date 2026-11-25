@@ -20,12 +20,15 @@ import datetime as dt
 import logging
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from importlib import resources
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
+from . import db as dbmod
 from .adapters import ADAPTERS, Source
 from .eduskunta import EduskuntaImporter
 from .http import PoliteClient
@@ -128,6 +131,15 @@ def backfill_source(
     return stats
 
 
+def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]]:
+    """Sources grouped by the host they are fetched from, in their original order.
+    Two jobs never share a host, so each host keeps its one request a second."""
+    groups: dict[str, list[tuple[str, Source]]] = {}
+    for sid, source in selected:
+        groups.setdefault(urlsplit(source.base_url).netloc.lower(), []).append((sid, source))
+    return list(groups.values())
+
+
 def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
     """Collect one source; return its number of failed meetings or votes."""
     if source.platform in IMPORTERS:
@@ -188,6 +200,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--refresh", action="store_true", help="re-download everything, even completed meetings"
     )
+    p.add_argument(
+        "--jobs",
+        type=int,
+        default=int(os.environ.get("VAHTI_JOBS", "1")),
+        help="collect up to N sites at once (default 1, or VAHTI_JOBS); each site (host) still"
+        " gets at most one request a second. Needs Postgres; a SQLite file uses 1",
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
@@ -216,29 +235,57 @@ def main(argv: list[str] | None = None) -> int:
         p.error("set a contact email with --contact or VAHTI_CONTACT")
 
     store = LocalRawStore(args.data_dir)
-    index = Index.open(args.data_dir)
+    selected = []
+    for sid in wanted:
+        source = sources[sid]
+        if args.all_years:
+            source = replace(source, since=None)
+        elif args.since:
+            source = replace(source, since=args.since)
+        selected.append((sid, source))
+
+    def collect_group(group: list[tuple[str, Source]]) -> tuple[int, list[str]]:
+        """Collect sources one after another, with this thread's own client and connection."""
+        failed, failed_sources = 0, []
+        index = Index.open(args.data_dir)
+        try:
+            with PoliteClient(args.contact) as client:
+                for sid, source in group:
+                    try:
+                        failed += _collect_one(sid, source, client, store, index, args)
+                    except Exception as exc:  # one broken source must not stop the rest
+                        failed += 1
+                        failed_sources.append(sid)
+                        log.error(
+                            "%s: collect failed, skipping it: %s: %s",
+                            sid,
+                            type(exc).__name__,
+                            exc,
+                            exc_info=args.verbose,
+                        )
+        finally:
+            index.close()
+        return failed, failed_sources
+
+    jobs = max(1, args.jobs)
+    if jobs > 1 and not dbmod.is_postgres_url(dbmod.database_url()):
+        log.info(
+            "--jobs %d needs Postgres (VAHTI_DATABASE_URL); collecting one site at a time", jobs
+        )
+        jobs = 1
+    groups = by_host(selected)
     failed = 0
     failed_sources: list[str] = []
-    with PoliteClient(args.contact) as client:
-        for sid in wanted:
-            source = sources[sid]
-            if args.all_years:
-                source = replace(source, since=None)
-            elif args.since:
-                source = replace(source, since=args.since)
-            try:
-                failed += _collect_one(sid, source, client, store, index, args)
-            except Exception as exc:  # one broken source must not stop the rest
-                failed += 1
-                failed_sources.append(sid)
-                log.error(
-                    "%s: collect failed, skipping it: %s: %s",
-                    sid,
-                    type(exc).__name__,
-                    exc,
-                    exc_info=args.verbose,
-                )
-    index.close()
+    if jobs == 1:
+        results = [collect_group(selected)]
+    else:
+        log.info("collecting %d sites with %d jobs", len(groups), jobs)
+        Index.open(args.data_dir).close()  # applies any pending migration once, before the threads
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            results = list(pool.map(collect_group, groups))
+    for n, names in results:
+        failed += n
+        failed_sources += names
     if failed_sources:
         print(f"Sources that failed to collect: {', '.join(failed_sources)}")
     print(f"Output: {args.data_dir.resolve()}")

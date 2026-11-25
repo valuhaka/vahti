@@ -9,7 +9,7 @@
  * minutes) takes the party of the person it is linked to, as of the vote.
  */
 import type { Choice, Party, Person, PersonBallot, PersonSeat, Region, VoteBallot, VoteSummary } from './db/index.ts';
-import { majorityOf } from './db/index.ts';
+import { majorityOf } from './db/majority.ts';
 import { levelOf, type Level } from './levels.ts';
 
 /** 'Kok.' -> 'kok', 'kok01' -> 'kok', 'Gröna ' -> 'grona'. */
