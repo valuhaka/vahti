@@ -41,10 +41,14 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["name", "choice"],
+              "required": ["name", "choice", "person"],
               "properties": {
                 "name": {"type": "string"},
-                "choice": {"type": "string", "enum": ["yes", "no", "blank", "absent"]}
+                "choice": {"type": "string", "enum": ["yes", "no", "blank", "absent"]},
+                "person": {
+                  "type": ["string", "null"],
+                  "description": "The id of this voter in the members list given with the text, or null when the list does not name exactly one person for them."
+                }
               }
             }
           },

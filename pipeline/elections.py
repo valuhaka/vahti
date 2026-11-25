@@ -31,6 +31,19 @@ AKV2025_CSV-tiedostojen_kuvaus_fi.pdf):
 A person's party then comes from the election whenever ballots do not print
 one (``people.derive_from_ballots`` leaves ``election`` rows alone), so the
 site can show each party's line in county votes and list its councillors.
+
+**MPs on county councils.** Many MPs also sit on their county council. Names
+are never matched across organisations on their own (the same name in two
+places is often two people), but here the result file gives the party too:
+an elected candidate or substitute whose name matches exactly one MP from
+the Eduskunta roster, who belonged to the same party on election day, is
+taken to be that MP. A person already made from that name's council
+ballots is merged into the MP, so one page shows both seats and every vote.
+
+The file is fetched once and kept in the data directory
+(``elections/av-2025_ehd_maa.csv.zip``); ``make pipeline`` imports it on
+every run, before step 3, so the vote extractor's members list
+(``people.reference_roster``) has every councillor in it.
 """
 
 from __future__ import annotations
@@ -125,6 +138,31 @@ def parse_results(data: bytes) -> list[Candidate]:
     return out
 
 
+def find_mp(db, c: Candidate, party_id: int | None) -> int | None:
+    """The one MP from the Eduskunta roster with this candidate's name (all
+    given names, or the first one) who belonged to ``party_id`` on election
+    day, or None."""
+    if party_id is None:
+        return None
+    given = c.given_names.split()
+    keys = {people.name_key(c.name)}
+    if given:
+        keys.add(people.name_key(f"{given[0]} {c.family_name}"))
+    marks = ",".join("?" * len(keys))
+    rows = db.execute(
+        "SELECT DISTINCT p.id FROM person p JOIN person_name n ON n.person_id = p.id"
+        " WHERE p.id IN (SELECT person_id FROM person_identifier WHERE scheme = 'eduskunta')"
+        f" AND n.name_key IN ({marks})"
+        " AND (EXISTS (SELECT 1 FROM party_membership pm WHERE pm.person_id = p.id"
+        "  AND pm.party_id = ? AND (pm.starts_on IS NULL OR pm.starts_on <= ?)"
+        "  AND (pm.ends_on IS NULL OR pm.ends_on >= ?))"
+        " OR (p.party_id = ? AND NOT EXISTS (SELECT 1 FROM party_membership pm"
+        "  WHERE pm.person_id = p.id)))",
+        (*sorted(keys), party_id, ELECTION_DAY, ELECTION_DAY, party_id),
+    ).fetchall()
+    return rows[0][0] if len(rows) == 1 else None
+
+
 def _council(index: Index, org: str) -> tuple[int, int, str, str | None, str, str | None] | None:
     """(organisation id, body id, org fi, org sv, body fi, body sv) of the county's council."""
     source = next(
@@ -166,11 +204,29 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
         # Elected first, so a substitute with the same name never takes their place.
         for c in sorted(candidates, key=lambda c: (c.result, c.number.zfill(4))):
             identity = (ELECTION, f"{c.county}:{c.number}")
+            party_id = parties.resolve(c.party)
             pid = people.find_by_identifier(db, *identity)
+            mp = find_mp(db, c, party_id)
+            if pid is not None and mp is not None and pid != mp:
+                # Imported before MPs were matched: fold that person into the MP.
+                people.merge_people(db, mp, pid)
+                counts["mps_merged"] += 1
+                pid = mp
             if pid is None:
                 found = scope.match(c.name)
-                if found:
+                if mp is not None:
+                    if found and found[0] != mp:
+                        people.merge_people(db, mp, found[0])
+                        counts["mps_merged"] += 1
+                    pid = mp
+                    counts["mps_matched"] += 1
+                elif found:
                     pid = found[0]
+                    # Minutes print one given name; the election file has them all.
+                    db.execute(
+                        "UPDATE person SET given_names = ? WHERE id = ? AND source = 'ballot'",
+                        (c.given_names or None, pid),
+                    )
                 elif c.result == ELECTED:
                     pid = people.create_person(
                         db,
@@ -185,7 +241,6 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
                 people.add_identifier(db, pid, *identity)
                 people.add_names(db, pid, people.name_variants(c.given_names, None, c.family_name))
             scope.add(pid, c.family_name, people.name_key(c.name))
-            party_id = parties.resolve(c.party)
             role = "member" if c.result == ELECTED else "deputy"
             db.execute(
                 "INSERT INTO membership (person_id, organisation_id, organisation_kind,"
@@ -194,17 +249,17 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
                 " VALUES (?, ?, 'county', ?, ?, ?, ?, ?, ?, ?, NULL, 'election')",
                 (pid, org_id, org_fi, org_sv, body_fi, body_sv, role, party_id, TERM_STARTS),
             )
-            if party_id is not None:
+            is_mp = db.execute(
+                "SELECT 1 FROM person WHERE id = ? AND source = 'eduskunta'", (pid,)
+            ).fetchone()
+            # An MP's party history comes from the Eduskunta roster.
+            if party_id is not None and not is_mp:
                 db.execute(
                     "INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source)"
                     " VALUES (?, ?, ?, NULL, 'election')",
                     (pid, party_id, ELECTION_DAY),
                 )
-                # An MP's party comes from the Eduskunta roster; others take the election's.
-                db.execute(
-                    "UPDATE person SET party_id = ? WHERE id = ? AND source <> 'eduskunta'",
-                    (party_id, pid),
-                )
+                db.execute("UPDATE person SET party_id = ? WHERE id = ?", (party_id, pid))
             counts["elected" if role == "member" else "deputies"] += 1
     db.commit()
     return dict(counts)
@@ -212,6 +267,26 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
 
 def fetch_results(client) -> bytes:
     return client.get(RESULTS_URL).content
+
+
+def cached_path(data_dir: Path) -> Path:
+    return data_dir / "elections" / RESULTS_URL.rsplit("/", 1)[1]
+
+
+def load_results(data_dir: Path, contact: str | None) -> bytes:
+    """The result file from the data directory, fetched from vaalit.fi and
+    kept there the first time (it does not change after the election)."""
+    path = cached_path(data_dir)
+    if path.exists():
+        return path.read_bytes()
+    from .http import PoliteClient
+
+    with PoliteClient(contact) as client:
+        data = fetch_results(client)
+    parse_results(data)  # fails loudly on an error page before it is kept
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return data
 
 
 def read_results(path: Path) -> bytes:

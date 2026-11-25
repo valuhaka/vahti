@@ -111,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
     av.add_argument(
         "--file",
         type=Path,
-        help="av-2025_ehd_maa.csv(.zip) already downloaded; fetched from vaalit.fi without it",
+        help="av-2025_ehd_maa.csv(.zip) already downloaded; without it the copy in"
+        " DATA_DIR/elections/ is used, fetched from vaalit.fi the first time",
     )
     av.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"))
     ls = sub.add_parser("list", help="list people")
@@ -150,10 +151,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.file:
                 data = elections.read_results(args.file)
             else:
-                from .http import PoliteClient
-
-                with PoliteClient(args.contact) as client:
-                    data = elections.fetch_results(client)
+                data = elections.load_results(args.data_dir, args.contact)
             _print_stats("election", elections.import_results(index, data))
             _print_stats("people", people.update(db))
         elif args.command == "list":

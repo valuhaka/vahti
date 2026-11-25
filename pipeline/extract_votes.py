@@ -19,6 +19,14 @@ hundreds of pages, but the vote is recorded in a few paragraphs. If the result
 is still over ``max_chars`` it is split into several prompts, and the votes
 from all of them are combined (the same ``source_quote`` twice counts once).
 
+Each prompt also lists the body's members on the meeting day with their
+person ids (``people.reference_roster``: councillors from the county
+election results and anyone seen voting in the body before), and the model
+names the person behind each ballot (``person``). A picked person is stored
+on the roster member (match ``roster``); an id that was not on the list is
+dropped and the vote flagged ``unknown_person``. Ballots left without a
+person are linked by name afterwards (``people.update``), as before.
+
 Results go to the same SQLite file:
 
 ``vote_extraction``
@@ -64,7 +72,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import db as dbmod
-from . import item_text, rosters, text_store
+from . import item_text, people, rosters, text_store
 from .db import Connection, Row
 from .filter_votes import vote_spans
 from .llm_backends import Backend, BackendError, LLMReply, LLMRequest
@@ -77,7 +85,8 @@ log = logging.getLogger(__name__)
 
 # v2: long documents are cut to the parts around vote wording, and split.
 # v3: earlier handling by other bodies is left out; body and date in prompt.
-PROMPT_VERSION = "votes-v3"
+# v4: the body's members with their ids; each ballot names its person.
+PROMPT_VERSION = "votes-v4"
 DEFAULT_MAX_CHARS = 40_000  # per prompt; longer input is split into several
 WHOLE_CHARS = 8_000  # a document up to this length is sent whole
 HEAD_CHARS = 1_500  # opening lines kept from a longer one (heading, title)
@@ -142,10 +151,11 @@ Rules:
   the same order as the results above. Otherwise an empty list.
 - "source_quote": one sentence or line copied exactly, character for character,
   from the text, that states the result of this vote. Never include […].
+- "person" in each ballot: {person_rule}
 
 Body and meeting: {body}, {held_on}
 Agenda item: {title}
-
+{members}
 <<<TEXT
 {text}
 TEXT>>>
@@ -228,6 +238,8 @@ class ItemInput:
     chunks: list[str]
     document_ids: list[int]
     prompts: list[str]
+    # uuid -> person.id of the members list sent with the prompts.
+    members: dict[str, int] = field(default_factory=dict)
 
     @property
     def text(self) -> str:
@@ -345,6 +357,28 @@ def segments(item_text: str, attachments: Iterable[tuple[str, str]]) -> list[tup
     return out
 
 
+PERSON_RULE = """the id of the voter in the members list below (the first
+  column, copied exactly). Minutes write names in either order, often the
+  family name alone or with one given name; a deputy (varajäsen,
+  varavaltuutettu) is listed under their own name. Use null when no member
+  fits the name, or when more than one could (two members with that family
+  name and nothing in the text to tell them apart). Never guess."""
+NO_MEMBERS_RULE = "always null (no members list is available for this body)."
+MEMBERS = """
+Members of this body on that date, one per line as id | name | party | role
+(role: member, deputy, chair or vice_chair). Party is for telling people with
+the same name apart; the minutes may not print it.
+<<<MEMBERS
+{lines}
+MEMBERS>>>
+"""
+
+
+def members_block(roster: Iterable[people.RosterEntry]) -> str:
+    lines = [r.line() for r in roster]
+    return MEMBERS.format(lines="\n".join(lines)) if lines else ""
+
+
 def make_prompts(
     segs: list[tuple[str, list[str]]],
     *,
@@ -352,15 +386,20 @@ def make_prompts(
     body: str,
     held_on: str,
     max_chars: int = DEFAULT_MAX_CHARS,
+    roster: Iterable[people.RosterEntry] = (),
 ) -> tuple[list[str], list[str]]:
-    """(chunks, prompts): the text cut to ``max_chars`` and one prompt per chunk."""
+    """(chunks, prompts): the text cut to ``max_chars`` and one prompt per chunk.
+    ``roster`` is the body's members on the day (``people.reference_roster``)."""
     chunks = _pack(segs, max_chars)
     n = len(chunks)
+    members = members_block(roster)
     prompts = [
         PROMPT.format(
             title=title,
             body=body,
             held_on=held_on,
+            members=members,
+            person_rule=PERSON_RULE if members else NO_MEMBERS_RULE,
             text=chunk,
             part=(
                 f"\nThe item is split into {n} parts; this is part {i}. Report only the"
@@ -396,12 +435,14 @@ def attachment_texts(db: Connection, item: Row) -> list[tuple[int, str, str]]:
 def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -> ItemInput:
     atts = attachment_texts(db, item)
     title = item_title(item["section_no"], item["title"])
+    roster = people.reference_roster(db, item["body_id"], item["held_on"])
     chunks, prompts = make_prompts(
         segments(item_text.of(item), [(name, text) for _, name, text in atts]),
         title=title,
         body=item["body_name"],
         held_on=item["held_on"],
         max_chars=max_chars,
+        roster=roster,
     )
     return ItemInput(
         item_id=item["id"],
@@ -411,12 +452,18 @@ def build_input(db: Connection, item: Row, max_chars: int = DEFAULT_MAX_CHARS) -
         chunks=chunks,
         document_ids=[item["document_id"], *(i for i, _, _ in atts)],
         prompts=prompts,
+        members={r.uuid: r.person_id for r in roster},
     )
 
 
-def combine(found: Iterable[tuple[dict, str]], text: str) -> list[tuple[dict, list[str], str]]:
+def combine(
+    found: Iterable[tuple[dict, str]], text: str, members: Iterable[str] = ()
+) -> list[tuple[dict, list[str], str]]:
     """Votes from all parts of an item, each once (by ``source_quote``), with the
-    problems ``check_vote`` finds against ``text``: (vote, problems, cache key)."""
+    problems ``check_vote`` finds against ``text``: (vote, problems, cache key).
+    A ballot's ``person`` that is not one of ``members`` (the ids sent) is
+    dropped and flagged as ``unknown_person``."""
+    allowed = set(members)
     seen: set[str] = set()
     out = []
     for v, key in found:
@@ -426,9 +473,13 @@ def combine(found: Iterable[tuple[dict, str]], text: str) -> list[tuple[dict, li
         seen.add(quote)
         # Names without a printed role ("puheenjohtaja Laiho"), before the
         # duplicate-name check sees them.
+        unknown = []
         for b in v["ballots"]:
             b["name"] = clean_ballot_name(b["name"])
-        out.append((v, check_vote(v, text), key))
+            if b.get("person") is not None and b["person"] not in allowed:
+                unknown.append(f"unknown_person: {b['name']}")
+                b["person"] = None
+        out.append((v, unknown + check_vote(v, text), key))
     return out
 
 
@@ -474,7 +525,7 @@ def queue(
     redo = set(redo)
     wanted = set(item_ids)
     rows = db.execute(
-        "SELECT ai.*, m.held_on, b.name_fi AS body_name, ve.status AS ve_status,"
+        "SELECT ai.*, m.held_on, m.body_id, b.name_fi AS body_name, ve.status AS ve_status,"
         " ve.input_sha256 AS ve_sha, ve.prompt_version AS ve_prompt"
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
         " JOIN body b ON b.id = m.body_id"
@@ -587,7 +638,14 @@ def _record(
             stated_blank=c["blank"],
             stated_absent=c["absent"],
             source_quote=vote["source_quote"],
-            ballots=[Ballot(name=b["name"], choice=b["choice"]) for b in vote["ballots"]],
+            ballots=[
+                Ballot(
+                    name=b["name"],
+                    choice=b["choice"],
+                    person_id=inp.members.get(b.get("person") or ""),
+                )
+                for b in vote["ballots"]
+            ],
         )
         save_vote(
             db,
@@ -692,7 +750,7 @@ def run(
                 progress(f"{label}: {status}: {error[:200]}")
             continue
 
-        checked = combine(found, inp.text)
+        checked = combine(found, inp.text, inp.members)
         status = item_status(checked)
         _record(db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked)
         stats.count(status)

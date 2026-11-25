@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import { levelOf } from '../src/levels.ts';
-import { PartyBook, partyKey, partyPages } from '../src/parties.ts';
+import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
 import { renderHome } from '../src/render/home.ts';
 import { renderLanding } from '../src/render/landing.ts';
@@ -721,8 +721,8 @@ describe('representative page', () => {
     it('lists one-MP parliamentary groups apart, and prints no abbreviation that repeats the name', () => {
       const tv: Party = { slug: 'tv', name_fi: 'Eduskuntaryhmä Timo Vornanen', name_sv: null, name_en: null, abbreviation_fi: 'TV', abbreviation_sv: null };
       const raw: Party = { slug: 'liike', name_fi: 'liike', name_sv: null, name_en: null, abbreviation_fi: 'LIIKE', abbreviation_sv: null };
-      const tvPage = { party: tv, votes: kokPage.votes, groups: [] };
-      const page = renderParties('fi', [...pages, tvPage, { party: raw, votes: kokPage.votes, groups: [] }]);
+      const tvPage = { party: tv, votes: kokPage.votes, groups: [], former: [] };
+      const page = renderParties('fi', [...pages, tvPage, { party: raw, votes: kokPage.votes, groups: [], former: [] }]);
       const [parties, groups] = page.split('<h2 id="groups-heading">');
       assert.match(groups!, /Muut eduskuntaryhmät/);
       assert.match(groups!, /Eduskuntaryhmä Timo Vornanen<\/a> <span class="muted">TV<\/span>/);
@@ -732,6 +732,22 @@ describe('representative page', () => {
       assert.match(one, /Eduskuntaryhmä, ei puolue\./);
       assert.match(one, /<img class="party-logo" src="\/assets\/party-logos\/tv.svg" alt="Puolueen logo: Eduskuntaryhmä Timo Vornanen">/);
       assert.doesNotMatch(renderParty('fi', kokPage), /party-logo/);
+    });
+
+    it('lists people who left the party for another, and shows a person their former parties', () => {
+      assert.deepEqual(formerParties(aino).map((f) => [f.party.slug, f.until]), [['sin', '2017-05-31']]);
+      // A group span that ended with the term, with nothing after it, is not leaving.
+      assert.deepEqual(formerParties({ party: null, parties: [{ ...aino.parties[1]!, party: kok }] }), []);
+      assert.deepEqual(kokPage.former, []);
+      const sinPage = pages.find((p) => p.party.slug === 'sin')!;
+      assert.deepEqual(sinPage.former.map((m) => [m.slug, m.until, m.now?.slug]), [['aino-esimerkki', '2017-05-31', 'kok']]);
+      const page = renderParty('fi', sinPage);
+      assert.match(page, /<h2 id="former-heading">Entiset jäsenet/);
+      assert.match(page, /<td><a href="\/person\/aino-esimerkki\/">Aino Esimerkki<\/a><\/td>/);
+      assert.match(page, /<a href="\/party\/kok\/">Kansallinen Kokoomus<\/a>/);
+      assert.doesNotMatch(renderParty('fi', kokPage), /former-heading/);
+      const person = renderPerson('en', { person: aino, ballots: [] });
+      assert.match(person, /<p class="muted">Formerly: <a href="\/en\/party\/sin\/">Blue Reform<\/a> \(/);
     });
   });
 });

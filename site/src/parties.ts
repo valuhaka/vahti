@@ -152,11 +152,53 @@ export interface PartyGroup {
   members: PartyMember[];
 }
 
+/** Someone who belonged to the party and later moved to another. */
+export interface FormerMember {
+  name: string;
+  slug: string;
+  /** When they left (the end of their last span in the party), if known. */
+  until: string | null;
+  /** Their party now, if any. */
+  now: Party | null;
+}
+
 export interface PartyData {
   party: Party;
   /** Newest first. */
   votes: PartyVote[];
   groups: PartyGroup[];
+  /** People who left the party for another, latest leaver first. */
+  former: FormerMember[];
+}
+
+/** A party a person has left, and when. */
+export interface FormerParty {
+  party: Party;
+  until: string | null;
+}
+
+/**
+ * Parties a person belonged to and left for another: a span of the party
+ * that has ended, no span of it still open, and a later span of some other
+ * party (or a current party that is another one). An MP whose last group
+ * span ended with their term has not left the party, so needs that later
+ * evidence. Latest left first.
+ */
+export function formerParties(person: Pick<Person, 'party' | 'parties'>): FormerParty[] {
+  const out = new Map<string, FormerParty>();
+  for (const span of person.parties) {
+    const slug = span.party.slug;
+    if (span.ends_on === null || person.party?.slug === slug) continue;
+    if (person.parties.some((s) => s.party.slug === slug && s.ends_on === null)) continue;
+    const ended = span.ends_on;
+    const movedOn =
+      (person.party !== null && person.party.slug !== slug) ||
+      person.parties.some((s) => s.party.slug !== slug && (s.starts_on ?? '') >= ended.slice(0, 10) && s !== span);
+    if (!movedOn) continue;
+    const held = out.get(slug);
+    if (!held || (held.until ?? '') < ended) out.set(slug, { party: span.party, until: ended });
+  }
+  return [...out.values()].sort((a, b) => (b.until ?? '').localeCompare(a.until ?? ''));
 }
 
 const MAIN_BODIES = new Set(['Eduskunta', 'Täysistunto']);
@@ -186,7 +228,7 @@ export function partyPages(
   const pages = new Map<string, PartyData>();
   const page = (party: Party) => {
     let p = pages.get(party.slug);
-    if (!p) pages.set(party.slug, (p = { party, votes: [], groups: [] }));
+    if (!p) pages.set(party.slug, (p = { party, votes: [], groups: [], former: [] }));
     return p;
   };
   const groupIn = (p: PartyData, org: Omit<PartyGroup, 'members'>) => {
@@ -246,6 +288,18 @@ export function partyPages(
     }
   }
 
+  // Former members: people who left the party for another.
+  for (const person of people) {
+    for (const f of formerParties(person)) {
+      page(book.bySlug.get(f.party.slug) ?? f.party).former.push({
+        name: person.display_name,
+        slug: person.slug,
+        until: f.until,
+        now: person.party,
+      });
+    }
+  }
+
   // Members known only from ballots: the latest vote of each organisation.
   const latest = new Map<string, VoteSummary>();
   for (const v of votes) {
@@ -278,6 +332,7 @@ export function partyPages(
     p.votes.sort((a, b) => b.vote.held_on.localeCompare(a.vote.held_on) || b.vote.id - a.vote.id);
     p.groups.sort((a, b) => levelRank(a.kind) - levelRank(b.kind) || collator.compare(a.organisation_fi, b.organisation_fi));
     for (const g of p.groups) g.members.sort((a, b) => collator.compare(familyFirst(a.name), familyFirst(b.name)));
+    p.former.sort((a, b) => (b.until ?? '').localeCompare(a.until ?? '') || collator.compare(familyFirst(a.name), familyFirst(b.name)));
   }
   return [...pages.values()].sort(
     (a, b) => memberCount(b) - memberCount(a) || b.votes.length - a.votes.length || collator.compare(a.party.name_fi, b.party.name_fi),
