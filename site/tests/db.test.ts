@@ -14,7 +14,6 @@ import {
   listMeetings,
   listParties,
   listPeople,
-  listPersonBallots,
   listRegions,
   majorityOf,
   listVotes,
@@ -22,6 +21,7 @@ import {
   parseTarget,
 } from '../src/db/index.ts';
 import { withSchemaCache, type SqlClient } from '../src/db/client.ts';
+import { PartyBook, personBallots } from '../src/parties.ts';
 import { toPostgresPlaceholders } from '../src/db/postgres.ts';
 
 /** The tables the pipeline writes today (pipeline/raw_store.py), trimmed to what the site reads. */
@@ -281,10 +281,15 @@ describe('people', () => {
     await db.close();
   });
 
-  it('gives each person their ballots with the party majority', async () => {
+  it('gives each person their ballots with the party majority of the meeting pages', async () => {
     const db = await openDatabase(makeDb(PIPELINE_SCHEMA + VOTE_SCHEMA + PEOPLE_SCHEMA));
     assert.ok(db);
-    const ballots = await listPersonBallots(db, await listVotes(db));
+    const votes = await listVotes(db);
+    const book = new PartyBook(await listParties(db), await listPeople(db));
+    const resolved = [...(await listBallotsByMeeting(db)).values()].flatMap((list) =>
+      book.resolve(list, new Map(votes.map((v) => [v.id, v]))),
+    );
+    const ballots = personBallots(resolved, new Map(votes.map((v) => [v.id, v])));
     const [mattis] = [ballots.get(1)!];
     assert.equal(mattis.length, 1);
     assert.deepEqual(

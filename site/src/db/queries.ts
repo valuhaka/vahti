@@ -12,7 +12,6 @@ import type {
   Party,
   PartySpan,
   Person,
-  PersonBallot,
   PersonLink,
   PersonSeat,
   Region,
@@ -508,61 +507,4 @@ export function majorityOf(choices: readonly Choice[]): Choice | null {
     else if (n === top) tied = true;
   }
   return tied ? null : best;
-}
-
-/**
- * Each person's ballots, newest first, joined with the vote they belong to.
- * `votes` is the output of listVotes, so rejected votes are already out. The
- * party majority is taken over every ballot of the vote with the same party
- * as printed.
- */
-export async function listPersonBallots(
-  db: SqlClient,
-  votes: readonly VoteSummary[],
-): Promise<Map<number, PersonBallot[]>> {
-  const out = new Map<number, PersonBallot[]>();
-  if (!(await db.hasTable('ballot')) || !(await db.hasColumn('ballot', 'person_id'))) return out;
-  const byId = new Map(votes.map((v) => [v.id, v]));
-  const order = (await db.hasColumn('ballot', 'position')) ? 'position' : 'id';
-  const rows = await db.all<{ vote_id: number; person_id: number | null; party: string | null; choice: Choice }>(
-    `SELECT vote_id, person_id, party, choice FROM ballot ORDER BY vote_id, ${order}`,
-  );
-  const partyChoices = new Map<string, Choice[]>();
-  for (const r of rows) {
-    if (!r.party) continue;
-    const key = `${r.vote_id}\u0000${r.party}`;
-    const list = partyChoices.get(key);
-    if (list) list.push(r.choice);
-    else partyChoices.set(key, [r.choice]);
-  }
-  for (const r of rows) {
-    if (r.person_id === null) continue;
-    const v = byId.get(Number(r.vote_id));
-    if (!v) continue;
-    const ballot: PersonBallot = {
-      vote_id: v.id,
-      meeting_id: v.meeting_id,
-      held_on: v.held_on,
-      organisation_slug: v.organisation_slug,
-      body_fi: v.body_fi,
-      body_sv: v.body_sv,
-      section_no: v.section_no,
-      question: v.question,
-      yes_means: v.yes_means,
-      no_means: v.no_means,
-      choice: r.choice,
-      outcome: v.outcome,
-      party_majority: r.party ? majorityOf(partyChoices.get(`${r.vote_id}\u0000${r.party}`) ?? []) : null,
-      party: r.party,
-      status: v.status,
-      source_url: v.source_url,
-      source_page: v.source_page,
-    };
-    const id = Number(r.person_id);
-    const list = out.get(id);
-    if (list) list.push(ballot);
-    else out.set(id, [ballot]);
-  }
-  for (const list of out.values()) list.sort((a, b) => b.held_on.localeCompare(a.held_on) || b.vote_id - a.vote_id);
-  return out;
 }
