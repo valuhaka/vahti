@@ -1,4 +1,5 @@
 import datetime as dt
+from dataclasses import replace
 from pathlib import Path
 
 import httpx
@@ -100,13 +101,15 @@ def make_client(site: FakeSite, clock: FakeClock | None = None) -> PoliteClient:
 
 @pytest.fixture
 def source():
-    return load_sources()["pirha-aluevaltuusto"]
+    # The fixtures were recorded with the second term's start as 'since'.
+    return replace(load_sources()["pirha-aluevaltuusto"], since=dt.date(2025, 6, 1))
 
 
-def test_config_row(source):
+def test_config_row():
+    source = load_sources()["pirha-aluevaltuusto"]
     assert source.platform == "cloudnc"
     assert source.base_url == BASE
-    assert source.since == dt.date(2025, 6, 1)
+    assert source.since == dt.date(2022, 3, 1)
 
 
 def test_parse_body_page(source):
