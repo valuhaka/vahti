@@ -146,13 +146,27 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "aluevaalit":
             from . import elections
 
-            # Link first, so councillors match the people their ballots made.
-            people.update(db)
+            # The file first, so a download that fails does so before the slow part.
             if args.file:
                 data = elections.read_results(args.file)
             else:
                 data = elections.load_results(args.data_dir, args.contact)
+            elections.parse_results(data)
+            # Link first, so councillors match the people their ballots made;
+            # only when something is unlinked (make pipeline has just linked).
+            unlinked = db.execute(
+                "SELECT COUNT(*) FROM roster_member WHERE person_id IS NULL"
+            ).fetchone()[0]
+            if unlinked:
+                print(
+                    f"Linking {unlinked} voters to people first"
+                    " (a few minutes against Supabase)...",
+                    flush=True,
+                )
+                _print_stats("people", people.update(db))
+            print("Importing the county councillors...", flush=True)
             _print_stats("election", elections.import_results(index, data))
+            print("Linking ballots and deriving seats again...", flush=True)
             _print_stats("people", people.update(db))
         elif args.command == "list":
             return _list(db, args)
