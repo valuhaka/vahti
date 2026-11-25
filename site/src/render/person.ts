@@ -3,6 +3,7 @@ import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
+import { formerParties } from '../parties.ts';
 
 export interface PersonData {
   person: Person;
@@ -335,6 +336,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
   ];
   const fullName = person.given_names ? `${person.given_names} ${person.family_name}` : null;
   const party = partyLabel(personParty(person), locale);
+  const former = formerParties(person);
   const contact = person.links.filter((l) => l.kind === 'email' || l.kind === 'phone');
   const sites = person.links.filter((l) => l.kind !== 'email' && l.kind !== 'phone');
   const about: [string, string][] = [
@@ -351,6 +353,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
 <div class="hero-text">
 <h1 id="person-heading">${person.display_name}</h1>
 ${party && html`<p>${party}</p>`}
+${former.length > 0 && html`<p class="muted">${p.formerParties}: ${former.map((f, i) => html`${i > 0 ? ', ' : ''}<a href="${partyPath(locale, f.party.slug)}">${partyName(f.party, locale)}</a>${f.until ? ` (${formatDate(f.until, locale)})` : ''}`)}</p>`}
 ${headlineSeats(person).map((s) => html`<p>${seatSummary(s, locale)}</p>\n`)}</div>
 ${(contact.length > 0 || sites.length > 0) &&
   html`<dl class="contact" aria-label="${p.contact}">

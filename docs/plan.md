@@ -413,7 +413,7 @@ pages in `site/src/render/person.ts`.
 | `party`, `party_membership` | Parties (`pipeline/config/parties.yaml`, with every alias sources use) and each person's party history with dates |
 | `membership` | Seats and roles: Eduskunta terms with constituency, committees, ministries, council seats; `organisation_id` when Vahti collects the organisation |
 | `person_link` | Email, website, official profile, social, Wikipedia, each with its source and `checked_on` |
-| `ballot.person_id`, `ballot.match` | Linked person and how: `identifier`, `exact`, `alias`, `family`, `new` |
+| `ballot.person_id`, `ballot.match` | Linked person and how: `identifier`, `roster` (picked by step 3 from the body's members list, `people.reference_roster`), `exact`, `alias`, `family`, `new` |
 
 Matching rules: Eduskunta ballots link by person number, never by name.
 Council ballots link by name only within the same organisation: same key

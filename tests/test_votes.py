@@ -178,10 +178,10 @@ def test_rules_run_records_votes_with_provenance(processed):
     ).fetchall()
     assert [tuple(r) for r in rows] == [
         ("104", 52, 27, 0, "Puheenjohtaja totesi, että asiasta on äänestettävä. JAA 52, EI 27,"
-         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v3"),
-        ("105", None, None, None, "Virtanen JAA", "valid", "rules", "votes-v3"),
+         " tyhjiä 0, poissa 0.", "valid", "rules", "votes-v4"),
+        ("105", None, None, None, "Virtanen JAA", "valid", "rules", "votes-v4"),
         ("106", 50, 29, None, "Aluevaltuusto hyväksyi ehdotuksen äänin 50-29.", "valid", "rules",
-         "votes-v3"),
+         "votes-v4"),
     ]  # fmt: skip
     # § 105's input includes its vote-list attachment, and records which documents went in.
     ve = db.execute(
@@ -555,7 +555,7 @@ def test_empty_run_says_why(processed, capsys):
     assert "filter: 3 of 5 items may contain a vote" in capsys.readouterr().out
     assert votes_main(args) == 0
     out = capsys.readouterr().out
-    assert "0 items" in out and "[prompt votes-v3]" in out
+    assert "0 items" in out and "[prompt votes-v4]" in out
     assert "nothing queued: all 3 candidates were already extracted" in out
     assert "ok 3" in out
 

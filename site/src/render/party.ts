@@ -62,6 +62,35 @@ ${roles && html`<td>${m.roles.map((r) => roleNames[r] ?? r).join(', ')}</td>`}
 `;
 }
 
+/** People who left the party for another: name, when they left, their party now. */
+function formerSection(data: PartyData, locale: Locale): SafeHtml | false {
+  if (data.former.length === 0) return false;
+  const t = getDictionary(locale);
+  const q = t.party;
+  return html`<section aria-labelledby="former-heading">
+<h2 id="former-heading">${q.formerHeading} <span class="muted count">${formatNumber(data.former.length, locale)}</span></h2>
+<p class="muted">${q.formerIntro}</p>
+<div class="scroll">
+<table class="sortable party-former">
+<thead><tr>
+<th scope="col" data-type="text">${t.person.name}</th>
+<th scope="col" data-type="text">${q.left}</th>
+<th scope="col" data-type="text">${q.now}</th>
+</tr></thead>
+<tbody>
+${data.former.map(
+  (m) => html`<tr>
+<td><a href="${personPath(locale, m.slug)}">${m.name}</a></td>
+<td data-sort="${m.until ?? ''}">${m.until ? formatDate(m.until, locale) : '–'}</td>
+<td>${m.now ? html`<a href="${partyPath(locale, m.now.slug)}">${partyName(m.now, locale)}</a>` : html`<span class="muted">${q.noneNow}</span>`}</td>
+</tr>
+`,
+)}</tbody>
+</table>
+</div>
+</section>`;
+}
+
 /**
  * The party's votes: date, body, item, how many of its members voted each
  * way, its majority and the result. Rows carry data-* values for
@@ -154,6 +183,7 @@ ${
     ? html`<section><p class="muted">${q.membersEmpty}</p></section>`
     : data.groups.map((g, i) => groupSection(g, i, locale))
 }
+${formerSection(data, locale)}
 ${votesSection(data, locale)}`;
 
   return layout({

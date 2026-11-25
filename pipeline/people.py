@@ -424,6 +424,54 @@ def load_scope(db: Connection, organisation_id: int, slug: str) -> Scope:
     return scope
 
 
+# --- the reference roster for vote extraction ---------------------------------------
+
+
+@dataclass(frozen=True)
+class RosterEntry:
+    """One person who held a seat in a body on a day, as the vote extractor sees them."""
+
+    uuid: str
+    person_id: int
+    name: str  # 'Virtanen, Matti Juhani (Matti)': family name first, as minutes often print
+    party: str | None  # abbreviation, e.g. 'kok'
+    role: str  # 'member' | 'deputy' | 'chair' | ...
+
+    def line(self) -> str:
+        return " | ".join([self.uuid, self.name, self.party or "-", self.role])
+
+
+def reference_roster(db: Connection, body_id: int, held_on: str) -> list[RosterEntry]:
+    """Everyone with a seat in the body on ``held_on``: council members and
+    deputies from the election results (pipeline/elections.py), and anyone
+    seen voting in it before (seats derived from ballots), so step 3 can
+    name the person behind each ballot instead of leaving it to name
+    matching. Sorted by family name. Empty when nobody is known yet."""
+    rows = db.execute(
+        "SELECT p.id, p.uuid, p.family_name, p.given_names, p.calling_name, p.display_name,"
+        " pa.abbreviation_fi, pa.slug, ms.role FROM membership ms"
+        " JOIN body b ON b.organisation_id = ms.organisation_id AND b.name_fi = ms.body_fi"
+        " JOIN person p ON p.id = ms.person_id"
+        " LEFT JOIN party pa ON pa.id = COALESCE(ms.party_id, p.party_id)"
+        " WHERE b.id = ? AND (ms.starts_on IS NULL OR ms.starts_on <= ?)"
+        " AND (ms.ends_on IS NULL OR ms.ends_on >= ?)"
+        " ORDER BY p.sort_key, p.id",
+        (body_id, held_on, held_on),
+    ).fetchall()
+    rank = {"chair": 0, "vice_chair": 1, "member": 2, "deputy": 3}
+    best: dict[int, RosterEntry] = {}
+    for pid, uid, family, given, calling, display, abbr, slug, role in rows:
+        first = given or (display[: -len(family)].strip() if display.endswith(family) else "")
+        name = f"{family}, {first}".strip(", ") if first else family
+        if calling and given and calling not in given.split():
+            name += f" ({calling})"
+        entry = RosterEntry(uid, pid, name, (abbr or slug or "").lower() or None, role)
+        held = best.get(pid)
+        if held is None or rank.get(role, 2) < rank.get(held.role, 2):
+            best[pid] = entry
+    return list(best.values())
+
+
 # --- linking ballots ----------------------------------------------------------------
 
 
@@ -574,6 +622,20 @@ def link_council_ballots(db: Connection, parties: PartyBook) -> dict[str, int]:
             counts["ballots_linked"] += len(ballots)
             counts[f"match_{how}"] += len(ballots)
     return dict(counts)
+
+
+def learn_picked_names(db: Connection) -> dict[str, int]:
+    """Names as printed for voters that vote extraction picked from the
+    reference roster (match 'roster'), so a later ballot that was not picked
+    still finds the person by name."""
+    rows = db.execute(
+        "SELECT DISTINCT person_id, name FROM roster_member"
+        " WHERE match = 'roster' AND person_id IS NOT NULL"
+    ).fetchall()
+    for pid, name in rows:
+        add_names(db, pid, [(name, "written")])
+    n = db.execute("SELECT COUNT(*) FROM roster_member WHERE match = 'roster'").fetchone()[0]
+    return {"voters_picked": n} if n else {}
 
 
 # --- seats and parties from ballots ----------------------------------------------------
@@ -859,6 +921,7 @@ def update(db: Connection) -> dict[str, int]:
     for part in (
         clean_role_names(db),
         link_eduskunta_ballots(db, parties),
+        learn_picked_names(db),
         link_council_ballots(db, parties),
         # After linking, so same_as can join a person first seen in this run.
         apply_overrides(db),

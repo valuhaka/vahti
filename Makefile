@@ -167,11 +167,14 @@ pipeline: _contact ## Get up to date: collect new meetings, process, extract vot
 	$(BACKFILL) $(ARGS) $(SOURCE) || failed="collect"; \
 	echo; echo "== 2/3 Process: text, agenda items, vote filter"; \
 	$(PROCESS) all || exit 1; \
+	echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"; \
+	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
+	$(PEOPLE) aluevaalit || echo "(County election results not imported; councillors keep no party)"; \
 	echo; \
 	if [ -n "$(SKIP_VOTES)" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"; \
 	else echo "== 3/3 Extract votes ($(BACKEND))"; $(VOTES) extract $(VOTE_BACKEND) || exit 1; fi; \
-	echo; echo "== People: link ballots to representatives"; \
-	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
+	echo; echo "== People: link the new ballots to representatives"; \
+	$(PEOPLE) update || exit 1; \
 	echo; $(MAKE) --no-print-directory status; \
 	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
 	if [ -n "$$failed" ]; then \
@@ -253,7 +256,7 @@ people-eduskunta: _contact ## Fetch the Eduskunta roster for MPs with ballots, t
 	$(PEOPLE) eduskunta $(ARGS)
 people-eduskunta-all: _contact ## The same for every MP since 1907
 	$(PEOPLE) eduskunta --all $(ARGS)
-people-aluevaalit: _contact ## County councillors and their parties from the 2025 county election results
+people-aluevaalit: _contact ## County councillors and parties from the 2025 county election (make pipeline runs it)
 	$(PEOPLE) aluevaalit $(ARGS)
 people-show: ## Everything stored about one person: WHO=<slug, uuid or eduskunta:1093>
 	@$(PEOPLE) show "$(WHO)"

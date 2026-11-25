@@ -576,3 +576,157 @@ def test_county_councillors_take_their_party_from_the_election(tmp_path):
         "SELECT pa.slug FROM person p JOIN party pa ON pa.id = p.party_id WHERE p.id = ?", (matti,)
     ).fetchone()[0]
     assert current == "kok"
+
+
+def _councillors(index, lines):
+    from pipeline import elections
+
+    data = "\n".join(lines).encode("iso-8859-1")
+    return elections.import_results(index, data)
+
+
+def test_mp_on_a_county_council_is_one_person(tmp_path):
+    # Aino Esimerkki (MP, Kokoomus) also votes in Pirkanmaa's council; a
+    # namesake from another party is someone else.
+    index = council_index(
+        tmp_path,
+        [("2025-11-03", [("Esimerkki Aino", None, "yes"), ("Pekka Lahtinen", None, "no")])],
+    )
+    db = index.db
+    people.update(db)
+    before = person_of(db, "Esimerkki Aino")[0]
+    member = people.parse_member_xml((EDU / "member_9001.xml").read_text())
+    mp = people.save_member(db, member, people.PartyBook(db), today="2025-11-01")
+    db.commit()
+    assert mp != before
+    stats = _councillors(
+        index,
+        [
+            result_line("08", "R", "12", "Aino", "Esimerkki", "KOK", "1"),
+            result_line("08", "R", "13", "Pekka", "Lahtinen", "KOK", "1"),
+            result_line(
+                "16", "R", "14", "Aino", "Esimerkki", "SDP", "1"
+            ),  # Pohjanmaa, another party
+        ],
+    )
+    assert stats["mps_matched"] == 1 and stats["mps_merged"] == 1
+    people.update(db)
+    assert person_of(db, "Esimerkki Aino")[0] == mp
+    seats = {
+        (r[0], r[1])
+        for r in db.execute(
+            "SELECT organisation_kind, source FROM membership WHERE person_id = ?", (mp,)
+        )
+    }
+    assert ("county", "election") in seats and ("parliament", "eduskunta") in seats
+    # Party history stays the roster's; no second span from the election.
+    assert not db.execute(
+        "SELECT 1 FROM party_membership WHERE person_id = ? AND source = 'election'", (mp,)
+    ).fetchone()
+    namesakes = db.execute(
+        "SELECT COUNT(*) FROM person WHERE family_name = 'Esimerkki'"
+    ).fetchone()[0]
+    assert namesakes == 2  # the MP and the Social Democrat in Pohjanmaa
+    # Running the import again changes nothing.
+    again = _councillors(
+        index,
+        [
+            result_line("08", "R", "12", "Aino", "Esimerkki", "KOK", "1"),
+            result_line("08", "R", "13", "Pekka", "Lahtinen", "KOK", "1"),
+            result_line("16", "R", "14", "Aino", "Esimerkki", "SDP", "1"),
+        ],
+    )
+    assert "mps_merged" not in again and "mps_matched" not in again
+    index.close()
+
+
+def test_vote_extraction_names_the_person_from_the_members_list(tmp_path):
+    import json
+
+    from pipeline import extract_votes
+    from pipeline.llm_backends import LLMReply
+
+    index = council_index(tmp_path, [("2025-10-20", [("Virtanen Matti", None, "yes")])])
+    db = index.db
+    people.update(db)
+    _councillors(
+        index,
+        [
+            result_line("08", "R", "12", "Matti Juhani", "Virtanen", "KOK", "1"),
+            result_line("08", "R", "13", "Ville", "Virtanen", "SDP", "1"),
+            result_line("08", "R", "40", "Liisa", "Korhonen", "SDP", "1"),
+        ],
+    )
+    people.update(db)
+    body = db.execute("SELECT body_id FROM meeting LIMIT 1").fetchone()[0]
+    roster = people.reference_roster(db, body, "2025-11-03")
+    by_name = {r.name: r for r in roster}
+    assert set(by_name) == {"Korhonen, Liisa", "Virtanen, Matti Juhani", "Virtanen, Ville"}
+    assert by_name["Virtanen, Ville"].party == "sdp"
+    # Before the term the elected councillors are not members yet.
+    assert {r.name for r in people.reference_roster(db, body, "2025-09-01")} == set()
+
+    # A new meeting whose minutes print family names only.
+    mid = db.execute("SELECT meeting_id, document_id FROM agenda_item LIMIT 1").fetchone()
+    db.execute("UPDATE meeting SET held_on = '2025-11-03' WHERE id = ?", (mid[0],))
+    text = (
+        "Äänestys. JAA: Virtanen M., Korhonen. EI: Virtanen V.\n"
+        "Aluevaltuusto hyväksyi ehdotuksen äänin 2-1."
+    )
+    db.execute(
+        "UPDATE agenda_item SET text = ?, vote_candidate = 1 WHERE meeting_id = ?", (text, mid[0])
+    )
+    db.commit()
+    names = ("Virtanen, Matti Juhani", "Virtanen, Ville", "Korhonen, Liisa")
+    matti, ville, liisa = (by_name[n].uuid for n in names)
+    prompts = []
+
+    class Picker:
+        name, model, cache_id = "test", None, "test:1"
+
+        def check(self):
+            return []
+
+        def complete(self, request):
+            prompts.append(request.prompt)
+            vote = {
+                "question": "Ehdotus",
+                "yes_means": None,
+                "no_means": None,
+                "stated_counts": {"yes": 2, "no": 1, "blank": None, "absent": None},
+                "ballots": [
+                    {"name": "Virtanen M.", "choice": "yes", "person": matti},
+                    {"name": "Korhonen", "choice": "yes", "person": liisa},
+                    {"name": "Virtanen V.", "choice": "no", "person": ville},
+                ],
+                "source_quote": "Aluevaltuusto hyväksyi ehdotuksen äänin 2-1.",
+            }
+            return LLMReply(json.dumps({"votes": [vote]}), 0.1)
+
+    stats = extract_votes.run(db, Picker(), force=True)
+    assert stats.by_status == {"ok": 1}
+    assert f"{matti} | Virtanen, Matti Juhani | kok | member" in prompts[0]
+    rows = db.execute(
+        "SELECT b.name, b.match, p.uuid FROM ballot b JOIN person p ON p.id = b.person_id"
+        " JOIN vote v ON v.id = b.vote_id WHERE v.extracted_by = 'test' ORDER BY b.name"
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [
+        ("Korhonen", "roster", liisa),
+        ("Virtanen M.", "roster", matti),
+        ("Virtanen V.", "roster", ville),
+    ]
+    # Linking leaves picked voters alone and learns how they were written.
+    people.update(db)
+    assert person_of(db, "Virtanen V.") == (people.find_person(db, ville), "roster")
+    assert db.execute("SELECT 1 FROM person_name WHERE name = 'Virtanen V.'").fetchone()
+
+    # An id that was not on the list is dropped and the vote flagged.
+    vote = {
+        "ballots": [{"name": "X", "choice": "yes", "person": "not-an-id"}],
+        "stated_counts": {"yes": 1, "no": None, "blank": None, "absent": None},
+        "source_quote": "x",
+    }
+    [(v, problems, _)] = extract_votes.combine([(vote, "k")], "x", [matti])
+    assert v["ballots"][0]["person"] is None
+    assert problems == ["unknown_person: X"]
+    index.close()
