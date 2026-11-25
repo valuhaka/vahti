@@ -77,8 +77,18 @@ limits and the November 2025 cache change).
 
 Not a size limit, but the first thing in the way: municipal councils are
 not in `pipeline/config/sources.yaml` yet, and many are on platforms with no
-adapter. Eduskunta's `since` there is still 3 April 2023; set it to
-2020-01-01 to collect from 2020 (about 2,700 more votes, small).
+adapter.
+
+**Decided 25 November 2026: stay on the free plan, counties first.**
+`sources.yaml` now collects Eduskunta from 1 January 2020 and every county
+council from its start on 1 March 2022. By the projection's numbers that
+is about 1,000 council meetings and 5,600 Eduskunta votes, roughly 200 MB
+in the database with what is there now: inside the 500 MB, with room to
+check the real row sizes (`make prod db size`) before municipalities and
+Supabase Pro. Collecting it: Eduskunta's extra 2,700 votes are about
+8,000 requests (2 to 3 hours); the counties' earlier term about 50,000
+(14 hours one at a time, about 4 with the pipeline's `--jobs 4`, spread
+over runs as needed: collected meetings are skipped).
 
 ### Fixed: pages rendered on request
 

@@ -2,6 +2,7 @@
 tests/fixtures/tweb/ (see the README there: not saved pages)."""
 
 import datetime as dt
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -69,7 +70,8 @@ class FakeTweb:
 
 @pytest.fixture
 def hyvaep():
-    return load_sources()["hyvaep-aluevaltuusto"]
+    # The fixtures were recorded with the second term's start as 'since'.
+    return replace(load_sources()["hyvaep-aluevaltuusto"], since=dt.date(2025, 6, 1))
 
 
 def test_tweb_registered(hyvaep):

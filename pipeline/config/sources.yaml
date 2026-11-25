@@ -1,9 +1,11 @@
 # One row per body to collect. Adding a body on a known platform is a new
 # row here, not code (docs/stack.md, section 3).
 #
-# since: earliest meeting date to collect. The MVP covers the current council
-# term only; the wellbeing-county councils elected in April 2025 started on
-# 1 June 2025. Override with --since on the command line.
+# since: earliest meeting date to collect. Wellbeing-county councils from
+# their start on 1 March 2022 (both terms: the second, elected in April 2025,
+# started on 1 June 2025); Eduskunta from 1 January 2020. Municipal councils
+# wait for a larger database plan (docs/storage.md). Override with --since on
+# the command line.
 #
 # platform: cloudnc, dynasty and tweb are document platforms (adapters in
 # pipeline/adapters/); eduskunta is a structured import (pipeline/eduskunta.py).
@@ -44,7 +46,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Keski-Uusimaa (Keusote). CloudNC.
   - id: keusote-aluevaltuusto
@@ -58,7 +60,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Länsi-Uudenmaan hyvinvointialue (LUVN). Dynasty 10 site; body id 3 is the
   # Finnish-language Aluevaltuusto. The same site lists the council's Swedish
@@ -74,7 +76,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Vantaa ja Kerava (Vakehyva). CloudNC.
   - id: vakehyva-aluevaltuusto
@@ -88,7 +90,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Varsinais-Suomi (Varha). Tweb on Triplan's cloud; the body is found by
   # name on the minutes search page. Off since November 2026: the site's
@@ -105,7 +107,7 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    since: 2025-06-01
+    since: 2022-03-01
     enabled: false
     note: robots.txt on varha-julkaisu.triplancloud.fi disallows the Tweb pages
 
@@ -121,7 +123,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Kanta-Häme (Oma Häme). Dynasty 10, body id 9.
   - id: omahame-aluevaltuusto
@@ -135,7 +137,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=9
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Pirkanmaa (Pirha). CloudNC.
   - id: pirha-aluevaltuusto
@@ -149,7 +151,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Päijät-Häme. Tweb at phhyky-julkaisu.tweb.fi (the old Päijät-Hämeen
   # hyvinvointiyhtymä host), linked from
@@ -166,7 +168,7 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Kymenlaakso. Tweb, self-hosted on port 8443.
   # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
@@ -181,7 +183,7 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    since: 2025-06-01
+    since: 2022-03-01
     enabled: false
     note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
 
@@ -198,7 +200,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /kokoukset/ekhva/21
-    since: 2025-06-01
+    since: 2022-03-01
     enabled: false
     note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
 
@@ -214,7 +216,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Pohjois-Savo. Dynasty 10, body id 1.
   - id: pshva-aluevaltuusto
@@ -228,7 +230,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Pohjois-Karjala (Siun sote). Dynasty 10 under /VateJulk/, body id 550.
   # The site also answers over https (checked November 2026), which the
@@ -244,7 +246,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /VateJulk/cgi/DREQUEST.PHP?page=meetings&id=550
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Keski-Suomi (Hyvaks). Dynasty 10, body id 7.
   - id: hyvaks-aluevaltuusto
@@ -258,7 +260,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=7
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Etelä-Pohjanmaa. Tweb.
   # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
@@ -273,7 +275,7 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    since: 2025-06-01
+    since: 2022-03-01
     enabled: false
     note: robots.txt on hyvaep-julkaisu.tweb.fi disallows every crawler
 
@@ -290,7 +292,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=11
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Keski-Pohjanmaa (Soite). Dynasty 10; the body is listed as "Keski-Pohjanmaan
   # aluevaltuusto" (id 9314), with the Swedish council as id 9611.
@@ -305,7 +307,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=9314
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Pohjois-Pohjanmaa (Pohde). CloudNC.
   - id: pohde-aluevaltuusto
@@ -319,7 +321,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Kainuu. CloudNC.
   - id: kainuu-aluevaltuusto
@@ -333,7 +335,7 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
-    since: 2025-06-01
+    since: 2022-03-01
 
   # Lappi (Lapha). Tweb on Triplan's cloud from 2026; earlier minutes are on
   # lapha-julkaisu.tweb.fi.
@@ -349,12 +351,12 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    since: 2025-06-01
+    since: 2022-03-01
     enabled: false
     note: robots.txt on lapinhva-julkaisu.triplancloud.fi disallows the Tweb pages
 
   # Eduskunta plenary votes from the open data API (avoindata.eduskunta.fi).
-  # Current parliamentary term: elected 2 April 2023.
+  # From 2020: the end of the 2019 term and the term elected 2 April 2023.
   - id: eduskunta-taysistunto
     org: eduskunta
     org_name_fi: Eduskunta
@@ -365,4 +367,4 @@ sources:
     body_name_fi: Täysistunto
     body_name_sv: Plenum
     body_kind: plenary
-    since: 2023-04-03
+    since: 2020-01-01

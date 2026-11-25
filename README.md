@@ -97,7 +97,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make sources` | List configured sources |
 | `make collect` | Step 1: new meetings of every enabled source, or of `SOURCE` |
 | `make collect one` | One meeting per source (or of `SOURCE`), as a smoke test |
-| `make collect history` | Every meeting the sites list, all years, not just the current term |
+| `make collect history` | Every meeting the sites list, all years, ignoring `since` |
 | `make collect counties` | Every wellbeing-county council with an adapter |
 | `make smoke` / `make smoke counties` | Live check of `SOURCE` (else every source) / of every council: list the meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
 | `make people` | List representatives (`ARGS="--org pirha --q virtanen"`); `make people update` links ballots to people offline, `make people eduskunta` fetches the MP roster (`make pipeline` runs it; `make people eduskunta all` for every MP since 1907), `make people aluevaalit` takes county councillors and their parties from the 2025 county election results (minutes seldom print a party; `make pipeline` runs it before step 3, so the vote extractor gets each council's members with their ids, and merges MPs who also sit on a county council), `make people show WHO=<slug>` prints everything stored about one person |
@@ -134,7 +134,7 @@ or redoing one stage.
 
 ```sh
 make collect one SOURCE=pirha-aluevaltuusto   # one meeting first
-make collect SOURCE=pirha-aluevaltuusto       # the whole current term
+make collect SOURCE=pirha-aluevaltuusto       # everything since March 2022
 make status                                   # what was collected
 make collect one SOURCE=luvn-aluevaltuusto    # LUVN council documents
 make collect SOURCE=eduskunta-taysistunto     # Eduskunta votes since April 2023
@@ -155,7 +155,7 @@ Without make (e.g. on Windows), the same thing is
 in PowerShell set the contact with `$env:VAHTI_CONTACT="you@example.org"`.
 
 What it does: reads the council's meeting list, then for each meeting since
-the start of the current term (1 June 2025) downloads the meeting page, the
+the councils started (1 March 2022) downloads the meeting page, the
 whole minutes PDF, every agenda item (§) page, and every attachment. It waits
 one second between requests and follows robots.txt, so the first run takes
 roughly 5 to 15 minutes depending on how many attachments there are.
@@ -165,7 +165,7 @@ Useful options (with make, pass them as `ARGS="..."`, e.g. `make collect SOURCE=
 | Option | Effect |
 |---|---|
 | `--limit 1` | Only one meeting; good for a first try |
-| `--all-years` | Every meeting the site lists (back to 2022), not just the current term |
+| `--all-years` | Every meeting the site lists, ignoring `since` |
 | `--since 2024-01-01` | Custom start date |
 | `--data-dir PATH` | Output somewhere other than `./data` |
 | `--refresh` | Download everything again, even finished meetings |
@@ -210,7 +210,7 @@ documents or LLM involved. Each plenary session becomes a `meeting` linked to
 its minutes, each agenda point with a vote an `agenda_item`, and the raw API
 rows of every vote are kept under `data/raw/eduskunta/` for reference. It
 makes about three requests per vote (the member rows come 100 at a time) at
-one per second, so the whole current term, several thousand votes, takes
+one per second, so everything since 2020, about 5,500 votes, takes
 several hours the first time; `ARGS="--since 2026-09-01"` starts with a
 shorter slice. After that each run only fetches new votes. Stop it any time and rerun: held votes are
 skipped.

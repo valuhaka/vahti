@@ -44,7 +44,7 @@ def test_registry_has_every_county_council():
         assert s.base_url.startswith("https://"), org
         assert s.org_name_fi.endswith("hyvinvointialue"), org
         assert s.org_name_sv, org
-        assert s.since is not None and s.since.isoformat() == "2025-06-01", org
+        assert s.since is not None and s.since.isoformat() == "2022-03-01", org
     ids = list(sources)
     assert all(sid.endswith("-aluevaltuusto") for sid in ids if sources[sid].org in COUNTIES)
 
