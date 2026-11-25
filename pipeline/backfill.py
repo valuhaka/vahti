@@ -10,7 +10,10 @@ sources (Eduskunta) go through an importer that writes votes directly.
 Running it again is safe: files are keyed by sha256 and never rewritten, and
 meetings whose final minutes were already collected are skipped. Unchecked
 minutes ("tarkastamaton") and agendas are fetched again on every run until the
-approved minutes appear.
+approved minutes appear. A file the site answers 404 for (an attachment that
+was withdrawn or is not published yet) is skipped with a warning and the rest
+of the meeting kept; the meeting is fetched again on later runs until the file
+appears or the meeting is RETRY_MISSING_DAYS old.
 """
 
 from __future__ import annotations
@@ -37,6 +40,10 @@ from .raw_store import Index, LocalRawStore, guess_ext
 log = logging.getLogger("vahti.backfill")
 
 FINAL_STATUS = "minutes"
+
+# How long after a meeting a file that 404s is looked for again. Past this the
+# file is taken to be withdrawn for good and the meeting counts as complete.
+RETRY_MISSING_DAYS = 60
 
 # Sources with structured data, imported without documents or an LLM.
 IMPORTERS = {"eduskunta": EduskuntaImporter}
@@ -75,8 +82,17 @@ def backfill_source(
     *,
     refresh: bool = False,
     limit: int | None = None,
+    today: dt.date | None = None,
 ) -> dict:
-    stats = {"meetings": 0, "skipped": 0, "documents_new": 0, "files_new": 0, "failed": 0}
+    stats = {
+        "meetings": 0,
+        "skipped": 0,
+        "documents_new": 0,
+        "files_new": 0,
+        "failed": 0,
+        "missing": 0,
+    }
+    today = today or dt.date.today()
     run_id = index.start_run(source_id)
     body_id = index.body_id(source)
     error: str | None = None
@@ -107,12 +123,34 @@ def backfill_source(
                 def skip(url: str, mid: int = mid, check_held: bool = check_held) -> bool:
                     return check_held and index.has_url(mid, url)
 
-                for doc in adapter.fetch_documents(meeting, skip=skip):
+                missing: list = []
+                for doc in adapter.fetch_documents(meeting, skip=skip, on_missing=missing.append):
                     ext = guess_ext(doc.content, doc.content_type, doc.filename)
                     key, sha, written = store.put(source.org, doc.content, ext)
                     stats["files_new"] += int(written)
                     stats["documents_new"] += int(index.add_document(row["id"], doc, key, sha))
-                index.mark_collected(row["id"], meeting.status)
+                stats["missing"] += len(missing)
+                retry = missing and (today - meeting.held_on).days <= RETRY_MISSING_DAYS
+                if retry:
+                    # No collected status: the meeting is not skipped next
+                    # run, and the files we now hold are not fetched again.
+                    log.warning(
+                        "%s %s: %d file(s) not found, will look again next run",
+                        source_id,
+                        meeting.held_on,
+                        len(missing),
+                    )
+                    index.mark_collected(row["id"], None)
+                else:
+                    if missing:
+                        log.warning(
+                            "%s %s: %d file(s) still not found after %d days, giving up",
+                            source_id,
+                            meeting.held_on,
+                            len(missing),
+                            RETRY_MISSING_DAYS,
+                        )
+                    index.mark_collected(row["id"], meeting.status)
             except Exception as exc:  # keep going; the meeting is retried next run
                 stats["failed"] += 1
                 log.exception("Failed: %s", meeting.source_url)
@@ -161,7 +199,8 @@ def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
         f"{sid}: {stats['meetings']} meetings collected, "
         f"{stats['skipped']} already complete, "
         f"{stats['documents_new']} new documents, "
-        f"{stats['files_new']} new files, {stats['failed']} failed"
+        f"{stats['files_new']} new files, {stats['missing']} files not found,"
+        f" {stats['failed']} failed"
     )
     return stats["failed"]
 

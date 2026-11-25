@@ -8,10 +8,15 @@ section 3). Adding a body on a known platform is a config row, not code.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Protocol
+
+from ..http import MissingDocument
+
+log = logging.getLogger("vahti.adapters")
 
 _META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?([A-Za-z0-9_-]+)""", re.IGNORECASE)
 
@@ -117,4 +122,33 @@ class FetchedDocument:
 class Adapter(Protocol):
     def list_meetings(self, source: Source) -> Iterator[Meeting]: ...
 
-    def fetch_documents(self, meeting: Meeting) -> Iterator[FetchedDocument]: ...
+    def fetch_documents(
+        self,
+        meeting: Meeting,
+        skip: Callable[[str], bool] = ...,
+        on_missing: Callable[[DocumentRef], None] | None = None,
+    ) -> Iterator[FetchedDocument]: ...
+
+
+def fetch_file(
+    get: Callable[[DocumentRef], FetchedDocument],
+    ref: DocumentRef,
+    on_missing: Callable[[DocumentRef], None] | None = None,
+) -> FetchedDocument | None:
+    """``get(ref)``, or None when the server says the file does not exist.
+
+    Used for a meeting's downloadable files (whole-meeting PDFs and
+    attachments), not for the HTML pages the walk depends on. A recent
+    meeting's attachment can 404 because it was withdrawn or is not published
+    yet; the rest of the meeting is still worth keeping. ``on_missing`` is
+    told, so the caller can fetch the meeting again on a later run.
+    """
+    try:
+        return get(ref)
+    except MissingDocument as exc:
+        log.warning(
+            "Skipped missing %s (%s): %s", ref.kind, exc.response.status_code, ref.source_url
+        )
+        if on_missing is not None:
+            on_missing(ref)
+        return None

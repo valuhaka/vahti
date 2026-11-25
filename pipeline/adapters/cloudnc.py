@@ -30,7 +30,7 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..http import PoliteClient
-from .base import DocumentRef, FetchedDocument, Meeting, Source, find_body
+from .base import DocumentRef, FetchedDocument, Meeting, Source, fetch_file, find_body
 
 log = logging.getLogger(__name__)
 
@@ -223,13 +223,15 @@ class CloudNCAdapter:
         self,
         meeting: Meeting,
         skip: Callable[[str], bool] = lambda url: False,
+        on_missing: Callable[[DocumentRef], None] | None = None,
     ) -> Iterator[FetchedDocument]:
         """Yield the meeting page, the whole-minutes file, every § page and
         every attachment of the meeting.
 
         ``skip(url)`` lets the caller avoid re-downloading binary files it
         already has. HTML pages are always fetched because they are how
-        attachments are discovered.
+        attachments are discovered. A file the server answers 404 or 410 for
+        is left out and reported to ``on_missing``.
         """
         page = self._get(
             DocumentRef(kind="meeting_page", source_url=meeting.source_url, title=meeting.title)
@@ -241,8 +243,8 @@ class CloudNCAdapter:
         seen_downloads: set[str] = set()
         for ref in parse_download_links(html, meeting.source_url, main_kind):
             seen_downloads.add(ref.source_url)
-            if not skip(ref.source_url):
-                yield self._get(ref)
+            if not skip(ref.source_url) and (doc := fetch_file(self._get, ref, on_missing)):
+                yield doc
 
         # Walk the § list. Item pages repeat the meeting's § list, so any
         # item the meeting page shows inline (not as a link) is still found.
@@ -276,5 +278,5 @@ class CloudNCAdapter:
                     title=att.title,
                     section_no=ref.section_no,
                 )
-                if not skip(att.source_url):
-                    yield self._get(att)
+                if not skip(att.source_url) and (doc := fetch_file(self._get, att, on_missing)):
+                    yield doc

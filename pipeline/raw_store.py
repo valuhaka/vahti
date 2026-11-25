@@ -436,7 +436,7 @@ class Index:
             "SELECT * FROM meeting WHERE source_url = ?", (meeting.source_url,)
         ).fetchone()
 
-    def mark_collected(self, meeting_id: int, status: str) -> None:
+    def mark_collected(self, meeting_id: int, status: str | None) -> None:
         self.db.execute(
             "UPDATE meeting SET collected_status = ?, collected_at = ? WHERE id = ?",
             (status, _now(), meeting_id),
