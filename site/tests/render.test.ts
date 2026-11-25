@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import { LOCALES } from '../src/i18n/index.ts';
 import { levelOf } from '../src/levels.ts';
 import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
@@ -264,6 +266,29 @@ describe('layout', () => {
     assert.doesNotMatch(page, /data-to-light="Ljust läge">Mörkt läge</);
     assert.match(page, /<script type="module" src="\/assets\/theme.js">/);
     assert.match(page, /classList.add\('night-mode'\)/);
+  });
+
+  it('has link preview tags with absolute URLs and the front page image in the page language', () => {
+    const page = renderLanding('sv');
+    assert.match(page, /<meta property="og:title" content="Hur röstar dina beslutsfattare\? · Vahti">/);
+    assert.match(page, /<meta property="og:url" content="https:\/\/havain.org\/sv\/">/);
+    assert.match(page, /<meta property="og:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    assert.match(page, /<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">/);
+    assert.match(page, /<meta property="og:locale" content="sv_FI">/);
+    assert.match(page, /<meta name="twitter:card" content="summary_large_image">/);
+    assert.match(page, /<meta name="twitter:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    const about = renderAbout('en', { counties: null, meetings: null, regions: new Set() });
+    assert.match(about, /<meta property="og:url" content="https:\/\/havain.org\/en\/about\/">/);
+  });
+
+  it('has a link preview image under WhatsApp’s size limit for every language', () => {
+    for (const l of LOCALES) {
+      const file = new URL(`../static/og/lander-${l}.png`, import.meta.url);
+      const png = readFileSync(file);
+      assert.ok(png.length < 300_000, `${l}: ${png.length} bytes`);
+      assert.equal(png.readUInt32BE(16), 1200, `${l}: width`);
+      assert.equal(png.readUInt32BE(20), 630, `${l}: height`);
+    }
   });
 });
 

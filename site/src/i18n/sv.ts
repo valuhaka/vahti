@@ -5,6 +5,7 @@ export const sv: Dictionary = {
   site: {
     name: 'Vahti',
     tagline: 'Hur beslutsfattarna röstar i riksdagen, välfärdsområdena och kommunerna',
+    previewAlt: 'Vahtis startsida: Hur röstar dina beslutsfattare? Riksdagen, välfärdsområden, kommuner, partier och ledamöter.',
   },
   nav: {
     menu: 'Meny',

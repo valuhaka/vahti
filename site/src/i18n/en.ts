@@ -5,6 +5,8 @@ export const en: Dictionary = {
   site: {
     name: 'Vahti',
     tagline: 'How decision-makers vote in Parliament, wellbeing services counties and municipalities',
+    previewAlt:
+      "Vahti's front page: How do your representatives vote? Parliament, wellbeing services counties, municipalities, parties and representatives.",
   },
   nav: {
     menu: 'Menu',
