@@ -1441,3 +1441,53 @@ h2 .count {
   object-fit: contain;
   align-self: center;
 }
+
+/* --- Seat figures on the Parties page (src/render/seat-figures.ts) --- */
+.seat-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px 40px;
+  align-items: start;
+  margin-bottom: 40px;
+}
+.seat-figures h2 { margin-top: 0; }
+.seat-figures .seat-legend { margin-bottom: 12px; }
+.seat-sources { font-size: 0.85rem; }
+.seat-figure { margin: 0; }
+.seat-figure svg { display: block; width: 100%; height: auto; }
+.seat-figure.counties svg { max-width: 520px; margin: 0 auto; }
+.seat-figure .seat { stroke: var(--page); stroke-width: 0.8; }
+.seat-figure .seat.empty { fill: none; stroke: var(--rule-strong); }
+.seat-figure a:hover .seat,
+.seat-figure a:focus .seat { stroke: var(--text); stroke-width: 1.6; }
+.seat-figure .county { fill: var(--rule); stroke: var(--rule-strong); stroke-width: 0.6; }
+.seat-figure .county.no-data { fill: none; }
+.seat-figure .county.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 2 2; }
+.seat-figure .block-bg { fill: var(--page); stroke: var(--rule-strong); stroke-width: 0.6; }
+.seat-figure .council-frame:hover .block-bg,
+.seat-figure .council-frame:focus .block-bg { stroke: var(--text); stroke-width: 1.2; }
+.seat-figure .council rect:not(.block-bg) { stroke: var(--page); stroke-width: 0.4; }
+.seat-figure .leader { stroke: var(--muted); stroke-width: 0.7; }
+.seat-figure .leader-dot { fill: var(--muted); }
+.seat-legend {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.9rem;
+}
+.seat-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.seat-legend .swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+@media (max-width: 900px) {
+  .seat-figures { grid-template-columns: minmax(0, 1fr); }
+  .seat-figures .seat-figure { order: 1; }
+  .seat-figures .seat-figure-text { order: 0; }
+}

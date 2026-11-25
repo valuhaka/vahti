@@ -290,6 +290,17 @@ export const fi = {
     groupNote: 'Eduskuntaryhmä, ei puolue. Tässä ovat äänet, jotka eduskunta on kirjannut tälle ryhmälle; jäsenten puolue näkyy heidän omalla sivullaan.',
     logo: 'Puolueen logo',
   },
+  seats: {
+    parliamentTitle: 'Eduskunnan istumajärjestys',
+    parliamentIntro: 'Kansanedustajat istuntosalin paikoillaan, puolueen värein. Puhemiehen paikka on keskellä edessä.',
+    countyTitle: 'Aluevaltuustot',
+    countyIntro: 'Jokainen ruutu on yksi aluevaltuutettu, ja jokainen ruuturyhmä on oman hyvinvointialueensa päällä. Helsinki ja Ahvenanmaa eivät kuulu hyvinvointialueisiin.',
+    countyEmpty: 'Harmailta alueilta ei ole vielä tuotu valtuutettuja.',
+    seat: 'paikka',
+    councillors: 'valtuutettua',
+    noParty: 'Puolue ei tiedossa',
+    sources: 'Lähteet: Eduskunnan avoin data (istumajärjestys), Tilastokeskus (aluerajat, CC BY 4.0) ja oikeusministeriö (aluevaalit 2025).',
+  },
   footer: {
     openData: 'Käytämme avointa dataa.',
     readMore: 'Lue lisää.',
