@@ -1,7 +1,7 @@
 """Shared types for platform adapters.
 
 Every publication platform gets one adapter implementing
-``list_meetings(org)`` and ``fetch_documents(meeting)`` (see vahti-stack.md,
+``list_meetings(org)`` and ``fetch_documents(meeting)`` (see docs/stack.md,
 section 3). Adding a body on a known platform is a config row, not code.
 """
 

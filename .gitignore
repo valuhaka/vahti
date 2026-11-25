@@ -1,15 +1,60 @@
+# Keep secrets, collected data and build output out of git. Data lives in
+# DATA_DIR (data/ by default) and the database; the site is built in CI.
+
+# Secrets: local settings, production connection strings, cloud logins
+.env
+.env.*
+!.env.supabase.example
+.dev.vars*
+.wrangler/
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+service-account*.json
+
+# Collected data: raw downloads, text store, local databases and dumps
+data/
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.dump
+*.sql.gz
+*.pgdump
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Python
 __pycache__/
 *.pyc
 .venv/
 *.egg-info/
+build/
 .pytest_cache/
 .ruff_cache/
-# Local raw store output
-data/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node and the site build (see also site/.gitignore)
+node_modules/
+site/dist/
+*.tsbuildinfo
+
+# Logs and scratch
+*.log
+tmp/
+.tmp/
+
+# Editors and OS
 .DS_Store
-# Cloudflare and local secrets
-.wrangler/
-.dev.vars*
-.env
-.env.*
-!.env.supabase.example
+Thumbs.db
+.idea/
+.vscode/
+*.swp

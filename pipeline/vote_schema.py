@@ -1,7 +1,7 @@
 """Build step 3: the vote output contract and the checks run on every vote.
 
 The contract is ``config/vote_output.schema.json``: an object with a
-``votes`` list, each vote shaped as in vahti-stack.md section 5. It is the
+``votes`` list, each vote shaped as in docs/stack.md section 5. It is the
 same file passed to the agent CLI (``codex exec --output-schema``), so what
 the model is asked for and what is accepted cannot drift apart.
 

@@ -1,7 +1,7 @@
 /**
  * Read-only SQL access to the pipeline's store.
  *
- * Today the pipeline writes SQLite (`data/vahti.sqlite`); per vahti-stack.md
+ * Today the pipeline writes SQLite (`data/vahti.sqlite`); per docs/stack.md
  * it moves to Postgres (Supabase) later. Queries are written once, with `?`
  * placeholders, in the SQL subset both engines accept; each driver adapts
  * them. Pages only ever go through `queries.ts`.
