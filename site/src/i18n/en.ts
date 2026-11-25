@@ -53,7 +53,6 @@ export const en: Dictionary = {
     authorHeading: 'Author',
     author: 'Vahti is made by Luka Ainias.',
     contact: 'Feedback, corrections and ideas are welcome: luka [at] havain [dot] org.',
-    dataHeading: 'Data',
     rankingHeading: 'Interest',
     rankingIntro:
       'The vote tables are ordered by interest. It is a simple score from 0 to 100 that brings up the votes where something was really at stake. It is made of three parts:',
