@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Vahti vote extraction output",
-  "description": "Every vote recorded in one agenda item (vahti-stack.md section 5). Strict-mode compatible: every property is required and nullable values use a null type.",
+  "description": "Every vote recorded in one agenda item (docs/stack.md section 5). Strict-mode compatible: every property is required and nullable values use a null type.",
   "type": "object",
   "additionalProperties": false,
   "required": ["votes"],

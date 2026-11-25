@@ -1,4 +1,4 @@
-/** Row shapes the site reads. Columns follow vahti-stack.md, section 4. */
+/** Row shapes the site reads. Columns follow docs/stack.md, section 4. */
 
 export interface Overview {
   organisations: number;

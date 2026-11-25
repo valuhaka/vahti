@@ -1,21 +1,38 @@
 # Vahti
 
-Collects municipal and wellbeing-county meeting documents so that
-representatives' votes can be extracted and published. See
-[docs/plan.md](docs/plan.md) for the implementation plan and progress,
-[docs/deploy.md](docs/deploy.md) for hosting on Supabase and Cloudflare,
-[vahti-stack.md](vahti-stack.md) for the target design and
-[vahti-budget.md](vahti-budget.md) for the budget.
+How do your representatives vote? Vahti collects the votes of Eduskunta, the
+wellbeing-county councils and (later) the municipal councils, and publishes
+them at **[havain.org](https://havain.org)** in Finnish, Swedish and English:
+every vote with its counts and named ballots, linked to the source minutes,
+with pages per representative and per party.
 
-Built so far: build step 1 (adapters and the raw store), build step 2 (text
-extraction, splitting into agenda items, and the vote filter), and three
-sources ("regions"):
+<a href="https://havain.org/parliament/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/parliament-dark.png">
+    <img alt="havain.org: the Eduskunta page, with the most interesting of its votes" src="docs/images/parliament.png">
+  </picture>
+</a>
+
+The pipeline (Python, in `pipeline/`) downloads meeting documents and
+Eduskunta's open data, extracts the text, finds the agenda items with votes,
+reads the votes out with an LLM agent CLI, and links the ballots to people.
+The site (TypeScript, in `site/`) is built from the database into static
+pages and served by Cloudflare; the database is Postgres on Supabase.
+
+More in `docs/`: [plan.md](docs/plan.md) (progress and decisions),
+[deploy.md](docs/deploy.md) (hosting on Supabase and Cloudflare),
+[storage.md](docs/storage.md) (how the database is kept small),
+[stack.md](docs/stack.md) (the target design) and
+[budget.md](docs/budget.md) (the budget). The site has its own
+[site/README.md](site/README.md).
+
+The sources:
 
 | Source id | Region | How |
 |---|---|---|
 | `pirha-aluevaltuusto` | Pirkanmaan hyvinvointialue, aluevaltuusto | CloudNC documents, then step 2 |
 | `luvn-aluevaltuusto` | Länsi-Uudenmaan hyvinvointialue (LUVN), aluevaltuusto | Dynasty 10 documents, then step 2 |
-| `<county>-aluevaltuusto` | The other 19 wellbeing-county councils (`make sources`) | CloudNC, Dynasty 10 or Tweb documents; Etelä-Karjala listed but not collected yet |
+| `<county>-aluevaltuusto` | The other wellbeing-county councils (`make sources`) | CloudNC or Dynasty 10 documents; five on Tweb or M-Files sites are listed but not collected yet |
 | `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
 ## Quick start
@@ -33,8 +50,9 @@ make pipeline    # collect what is new, process it, extract votes, into the data
 `make pipeline` is the one command that brings the database up to date. It
 collects every meeting of every enabled source that is not stored yet,
 extracts the text, splits it into agenda items, flags possible votes, sends
-the new candidates to the step 3 backend (Codex by default) and prints
-`make status`. Each stage skips what is already done, so running it again
+the new candidates to the step 3 backend (Codex by default), links the
+ballots to people (fetching the Eduskunta roster) and prints `make status`.
+Each stage skips what is already done, so running it again
 only does the new work. It writes to `VAHTI_DATABASE_URL`: Supabase when
 that is the Supabase connection string, the local Postgres after
 `make init`, or `data/vahti.sqlite` when it is unset. Options:
@@ -82,7 +100,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make collect history` | Every meeting the sites list, all years, not just the current term |
 | `make collect counties` | Every wellbeing-county council with an adapter |
 | `make smoke` / `make smoke counties` | Live check of `SOURCE` (else every source) / of every council: list the meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
-| `make people` | List representatives; `make people update` links ballots to people offline, `make people eduskunta` fetches the MP roster (`make pipeline` runs it), `make people aluevaalit` takes county councillors and their parties from the 2025 county election results (once; minutes seldom print a party) |
+| `make people` | List representatives (`ARGS="--org pirha --q virtanen"`); `make people update` links ballots to people offline, `make people eduskunta` fetches the MP roster (`make pipeline` runs it; `make people eduskunta all` for every MP since 1907), `make people aluevaalit` takes county councillors and their parties from the 2025 county election results (once; minutes seldom print a party), `make people show WHO=<slug>` prints everything stored about one person |
 | `make process` | Step 2: extract, split and filter, offline |
 | `make process text` | Text from new documents only (`ARGS="--redo error"` retries failures) |
 | `make process ocr` | Retry `needs_ocr` documents with local Tesseract |
@@ -93,11 +111,14 @@ also a target with dashes (`make site-dev`), and the older names
 | `make votes extract` | Step 3: extract votes from flagged items (`LIMIT=5`) |
 | `make votes explain ITEM=<url>` | Everything stored for one item, to find where a vote was lost |
 | `make votes` / `make votes review` | List extracted votes / only those that failed a check |
-| `make gym` / `make gym export N=20` | Score vote extraction against human-read cases / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
+| `make gym` / `make gym stored` / `list` / `check` / `export N=20` | Score vote extraction against human-read cases / score what the database holds / list the cases / check the case files / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
 | `make db up` / `make db up native` / `make db down` | Local Postgres in Docker / from Homebrew / stop it |
-| `make db migrate` / `make db import` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `make db migrate` / `make db import` / `make db import replace` / `make db push` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `make db size` / `make db repack` | How storage splits across tables / move page text out and compress item text, once (see [docs/storage.md](docs/storage.md)) |
+| `make prod <command>` | Run one command against Supabase with `.env.supabase`: `make prod db migrate`, `make prod pipeline`, `make prod db size` |
 | `make site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |
-| `make site deploy` / `make site publish` | Deploy the site from this machine / in GitHub Actions |
+| `make site images` | Download the front page's Wikimedia Commons images into `site/static/lander/` |
+| `make site deploy` / `make site publish` | Deploy the site from this machine / rebuild and deploy it in GitHub Actions |
 | `make setup` / `make test` / `make lint` / `make format` / `make check` | uv sync; offline tests; ruff; ruff fixes; lint and test as CI does |
 | `make clean` / `make clean-data` | Remove caches (keeps data) / delete `DATA_DIR` after asking |
 
@@ -158,14 +179,15 @@ version appears; both versions are kept.
 ### Where the output lands
 
 ```
-data/
+data/                       git-ignored, like every database file
   raw/pirha/<sha256>.pdf    minutes and attachments
   raw/pirha/<sha256>.html   meeting pages and agenda-item (§) pages
-  vahti.sqlite              index of what was fetched
+  text.sqlite               extracted page text (step 2), rebuilt from raw/
+  vahti.sqlite              the database, when VAHTI_DATABASE_URL is unset
 ```
 
-`vahti.sqlite` has the `organisation`, `body`, `meeting`, `document` and
-`run_log` tables from the stack doc's schema. Each `document` row points at
+The database (Postgres, or `vahti.sqlite`) has the `organisation`, `body`, `meeting`, `document` and
+`run_log` tables from the stack doc's schema ([docs/stack.md](docs/stack.md)). Each `document` row points at
 its file through `r2_key` (the path under `data/`) and has `extracted_at` set
 to NULL, which is the queue for step 2. To look inside:
 
@@ -272,7 +294,7 @@ collected, what text was extracted (and whether the raw HTML had vote
 wording the text lost), the attachments and whether they need OCR, the
 filter result, and the extraction status.
 
-Each call is cached in `vahti.sqlite`, and an item whose text hasn't changed
+Each reply is cached in the database (`llm_cache`), and an item whose text hasn't changed
 is skipped, so a re-run only sends new or changed items. Failed calls are
 retried with `ARGS="--redo error --redo invalid_output"`; `ARGS=--force`
 re-runs everything (cached replies are still reused). Long items such as
@@ -338,6 +360,7 @@ served by Cloudflare. [docs/deploy.md](docs/deploy.md) has the setup steps.
 Day to day: `make site publish` rebuilds and deploys after a data update,
 `make site deploy` does the same from your own machine, and
 `make db site role` creates the read-only database login the build uses.
+`make prod db size` shows how much of Supabase's 500 MB free plan is used.
 
 ## Tooling
 
@@ -356,14 +379,17 @@ pipeline/
   adapters/dynasty.py   Dynasty 10 "tietopalvelu" adapter (e.g. LUVN)
   adapters/tweb.py      Tweb (Triplan) adapter (e.g. Etelä-Pohjanmaa); unverified
   smoke.py              vahti-smoke: live check of each source, no writes
+  doctor.py, status.py  make doctor (what is missing) and make status
   eduskunta.py          Eduskunta open data import (votes, no documents)
   votes.py              vote and ballot records shared by every source
   http.py               robots.txt, 1 request/second per host, User-Agent
   raw_store.py          sha256-keyed file store + the Index (database writes)
   db.py                 Postgres or SQLite connection, migrations, dialect helpers
-  db_cli.py             vahti-db: migrate, import a vahti.sqlite into Postgres
+  db_cli.py             vahti-db: migrate, import, push, size, repack, site-role
   backfill.py           command line entry point (step 1)
   extract_text.py       HTML/PDF/DOCX -> text per page (step 2)
+  text_store.py         page text in data/text.sqlite, outside the database
+  item_text.py          zlib-compressed agenda item text
   split_items.py        one agenda_item per § (step 2)
   filter_votes.py       keyword filter for votes (step 2)
   process.py            vahti-process command for step 2
@@ -371,12 +397,24 @@ pipeline/
   llm_backends.py       codex / claude / command / rules backends (step 3)
   vote_schema.py        output contract checks: counts, names, verbatim quote
   votes_cli.py          vahti-votes command for step 3
+  explain.py            make votes explain: everything stored for one item
+  rosters.py            named ballots packed as a roster + 2 bits per voter
+  people.py, people_cli.py  vahti-people: one identity per representative
+  elections.py          county councillors' parties from the 2025 election
+  gym.py, gym_cli.py    vahti-gym: score extraction against eval/gym/cases
   config/vote_output.schema.json  JSON schema the model must answer in
   config/sources.yaml   one row per body
 supabase/migrations/    Postgres schema (Supabase CLI layout)
+scripts/                init.sh, local-db.sh and prod.sh behind make; storage_model.py
 tests/                  offline tests with fixtures; test_postgres.py needs a server
-site/                   static site: landing page, fi/sv/en dictionaries, SQL data layer
+eval/gym/               human-read vote extraction cases
+site/                   the static site (see site/README.md)
+docs/                   plan, deploy, storage, stack, budget, audits; images/ for this README
+.github/workflows/      tests, site check, daily pipeline, deploy
 ```
+
+Nothing collected goes in git: `data/`, database files, `.env*` (except
+`.env.supabase.example`), `site/dist` and `node_modules` are ignored.
 
 Adding another body on a CloudNC, Dynasty or Tweb site is a new row in
 `pipeline/config/sources.yaml`. If you don't know the body's id, leave it

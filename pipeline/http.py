@@ -1,6 +1,6 @@
 """Polite HTTP client shared by all adapters.
 
-Rules from vahti-stack.md, section 3:
+Rules from docs/stack.md, section 3:
 - respect robots.txt,
 - at most 1 request per second per host,
 - identify the bot with a contact address in the User-Agent.

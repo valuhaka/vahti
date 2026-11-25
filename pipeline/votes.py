@@ -2,7 +2,7 @@
 
 The shape follows Eduskunta's open data (one ``SaliDBAanestys`` row per vote,
 one ``SaliDBAanestysEdustaja`` row per member) and the LLM output contract in
-vahti-stack.md section 5, so structured imports and LLM extraction write the
+docs/stack.md section 5, so structured imports and LLM extraction write the
 same ``vote`` rows and named ballots (packed into rosters, see
 ``pipeline/rosters.py``; read them through the ``ballot`` view).
 

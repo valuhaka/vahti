@@ -1,6 +1,6 @@
 # Vahti implementation plan
 
-The build order from [vahti-stack.md](../vahti-stack.md), kept up to date as
+The build order from [docs/stack.md](stack.md), kept up to date as
 steps land. The stack doc describes the target design; this file says what is
 built, what was decided on the way, and what comes next.
 

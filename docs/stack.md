@@ -1,7 +1,7 @@
 # Vahti (working title): stack and implementation
 
 This is the target design. For progress and the current, local-first setup see
-[docs/plan.md](docs/plan.md).
+[docs/plan.md](plan.md).
 
 Goal: a public site showing how each municipal and wellbeing-county representative voted, with links to the source minutes, contact details, and comparison between representatives and parties.
 
@@ -148,7 +148,7 @@ eval/labelled_votes.jsonl
 ## 8. Build order
 
 The step-by-step plan, with what is done and the decisions made on the way, is in
-[docs/plan.md](docs/plan.md).
+[docs/plan.md](plan.md).
 
 ## 9. Open items before launch
 
