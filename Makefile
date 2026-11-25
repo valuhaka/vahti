@@ -119,7 +119,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         process process-text process-ocr process-split process-filter \
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
         people people-update people-eduskunta people-eduskunta-all people-aluevaalit people-show \
-        gym gym-run gym-stored gym-list gym-check gym-export \
+        gym gym-run gym-stored gym-list gym-check gym-export gym-label \
         db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role db-size db-repack prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
@@ -276,6 +276,9 @@ gym-check: ## Check that every case file is well formed
 
 gym-export: ## Draft cases from the database for a person to read: N=20 or ITEM="<id or URL>"
 	$(GYM) export $(if $(N),--sample $(N)) $(ITEM) $(ARGS)
+
+gym-label: ## Label cases in the browser: a local page at http://127.0.0.1:8765 (PORT=...)
+	$(GYM) label $(if $(PORT),--port $(PORT)) $(ARGS)
 
 ##@ Database
 
