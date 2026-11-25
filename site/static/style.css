@@ -174,8 +174,8 @@ a:hover {
 }
 
 /*
- * Header: the bulldog and the name, "About", then the languages and the
- * day / night toggle on the right. The levels, representatives and parties
+ * Header: the bulldog and the name on the left; "About", the languages and
+ * the day / night toggle on the right. The levels, representatives and parties
  * are in the menu only on narrow screens (src/client/menu.ts); on wide ones
  * the front page cards and the breadcrumbs lead to them.
  */
@@ -256,9 +256,13 @@ a:hover {
   text-underline-offset: 6px;
 }
 
+/* "About" and the languages together on the right. */
+.main-nav > ul:first-child {
+  margin-left: auto;
+}
+
 .main-nav .languages {
   gap: 10px;
-  margin-left: auto;
   font-size: 15px;
 }
 
@@ -1300,23 +1304,166 @@ summary:hover {
   text-align: left;
 }
 
-.vote .party-tally,
+.vote .ballot-groups,
 .vote .ballot-table {
   font-size: 16px;
 }
 
-.vote .party-tally th,
-.vote .party-tally td,
+.vote .ballot-groups th,
+.vote .ballot-groups td,
 .vote .ballot-table th,
 .vote .ballot-table td {
   padding: 6px 16px 6px 0;
 }
 
-.vote .party-tally,
+.vote .ballot-groups,
 .vote .ballot-table {
   width: auto;
   min-width: min(100%, 480px);
   margin-bottom: 8px;
+}
+
+/*
+ * The ballots by party, each party opening to its members, and the button
+ * that swaps in every member in one list (src/client/ballots.ts).
+ */
+/* As wide as its table, so the button ends where the table does. */
+.ballots {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.ballots-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0 4px;
+}
+
+/* The list's caption repeats the line above it; the card still has its title. */
+.ballots .ballot-table caption {
+  display: none;
+}
+
+.ballot-groups .party-short {
+  display: none;
+}
+
+.ballots-caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.ballots-mode {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--page);
+  color: var(--link);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ballots-mode:hover {
+  border-color: var(--link);
+  color: var(--link-hover);
+}
+
+.ballots-mode[hidden] {
+  display: none;
+}
+
+.js .ballots-view[data-view='members'],
+.js .ballots.show-members .ballots-view[data-view='parties'] {
+  display: none;
+}
+
+.js .ballots.show-members .ballots-view[data-view='members'] {
+  display: block;
+}
+
+.ballot-groups {
+  min-width: min(100%, 560px);
+}
+
+.ballot-groups tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.js .ballot-groups tr.group-head {
+  cursor: pointer;
+}
+
+.js .ballot-groups tr.group-head:hover .group-toggle {
+  color: var(--text);
+}
+
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px 4px -4px -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.group-toggle[hidden] {
+  display: none;
+}
+
+.group-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+tr.is-open .group-toggle svg {
+  transform: rotate(90deg);
+}
+
+.group-size {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.js .ballot-groups tr.group-member {
+  display: none;
+}
+
+.js .ballot-groups tr.group-member.is-shown {
+  display: table-row;
+}
+
+.ballot-groups tr.group-member td {
+  font-size: 15px;
+}
+
+.ballot-groups tr.group-member td:first-child {
+  padding-left: 24px;
+}
+
+.ballot-groups td.mark {
+  color: var(--muted);
+}
+
+.ballot-groups tr.dissent td.mark,
+.ballot-groups .against {
+  color: var(--warn);
+}
+
+.ballot-groups .against {
+  font-size: 13px;
 }
 
 /* A long roll call (Eduskunta: 200 rows) scrolls inside the vote, under a fixed header. */
@@ -1572,7 +1719,7 @@ details.more section {
     display: list-item;
   }
 
-  .main-nav .languages {
+  .main-nav > ul:first-child {
     margin-left: 0;
   }
 
@@ -1928,4 +2075,28 @@ h2 .count {
   .seat-figures { grid-template-columns: minmax(0, 1fr); }
   .seat-figures .seat-figure { order: 1; }
   .seat-figures .seat-figure-text { order: 0; }
+}
+
+/* A vote's ballots by party on a phone: abbreviations, tighter columns. */
+@media (max-width: 720px) {
+  .ballot-groups .party-full {
+    display: none;
+  }
+
+  .ballot-groups .party-short {
+    display: inline;
+  }
+
+  .vote .ballot-groups th,
+  .vote .ballot-groups td {
+    padding-right: 10px;
+  }
+
+  .ballot-groups {
+    min-width: 0;
+  }
+
+  .ballot-groups tr.group-member td:first-child {
+    padding-left: 20px;
+  }
 }

@@ -281,6 +281,10 @@ export const en: Dictionary = {
     against: 'Against party',
     againstMark: 'against',
     byParty: 'By party',
+    allMembers: 'Show all members',
+    groupByParty: 'Show by party',
+    partyMembers: "Show the party's members",
+    noParty: 'No party',
   },
   party: {
     indexTitle: 'Parties',
