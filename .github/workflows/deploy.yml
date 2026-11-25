@@ -71,6 +71,9 @@ jobs:
           VAHTI_DATABASE_URL: ${{ secrets.VAHTI_SITE_DATABASE_URL }}
           # Fail rather than publish the empty state over the live site.
           VAHTI_REQUIRE_DATA: "1"
+          # The build holds every published row in memory: about 6 GB on an
+          # 8x model (docs/storage.md). The runner has 16 GB.
+          NODE_OPTIONS: --max-old-space-size=12288
         run: |
           npm ci
           npm run build

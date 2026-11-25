@@ -70,7 +70,7 @@ limits and the November 2025 cache change).
 | Raw file archive | R2 free 10 GB, then $0.015 per GB-month | local and Actions | 262 GB | No (keep it on your machine) | Optional: R2 for about $4 a month, a decision for you |
 | Worker requests | Free 100,000 a day; Paid 10 million a month | none | only page views of rendered pages count; static files are free | Not now | Watch it; Workers Paid ($5 a month) when traffic or crawlers near it |
 | Worker CPU per request | Free 10 ms | none | about 1 ms per council page (measured); big pages stay static | No | Pages over 600 rows are written as files |
-| Site build time and memory | Actions runner 16 GB, deploy timeout 20 minutes | 36 s, 0.9 GB (model) | see below | No, with the change | Rendering 140,000 pages is gone; the build writes JSON |
+| Site build time and memory | Actions runner 16 GB, deploy timeout 20 minutes | 36 s, 0.9 GB (model) | 8x model: 6 minutes, 5.8 GB | No, with the change | Pages in shards are not rendered at build; the deploy allows Node 12 GB |
 | Step 3 (LLM) | Codex on your machine | 132 replies | **22,700** vote candidates | Slow, not blocked | Weeks of runs through Codex, or a paid API; a decision for later |
 | Worker script size | 64 MiB | | 77 KiB | No | |
 | `ballot` rows | none (packed) | 565,000 | 1.9 million ballots in about 110 MB with rosters | No | Packing (above) already did it |
@@ -103,6 +103,14 @@ page takes 0.5 ms (at most 2.5 ms), an Eduskunta session 4 to 7 ms; parsing
 a shard of 8 county meetings (1.2 MB) about 1.5 ms. The model now builds
 1,507 files instead of 2,599. At the goal: about 8,400 files, growing by
 about 750 a year, so the free plan's 20,000 lasts until well past 2035.
+
+A stress test: the storage model at 8 times production's old counts (6,640
+meetings, 196,000 agenda items, 6.1 million ballots: more ballots and
+Eduskunta sessions than the goal, fewer items) built in 6 minutes with a
+peak of 5.8 GB, to 11,322 files (10,900 of them static Eduskunta session
+pages, 8 times the real number). The SQLite dump came to 102 MB and was
+split into four parts. The deploy workflow now lets Node use 12 GB of the
+runner's 16.
 
 `npm run serve` and `npm run dev` use the same Worker code, so local
 preview matches production. The build log prints the number of static
