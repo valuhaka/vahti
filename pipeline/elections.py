@@ -287,7 +287,7 @@ def load_results(data_dir: Path, contact: str | None) -> bytes:
     except Exception as e:
         raise SystemExit(
             f"Could not fetch {RESULTS_URL} ({e}). Download it in a browser and put it at"
-            f" {path}, or pass it with ARGS=\"--file <path>\"."
+            f' {path}, or pass it with ARGS="--file <path>".'
         ) from e
     parse_results(data)  # fails loudly on an error page before it is kept
     path.parent.mkdir(parents=True, exist_ok=True)
