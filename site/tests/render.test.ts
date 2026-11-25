@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import { LOCALES } from '../src/i18n/index.ts';
 import { levelOf } from '../src/levels.ts';
 import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
@@ -232,9 +234,19 @@ describe('meetings', () => {
     assert.doesNotMatch(item, /class="dissent"/);
     // Built in choice order: yes before no.
     assert.ok(item.indexOf('Virtanen Matti</a>') < item.indexOf('Nieminen Pekka'));
-    // How each party voted.
-    assert.match(item, /<caption>Puolueittain<\/caption>/);
-    assert.match(item, /<td><a href="\/party\/kok\/">Kansallinen Kokoomus<\/a><\/td><td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
+    // How each party voted, in the same block: parties largest first, each
+    // followed by its members, the ballots with no party last; a button
+    // swaps in the list above.
+    assert.match(item, /<div class="ballots" data-ballots>/);
+    assert.match(item, /<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="Näytä kaikki edustajat" data-grouped="Näytä puolueittain">Näytä kaikki edustajat<\/button>/);
+    assert.match(item, /<table class="sortable grouped ballot-groups">/);
+    assert.match(item, /<a href="\/party\/kok\/"><span class="party-full">Kansallinen Kokoomus<\/span><abbr class="party-short" title="Kansallinen Kokoomus">KOK<\/abbr><\/a> <span class="group-size">\(2\)<\/span><\/th>\n<td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
+    const grouped = item.slice(item.indexOf('ballot-groups'), item.indexOf('data-view="members"'));
+    const order = ['Kansallinen Kokoomus', 'Virtanen Matti', 'Nieminen Pekka', '>sd <span class="group-size">', 'Salo Aino', 'Ei puoluetta', 'Korhonen &lt;Liisa&gt;'];
+    const at = order.map((s) => grouped.indexOf(s));
+    assert.ok(at.every((n, i) => n > 0 && (i === 0 || n > at[i - 1]!)), `grouped order: ${at.join(', ')}`);
+    // A member's row marks their vote's column.
+    assert.match(grouped, /<tr class="group-member" data-group="g1-0">\n<td data-sort="Nieminen Pekka">Nieminen Pekka<\/td>\n<td class="num" data-sort="0"><\/td><td class="num mark" data-sort="1"><span aria-hidden="true">●<\/span><span class="sr-only">Ei<\/span><\/td>/);
     assert.match(page, /table-sort\.js/);
     // A found vote replaces the keyword flag.
     assert.doesNotMatch(item, /Mahdollinen äänestys/);
@@ -264,6 +276,29 @@ describe('layout', () => {
     assert.doesNotMatch(page, /data-to-light="Ljust läge">Mörkt läge</);
     assert.match(page, /<script type="module" src="\/assets\/theme.js">/);
     assert.match(page, /classList.add\('night-mode'\)/);
+  });
+
+  it('has link preview tags with absolute URLs and the front page image in the page language', () => {
+    const page = renderLanding('sv');
+    assert.match(page, /<meta property="og:title" content="Hur röstar dina beslutsfattare\? · Vahti">/);
+    assert.match(page, /<meta property="og:url" content="https:\/\/havain.org\/sv\/">/);
+    assert.match(page, /<meta property="og:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    assert.match(page, /<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">/);
+    assert.match(page, /<meta property="og:locale" content="sv_FI">/);
+    assert.match(page, /<meta name="twitter:card" content="summary_large_image">/);
+    assert.match(page, /<meta name="twitter:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    const about = renderAbout('en', { counties: null, meetings: null, regions: new Set() });
+    assert.match(about, /<meta property="og:url" content="https:\/\/havain.org\/en\/about\/">/);
+  });
+
+  it('has a link preview image under WhatsApp’s size limit for every language', () => {
+    for (const l of LOCALES) {
+      const file = new URL(`../static/og/lander-${l}.png`, import.meta.url);
+      const png = readFileSync(file);
+      assert.ok(png.length < 300_000, `${l}: ${png.length} bytes`);
+      assert.equal(png.readUInt32BE(16), 1200, `${l}: width`);
+      assert.equal(png.readUInt32BE(20), 630, `${l}: height`);
+    }
   });
 });
 

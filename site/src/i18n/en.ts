@@ -5,6 +5,8 @@ export const en: Dictionary = {
   site: {
     name: 'Vahti',
     tagline: 'How decision-makers vote in Parliament, wellbeing services counties and municipalities',
+    previewAlt:
+      "Vahti's front page: How do your representatives vote? Parliament, wellbeing services counties, municipalities, parties and representatives.",
   },
   nav: {
     menu: 'Menu',
@@ -281,6 +283,10 @@ export const en: Dictionary = {
     against: 'Against party',
     againstMark: 'against',
     byParty: 'By party',
+    allMembers: 'Show all members',
+    groupByParty: 'Show by party',
+    partyMembers: "Show the party's members",
+    noParty: 'No party',
   },
   party: {
     indexTitle: 'Parties',

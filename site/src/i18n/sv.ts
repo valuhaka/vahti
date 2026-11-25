@@ -5,6 +5,7 @@ export const sv: Dictionary = {
   site: {
     name: 'Vahti',
     tagline: 'Hur beslutsfattarna röstar i riksdagen, välfärdsområdena och kommunerna',
+    previewAlt: 'Vahtis startsida: Hur röstar dina beslutsfattare? Riksdagen, välfärdsområden, kommuner, partier och ledamöter.',
   },
   nav: {
     menu: 'Meny',
@@ -281,6 +282,10 @@ export const sv: Dictionary = {
     against: 'Avviker från partiet',
     againstMark: 'avviker',
     byParty: 'Per parti',
+    allMembers: 'Visa alla ledamöter',
+    groupByParty: 'Visa per parti',
+    partyMembers: 'Visa partiets ledamöter',
+    noParty: 'Inget parti',
   },
   party: {
     indexTitle: 'Partier',

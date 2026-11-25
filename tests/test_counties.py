@@ -57,6 +57,7 @@ def test_disabled_sources_are_not_collected(capsys):
     assert set(disabled) == {
         "eksote-aluevaltuusto",
         "varha-aluevaltuusto",
+        "paijatha-aluevaltuusto",
         "kymenhva-aluevaltuusto",
         "hyvaep-aluevaltuusto",
         "lapha-aluevaltuusto",
@@ -170,3 +171,48 @@ def test_smoke_main_exit_status(capsys):
         code = smoke.main(["--contact", "bot@example.org", "luvn-aluevaltuusto"])
     assert code == 1
     assert "Failed: b" in capsys.readouterr().out
+
+
+def _robots_blocked(request):
+    if request.url.path == "/robots.txt":
+        return httpx.Response(200, text="User-agent: *\nDisallow: /\n")
+    raise AssertionError(f"fetched a disallowed page: {request.url}")
+
+
+def test_tweb_robots_disallow_is_one_short_reason():
+    # Päijät-Häme's Tweb host has 'Disallow: /' (November 2026): every list
+    # page is refused, so the adapter says that once, not four times.
+    from pipeline.http import RobotsDisallowed
+
+    paijatha = load_sources()["paijatha-aluevaltuusto"]
+    with client_for(_robots_blocked) as client, pytest.raises(RobotsDisallowed) as err:
+        ADAPTERS["tweb"](client).body_urls(paijatha)
+    assert err.value.rule == "Disallow: /"
+
+
+def test_backfill_logs_robots_disallow_as_a_short_warning(tmp_path, caplog):
+    from pipeline import backfill
+
+    cfg = tmp_path / "sources.yaml"
+    cfg.write_text(
+        "sources:\n  - id: blocked\n    org: blocked\n    org_name_fi: X\n"
+        "    org_kind: county\n    platform: tweb\n    base_url: https://tweb.example.org\n"
+        "    body_name_fi: Aluevaltuusto\n    body_kind: council\n",
+        "utf-8",
+    )
+    real = backfill.PoliteClient
+    transport = httpx.MockTransport(_robots_blocked)
+    with mock.patch.object(
+        backfill,
+        "PoliteClient",
+        lambda contact: real(contact, transport=transport, sleep=lambda s: None),
+    ):
+        code = backfill.main(
+            ["--contact", "bot@example.org", "--data-dir", str(tmp_path), "--config", str(cfg)]
+        )
+    assert code == 1
+    [rec] = [r for r in caplog.records if r.name == "vahti.backfill" and r.levelname != "INFO"]
+    assert rec.levelname == "WARNING"
+    assert rec.getMessage() == (
+        "blocked: skipped, robots.txt on tweb.example.org disallows VahtiBot (Disallow: /)"
+    )

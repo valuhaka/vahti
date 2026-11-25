@@ -157,7 +157,10 @@ sources:
   # hyvinvointiyhtymä host), linked from
   # paijatha.fi/tietoa-meista/paatoksenteko/aluevaltuusto/ in November 2026.
   # The links there use /ktwebscr/ without /ktwebbin/dbisa.dll/; the adapter
-  # tries both.
+  # tries both. Off since November 2026: robots.txt on the Tweb host has
+  # 'Disallow: /' for every crawler. paijatha.fi itself allows crawlers but
+  # only links to the Tweb pages and does not post the minutes as files, so
+  # there is no other source. Re-enable if the county allows VahtiBot.
   - id: paijatha-aluevaltuusto
     org: paijatha
     org_name_fi: Päijät-Hämeen hyvinvointialue
@@ -169,6 +172,8 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     since: 2022-03-01
+    enabled: false
+    note: robots.txt on phhyky-julkaisu.tweb.fi disallows every crawler
 
   # Kymenlaakso. Tweb, self-hosted on port 8443.
   # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so

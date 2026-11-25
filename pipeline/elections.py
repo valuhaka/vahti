@@ -281,13 +281,19 @@ def load_results(data_dir: Path, contact: str | None) -> bytes:
         return path.read_bytes()
     from .http import PoliteClient
 
+    by_hand = (
+        f"download {RESULTS_URL} in a browser and save it as {path.resolve()},"
+        " then run the same command again"
+    )
+    print(f"Fetching {RESULTS_URL} (if this stalls, {by_hand})", flush=True)
     try:
-        with PoliteClient(contact) as client:
+        # One retry and a short timeout: if vaalit.fi does not answer this
+        # client, say so in a minute rather than after many.
+        with PoliteClient(contact, timeout=30.0, max_retries=1) as client:
             data = fetch_results(client)
     except Exception as e:
         raise SystemExit(
-            f"Could not fetch {RESULTS_URL} ({e}). Download it in a browser and put it at"
-            f' {path}, or pass it with ARGS="--file <path>".'
+            f"Could not fetch the county election results ({e}). Instead, {by_hand}."
         ) from e
     parse_results(data)  # fails loudly on an error page before it is kept
     path.parent.mkdir(parents=True, exist_ok=True)

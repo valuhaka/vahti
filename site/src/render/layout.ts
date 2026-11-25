@@ -123,9 +123,11 @@ interface LayoutProps {
 
 /**
  * Applies the saved or system theme before the first paint, so night mode
- * does not flash white. The toggle button is wired by src/client/theme.ts.
+ * does not flash white, and marks the page as having JavaScript (the `js`
+ * class), so what scripts fold is folded from the start. The toggle button is wired by src/client/theme.ts.
  */
 const THEME_BOOT = raw(`<script>
+document.documentElement.classList.add('js');
 try {
   var t = localStorage.getItem('vahti-theme');
   if (t === 'night' || (t === null && matchMedia('(prefers-color-scheme: dark)').matches))
@@ -135,6 +137,50 @@ try {
 
 /** The source code, linked from the footer and the About page. */
 export const REPOSITORY = 'https://github.com/valuhaka/vahti';
+
+/**
+ * Where the site is served. Link previews (Open Graph, Twitter cards) need
+ * absolute URLs: WhatsApp, LinkedIn and the rest do not resolve relative ones.
+ */
+export const SITE_ORIGIN = 'https://havain.org';
+
+/**
+ * The link preview image per language: a 1200×630 screenshot of the front
+ * page, kept small (well under WhatsApp's ~300 KB) in static/og/. See the
+ * site README for how to make it again.
+ */
+export function previewImage(locale: Locale): string {
+  return `${SITE_ORIGIN}/assets/og/lander-${locale}.png`;
+}
+
+/** Open Graph locales (language_TERRITORY). */
+const OG_LOCALES: Record<Locale, string> = { fi: 'fi_FI', sv: 'sv_FI', en: 'en_GB' };
+
+/**
+ * Open Graph and Twitter card tags, so a shared link shows the page's title,
+ * the site's tagline and a picture of the front page.
+ */
+function socialMeta(locale: Locale, title: string, path: string): SafeHtml {
+  const t = getDictionary(locale).site;
+  const image = previewImage(locale);
+  return html`<meta property="og:type" content="website">
+<meta property="og:site_name" content="${t.name}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${t.tagline}">
+<meta property="og:url" content="${SITE_ORIGIN}${path}">
+<meta property="og:locale" content="${OG_LOCALES[locale]}">
+${LOCALES.filter((l) => l !== locale).map((l) => html`<meta property="og:locale:alternate" content="${OG_LOCALES[l]}">\n`)}<meta property="og:image" content="${image}">
+<meta property="og:image:secure_url" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${t.previewAlt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${t.tagline}">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${t.previewAlt}">`;
+}
 
 /** The GitHub mark (Octicons mark-github, MIT), drawn in the text colour. */
 const GITHUB_MARK = raw(
@@ -203,6 +249,7 @@ export function layout({
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${t.site.tagline}">
 <title>${title} · ${t.site.name}</title>
+${socialMeta(locale, `${title} · ${t.site.name}`, pathFor(locale))}
 ${THEME_BOOT}
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">

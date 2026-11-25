@@ -730,3 +730,34 @@ def test_vote_extraction_names_the_person_from_the_members_list(tmp_path):
     assert v["ballots"][0]["person"] is None
     assert problems == ["unknown_person: X"]
     index.close()
+
+
+def test_election_results_that_cannot_be_fetched_say_what_to_do(tmp_path, monkeypatch):
+    import functools
+
+    import httpx
+
+    from pipeline import elections, http
+
+    def handler(request):
+        raise httpx.ReadTimeout("The read operation timed out", request=request)
+
+    sleeps = []
+    monkeypatch.setattr(
+        http,
+        "PoliteClient",
+        functools.partial(
+            http.PoliteClient, transport=httpx.MockTransport(handler), sleep=sleeps.append
+        ),
+    )
+    with pytest.raises(SystemExit) as err:
+        elections.load_results(tmp_path, "bot@example.org")
+    assert "in a browser and save it as" in str(err.value)
+    assert str(tmp_path / "elections" / "av-2025_ehd_maa.csv.zip") in str(err.value)
+    # One retry after a short wait, not minutes of them.
+    assert sum(sleeps) < 5
+    # A copy put there by hand is used without fetching.
+    path = elections.cached_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"x")
+    assert elections.load_results(tmp_path, "bot@example.org") == b"x"

@@ -37,6 +37,14 @@ dist/
   assets/*.js         compiled from src/client/ by tsc
 ```
 
+Every page has Open Graph and Twitter card tags (`socialMeta` in
+`src/render/layout.ts`), with absolute `https://havain.org` URLs, so links
+shared on WhatsApp, LinkedIn, X and the like show a preview. The image is a
+1200×630 screenshot of the front page in the page's language,
+`static/og/lander-{fi,sv,en}.png` (about 70 KB each; WhatsApp skips images
+over about 300 KB). Make them again after the front page changes, with
+Playwright installed: `NODE_PATH=$(npm root -g) node scripts/og-images.cjs`.
+
 With no database the pages still build and say that no results are
 available.
 
@@ -47,7 +55,7 @@ scripts/
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
   render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts, card-table.ts (long tables: folded, opened in a card with a pager)
-  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu)
+  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu, ballots.ts: a vote's ballots by party)
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is

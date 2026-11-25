@@ -36,7 +36,7 @@ from urllib.parse import urldefrag, urljoin, urlsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
-from ..http import PoliteClient
+from ..http import PoliteClient, RobotsDisallowed
 from .base import DocumentRef, FetchedDocument, Meeting, Source, decode_html, fetch_file, find_body
 from .cloudnc import _filename, _parse_date, _text
 
@@ -203,6 +203,7 @@ class TwebAdapter:
             return {page[0]: url}
         out: dict[str, str] = {}
         errors: list[str] = []
+        refused: list[RobotsDisallowed] = []
         for kind in ("pk", "epj"):
             for root in SCRIPT_ROOTS:
                 listing = self._root(source, root) + f"{kind}_tek_tweb.htm"
@@ -210,6 +211,10 @@ class TwebAdapter:
                     html, final = self._html(listing)
                 except SiteRejected:
                     raise  # every other page would be rejected too
+                except RobotsDisallowed as exc:
+                    refused.append(exc)
+                    errors.append(f"{listing}: {type(exc).__name__}: {exc}")
+                    continue
                 except Exception as exc:  # one of the two lists may be missing
                     errors.append(f"{listing}: {type(exc).__name__}: {exc}")
                     continue
@@ -221,6 +226,8 @@ class TwebAdapter:
                     break
                 names = ", ".join(n for n, _ in bodies) or "none"
                 errors.append(f"no body named {source.body_name_fi!r} on {listing} ({names})")
+        if not out and refused and len(refused) == len(errors):
+            raise refused[0]  # robots.txt refused every list: one short reason
         if not out:
             raise LookupError(f"{source.org}: " + "; ".join(errors))
         return out
