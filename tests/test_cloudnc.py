@@ -8,7 +8,7 @@ import pytest
 from pipeline.adapters import CloudNCAdapter
 from pipeline.adapters.cloudnc import parse_body_page
 from pipeline.backfill import backfill_source, load_sources
-from pipeline.http import PoliteClient, Robots, RobotsDisallowed
+from pipeline.http import MissingDocument, PoliteClient, Robots, RobotsDisallowed
 from pipeline.raw_store import Index, LocalRawStore, guess_ext
 
 FIX = Path(__file__).parent / "fixtures" / "cloudnc"
@@ -270,6 +270,68 @@ def test_failed_meeting_is_retried_next_run(tmp_path, source):
         stats = backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
     assert stats["failed"] == 0
     assert any("Kokous_3112025" in r for r in site2.requests)
+
+
+ATT_71228 = "/download/noname/{5d4f5158-7a3f-4f04-85a2-228fa0bf82db}/71228"
+
+
+def test_missing_attachment_is_skipped_and_retried(tmp_path, source, caplog):
+    site = FakeSite()
+    held = site.pages.pop(ATT_71228)
+    store = LocalRawStore(tmp_path)
+    index = Index(tmp_path / "vahti.sqlite")
+    soon = dt.date(2025, 11, 20)  # 17 days after the 3.11.2025 meeting
+    with make_client(site) as client:
+        stats = backfill_source(
+            "pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index, today=soon
+        )
+    assert stats["failed"] == 0 and stats["missing"] == 1
+    assert any(ATT_71228 in r.getMessage() for r in caplog.records if r.levelname == "WARNING")
+    kinds = index.db.execute(
+        "SELECT d.kind, count(*) FROM document d JOIN meeting m ON m.id = d.meeting_id"
+        " WHERE m.source_url LIKE '%Kokous_3112025' GROUP BY d.kind ORDER BY d.kind"
+    ).fetchall()
+    assert dict(kinds) == {"attachment": 1, "item": 4, "meeting_page": 1, "minutes": 1}
+    status = "SELECT collected_status FROM meeting WHERE source_url LIKE '%Kokous_3112025'"
+    assert index.db.execute(status).fetchone()[0] is None
+
+    # The attachment appears: the next run fetches only it, not the files held.
+    site.pages[ATT_71228] = held
+    site.requests.clear()
+    with make_client(site) as client:
+        stats = backfill_source(
+            "pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index, today=soon
+        )
+    assert stats["missing"] == 0 and stats["documents_new"] == 1
+    downloads = [r for r in site.requests if r.startswith("/download/")]
+    assert ATT_71228 in downloads and "71217" not in " ".join(downloads)
+    assert index.db.execute(status).fetchone()[0] == "minutes"
+
+
+def test_missing_attachment_on_old_meeting_is_given_up(tmp_path, source):
+    site = FakeSite()
+    del site.pages[ATT_71228]
+    store = LocalRawStore(tmp_path)
+    index = Index(tmp_path / "vahti.sqlite")
+    with make_client(site) as client:
+        stats = backfill_source(
+            "pirha-aluevaltuusto",
+            source,
+            CloudNCAdapter(client),
+            store,
+            index,
+            today=dt.date(2026, 6, 1),
+        )
+    assert stats["failed"] == 0 and stats["missing"] == 1
+    status = "SELECT collected_status FROM meeting WHERE source_url LIKE '%Kokous_3112025'"
+    assert index.db.execute(status).fetchone()[0] == "minutes"
+
+
+def test_missing_document_is_an_http_status_error():
+    site = FakeSite()
+    with make_client(site) as client, pytest.raises(MissingDocument) as info:
+        client.get(BASE + "/download/noname/{nope}/1")
+    assert isinstance(info.value, httpx.HTTPStatusError)
 
 
 def test_robots_wildcards_and_groups():

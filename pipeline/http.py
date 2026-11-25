@@ -32,6 +32,14 @@ class RobotsDisallowed(Exception):
         super().__init__(msg)
 
 
+class MissingDocument(httpx.HTTPStatusError):
+    """The server says the URL does not exist (404) or is gone (410).
+
+    A subclass of ``httpx.HTTPStatusError``, so code that catches that keeps
+    working; adapters catch this one to skip a withdrawn or not yet published
+    file without failing the whole meeting."""
+
+
 class Robots:
     """Minimal robots.txt matcher with ``*`` and ``$`` wildcards.
 
@@ -202,5 +210,11 @@ class PoliteClient:
         if rule:
             raise RobotsDisallowed(url, rule)
         resp = self._raw_get(url)
+        if resp.status_code in (404, 410):
+            raise MissingDocument(
+                f"{resp.status_code} {resp.reason_phrase} for url {url!r}",
+                request=resp.request,
+                response=resp,
+            )
         resp.raise_for_status()
         return resp

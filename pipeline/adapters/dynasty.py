@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..http import PoliteClient
-from .base import DocumentRef, FetchedDocument, Meeting, Source, decode_html, find_body
+from .base import DocumentRef, FetchedDocument, Meeting, Source, decode_html, fetch_file, find_body
 from .cloudnc import _filename, _parse_date, _status_from_label, _text
 
 log = logging.getLogger(__name__)
@@ -210,6 +210,7 @@ class DynastyAdapter:
         self,
         meeting: Meeting,
         skip: Callable[[str], bool] = lambda url: False,
+        on_missing: Callable[[DocumentRef], None] | None = None,
     ) -> Iterator[FetchedDocument]:
         """Yield the meeting page, the whole PDF, every item page and every
         attachment. ``skip(url)`` avoids re-downloading files already held;
@@ -229,7 +230,9 @@ class DynastyAdapter:
         for url, title, item_no, _att in parse_files(html, meeting.source_url, meeting_id):
             seen.add(url)
             if item_no is None and not skip(url):
-                yield self._get(DocumentRef(kind=main_kind, source_url=url, title=title))
+                ref = DocumentRef(kind=main_kind, source_url=url, title=title)
+                if doc := fetch_file(self._get, ref, on_missing):
+                    yield doc
 
         for ref in parse_item_links(html, meeting.source_url, meeting_id):
             item = self._get(ref)
@@ -243,12 +246,10 @@ class DynastyAdapter:
                 if url in seen or att is None or att == "0" or item_no != this_no:
                     continue
                 seen.add(url)
-                if not skip(url):
-                    yield self._get(
-                        DocumentRef(
-                            kind="attachment",
-                            source_url=url,
-                            title=title,
-                            section_no=ref.section_no,
-                        )
-                    )
+                if skip(url):
+                    continue
+                att_ref = DocumentRef(
+                    kind="attachment", source_url=url, title=title, section_no=ref.section_no
+                )
+                if doc := fetch_file(self._get, att_ref, on_missing):
+                    yield doc
