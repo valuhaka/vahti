@@ -295,6 +295,17 @@ export const en: Dictionary = {
     groupNote: 'A parliamentary group, not a party. These are the votes Eduskunta recorded under this group; its members’ party is shown on their own pages.',
     logo: 'Party logo',
   },
+  seats: {
+    parliamentTitle: 'Seats in Eduskunta',
+    parliamentIntro: 'Members of Parliament in their seats in the plenary hall, in their party\'s colour. The Speaker sits at the front in the middle.',
+    countyTitle: 'County councils',
+    countyIntro: 'Each square is one councillor, and each block sits over its wellbeing services county. Helsinki and Åland are not part of any county.',
+    countyEmpty: 'No councillors have been imported yet for the counties in grey.',
+    seat: 'seat',
+    councillors: 'councillors',
+    noParty: 'Party unknown',
+    sources: 'Sources: Eduskunta open data (seating), Statistics Finland (boundaries, CC BY 4.0) and the Ministry of Justice (2025 county elections).',
+  },
   footer: {
     openData: 'We use open data.',
     readMore: 'Read more.',

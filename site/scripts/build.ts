@@ -50,7 +50,8 @@ import {
 } from '../src/render/layout.ts';
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
-import { renderParties, renderParty } from '../src/render/party.ts';
+import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
+import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
 import { STATIC_ROWS, ShardWriter, meetingRows, personRows } from '../src/pages.ts';
 
@@ -172,6 +173,14 @@ export async function build(): Promise<void> {
   const interest = interestScores(data.votes, [...resolved.values()].flat());
   const home = { ...data, interest };
 
+  // Seat figures on the Parties page: the files in data/ (scripts/figures-data.ts) and the people tables.
+  const figureData = loadFigureData(join(SITE, 'data'));
+  const figures: SeatFigures = {
+    parliament: figureData.seating && parliamentSeats(figureData.seating, data.people, book),
+    councils: councilSeats(data.people, book),
+    map: figureData.map,
+  };
+
   // Front page: local copies of the Commons images when static/lander/ has them.
   const images = Object.fromEntries(
     Object.entries(COMMONS_IMAGES).map(([key, img]) => [
@@ -252,7 +261,7 @@ export async function build(): Promise<void> {
       pages += 1;
     }
     // Parties: the index, and one page per party.
-    await write(partyFile(locale, null), renderParties(locale, listed));
+    await write(partyFile(locale, null), renderParties(locale, listed, figures));
     pages += 1;
     for (const party of parties) {
       await write(partyFile(locale, party.party.slug), renderParty(locale, party, partyLogo(party.party.slug)));

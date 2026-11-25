@@ -16,6 +16,8 @@ service-account*.json
 
 # Collected data: raw downloads, text store, local databases and dumps
 data/
+# ...but the site's committed figure data (make site figures-data) is source
+!site/data/
 *.sqlite
 *.sqlite3
 *.sqlite-journal

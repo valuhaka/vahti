@@ -295,6 +295,17 @@ export const sv: Dictionary = {
     groupNote: 'En riksdagsgrupp, inte ett parti. Här visas rösterna som riksdagen har bokfört på gruppen; ledamöternas parti syns på deras egna sidor.',
     logo: 'Partiets logotyp',
   },
+  seats: {
+    parliamentTitle: 'Riksdagens placering',
+    parliamentIntro: 'Riksdagsledamöterna på sina platser i plenisalen, i partiets färg. Talmannens plats är längst fram i mitten.',
+    countyTitle: 'Välfärdsområdesfullmäktige',
+    countyIntro: 'Varje ruta är en ledamot, och varje grupp av rutor står ovanpå sitt välfärdsområde. Helsingfors och Åland hör inte till något välfärdsområde.',
+    countyEmpty: 'Från de grå områdena har inga ledamöter förts in ännu.',
+    seat: 'plats',
+    councillors: 'ledamöter',
+    noParty: 'Parti okänt',
+    sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdesgränser, CC BY 4.0) och justitieministeriet (välfärdsområdesvalet 2025).',
+  },
   footer: {
     openData: 'Vi använder öppna data.',
     readMore: 'Läs mer.',

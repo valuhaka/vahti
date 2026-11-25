@@ -50,6 +50,8 @@ src/
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is
+data/           Eduskunta's seating and the county map for the Parties page's
+                seat figures (src/seat-figures.ts); refresh with `make site figures-data`
 tests/          node --test
 ```
 

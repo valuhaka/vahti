@@ -346,6 +346,9 @@ site-preview: site-build ## Build, then serve site/dist on :4321
 site-images: ## Download the front page's Wikimedia Commons images into site/static/lander/ (commit them)
 	cd site && node --disable-warning=ExperimentalWarning scripts/images.ts
 
+site-figures-data: ## Refresh Eduskunta's seating and the county map for the Parties page into site/data/ (commit them)
+	cd site && node --disable-warning=ExperimentalWarning scripts/figures-data.ts
+
 site-check: ## Type-check and test the site, as CI does
 	cd site && npm run check && npm test
 
