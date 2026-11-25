@@ -27,8 +27,8 @@ function dataSection(manifest: Manifest, locale: Locale): SafeHtml {
   const a = getDictionary(locale).about;
   const [before, after] = a.dataFormats.split('{index}');
   const files = manifest.files.filter((f) => !f.omitted);
-  return html`<section id="data" class="prose" aria-labelledby="data-heading">
-<h2 id="data-heading">${a.dataHeading}</h2>
+  return html`<section id="open-data" class="prose" aria-labelledby="open-data-heading">
+<h2 id="open-data-heading">${a.openDataHeading}</h2>
 <p>${a.data}</p>
 <ul class="data-files">
 ${files.map(
@@ -131,6 +131,7 @@ export function renderAbout(locale: Locale, data: AboutData): string {
         { id: 'code', label: a.codeHeading },
       ],
     },
+    ...(data.dumps ? [{ id: 'open-data', label: a.openDataHeading }] : []),
     { id: 'ranking', label: a.rankingHeading },
   ];
   const body = html`<div class="about-layout">
@@ -167,11 +168,12 @@ ${
 ${sourcesTable(data, data.counties, locale)}
 <p class="muted table-note">${before}${fileLink}${after ?? ''}</p>
 `
-}${data.dumps && dataSection(data.dumps, locale)}<section class="prose" aria-labelledby="code-heading">
-<h2 id="code-heading">${a.codeHeading}</h2>
+}<div class="prose">
+<h3 id="code">${a.codeHeading}</h3>
 <p>${a.code} <a href="${REPOSITORY}" rel="external">github.com/valuhaka/vahti</a></p>
 </div>
 </section>
+${data.dumps && dataSection(data.dumps, locale)}
 <section id="ranking" class="prose" aria-labelledby="ranking-heading">
 <h2 id="ranking-heading">${a.rankingHeading}</h2>
 <p>${a.rankingIntro}</p>

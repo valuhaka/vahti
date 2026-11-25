@@ -841,7 +841,7 @@ describe('front page images and About contents', () => {
     ]);
     assert.match(page, /<section id="author"/);
     assert.match(page, /luka \[at\] havain \[dot\] org/);
-    assert.match(page, /<a href="https:\/\/luka\.ainias\.net" rel="external">luka\.ainias\.net<\/a>/);
+    assert.match(page, /<a href="https:\/\/luka\.ainias\.net" rel="external">Vahdin tekee Luka Ainias\.<\/a>/);
     assert.doesNotMatch(page, /class="breadcrumbs"/);
   });
 });
