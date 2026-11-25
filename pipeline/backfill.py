@@ -31,7 +31,7 @@ import yaml
 from . import db as dbmod
 from .adapters import ADAPTERS, Source
 from .eduskunta import EduskuntaImporter
-from .http import PoliteClient
+from .http import PoliteClient, RobotsDisallowed
 from .raw_store import Index, LocalRawStore, guess_ext
 
 log = logging.getLogger("vahti.backfill")
@@ -253,6 +253,15 @@ def main(argv: list[str] | None = None) -> int:
                 for sid, source in group:
                     try:
                         failed += _collect_one(sid, source, client, store, index, args)
+                    except RobotsDisallowed as exc:  # the site's choice, not a bug
+                        failed += 1
+                        failed_sources.append(sid)
+                        log.warning(
+                            "%s: skipped, robots.txt on %s disallows VahtiBot%s",
+                            sid,
+                            urlsplit(exc.url).netloc,
+                            f" ({exc.rule})" if exc.rule else "",
+                        )
                     except Exception as exc:  # one broken source must not stop the rest
                         failed += 1
                         failed_sources.append(sid)
