@@ -102,6 +102,7 @@ class PoliteClient:
         min_interval: float = 1.0,
         timeout: float = 60.0,
         max_retries: int = 4,
+        robots_timeout: float = 10.0,
         transport: httpx.BaseTransport | None = None,
         sleep=time.sleep,
         clock=time.monotonic,
@@ -114,6 +115,7 @@ class PoliteClient:
         self.user_agent = USER_AGENT_TEMPLATE.format(contact=contact)
         self.min_interval = min_interval
         self.max_retries = max_retries
+        self.robots_timeout = robots_timeout
         self._sleep = sleep
         self._clock = clock
         self._last_request: dict[str, float] = {}
@@ -169,12 +171,27 @@ class PoliteClient:
         origin = f"{parts.scheme}://{parts.netloc}"
         rp = self._robots.get(origin)
         if rp is None:
-            resp = self._raw_get(origin + "/robots.txt")
-            # No robots.txt (4xx): everything allowed.
-            text = "" if resp.status_code >= 400 else resp.text
-            rp = Robots(text, self.user_agent)
+            rp = Robots(self._robots_text(origin), self.user_agent)
             self._robots[origin] = rp
         return rp
+
+    def _robots_text(self, origin: str) -> str:
+        """The origin's robots.txt, or "" (everything allowed) when there is
+        none. Some servers never answer for a file they do not have
+        (tulospalvelu.vaalit.fi lets the request time out instead of saying
+        404), so robots.txt gets a short timeout and one try; no answer
+        counts as no robots.txt, as a 4xx does."""
+        url = origin + "/robots.txt"
+        self._throttle(urlsplit(url).netloc)
+        try:
+            resp = self._client.get(url, timeout=self.robots_timeout)
+        except httpx.TransportError as exc:
+            log.info("No answer for %s (%s); treating it as no robots.txt", url, exc)
+            return ""
+        if resp.status_code >= 500:
+            log.info("%s -> %s; treating it as no robots.txt", url, resp.status_code)
+            return ""
+        return "" if resp.status_code >= 400 else resp.text
 
     # -- public ------------------------------------------------------------
 

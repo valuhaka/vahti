@@ -370,3 +370,24 @@ def test_one_failing_source_does_not_stop_the_rest(tmp_path, monkeypatch):
     )
     assert ran == ["broken", "fine"]
     assert code == 1
+
+
+def test_robots_that_never_answers_counts_as_none():
+    # tulospalvelu.vaalit.fi lets a request for its missing robots.txt time out.
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            raise httpx.ReadTimeout("The read operation timed out", request=request)
+        return httpx.Response(200, content=b"data")
+
+    sleeps = []
+    with PoliteClient(
+        "bot@example.org", transport=httpx.MockTransport(handler), sleep=sleeps.append
+    ) as client:
+        assert client.get("https://example.org/file.zip").content == b"data"
+        assert client.get("https://example.org/other.zip").content == b"data"
+    # One try for robots.txt, no retry backoff, and it is not asked again.
+    assert seen == ["/robots.txt", "/file.zip", "/other.zip"]
+    assert all(s <= 1.0 for s in sleeps)
