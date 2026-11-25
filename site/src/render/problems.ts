@@ -38,6 +38,8 @@ export function problemText(problem: string, locale: Locale): string {
   }
   if (problem === 'duplicate names in ballots') return c.duplicate;
   if (problem.startsWith('duplicate_name: ')) return `${c.duplicate}: ${problem.slice('duplicate_name: '.length)}`;
+  if (problem.startsWith('duplicate_person: ')) return `${c.duplicatePerson}: ${problem.slice('duplicate_person: '.length)}`;
+  if (problem.startsWith('unknown_person: ')) return `${c.unknownPerson}: ${problem.slice('unknown_person: '.length)}`;
   if (problem.startsWith('unknown choice for ')) return `${c.unknownChoice}: ${problem.slice('unknown choice for '.length)}`;
   if (problem.startsWith('no_result')) return c.noResult;
   if (problem === 'quote_missing') return c.quoteMissing;

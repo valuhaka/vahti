@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym labelling</title>
+<style>
+:root {
+  --bg: #fbfbfa; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+  --accent: #1f5fbf; --accent-soft: #e6eefb; --sel: #fff1a8;
+  --yes: #1d7a3a; --yes-soft: #dcf2e2; --no: #b3261e; --no-soft: #fbe1df;
+  --blank: #7a5c00; --blank-soft: #f6ecc9; --absent: #5f5f5f; --absent-soft: #ececea;
+  --warn: #b3261e; --ok: #1d7a3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a09f98; --line: #34332f;
+    --accent: #7fb0ff; --accent-soft: #20304a; --sel: #5a4d10;
+    --yes: #7ad495; --yes-soft: #17351f; --no: #ff9a92; --no-soft: #431c19;
+    --blank: #e7c86a; --blank-soft: #3a3118; --absent: #b5b5ae; --absent-soft: #2c2c29;
+    --warn: #ff9a92; --ok: #7ad495;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0; font-weight: 650; }
+.grow { flex: 1; }
+header label { color: var(--muted); font-size: 13px; }
+input, textarea, select, button { font: inherit; color: inherit; }
+input[type=text], input[type=number], textarea, select { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
+input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+kbd { font: 11px ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--muted); }
+main { flex: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(380px, 0.9fr); min-height: 0; }
+main > section { overflow: auto; min-height: 0; }
+#list { border-right: 1px solid var(--line); background: var(--panel); }
+#list .filters { position: sticky; top: 0; background: var(--panel); padding: 8px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+#list .filters input { width: 100%; }
+#list ul { list-style: none; margin: 0; padding: 0; }
+#list li { padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+#list li.current { background: var(--accent-soft); }
+#list li .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#list li .m { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 6px; white-space: nowrap; }
+.pill { white-space: nowrap; font-size: 11px; border-radius: 9px; padding: 0 7px; border: 1px solid var(--line); }
+.pill.verified { color: var(--ok); border-color: var(--ok); }
+.pill.draft { color: var(--blank); border-color: var(--blank); }
+#source { padding: 14px 18px 40px; border-right: 1px solid var(--line); }
+#source .meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+#source .meta a { color: var(--accent); }
+#source h3 { font-size: 13px; margin: 18px 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#source pre { white-space: pre-wrap; word-wrap: break-word; font: 13.5px/1.55 ui-sans-serif, system-ui, sans-serif; margin: 0; }
+mark { background: none; color: inherit; border-radius: 3px; }
+mark.q { background: var(--sel); box-shadow: 0 0 0 1px var(--sel); }
+mark.kw { text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
+mark.n-yes { background: var(--yes-soft); } mark.n-no { background: var(--no-soft); }
+mark.n-blank { background: var(--blank-soft); } mark.n-absent { background: var(--absent-soft); }
+#votes { padding: 12px 14px 60px; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.bar .status { font-weight: 600; }
+.vote { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.vote.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vote .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.grid2 { display: grid; grid-template-columns: 90px 1fr; gap: 4px 8px; align-items: center; }
+.grid2 label { color: var(--muted); font-size: 12px; }
+.grid2 input[type=text], .grid2 textarea { width: 100%; }
+.counts { display: flex; gap: 10px; flex-wrap: wrap; }
+.counts .c { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.counts input { width: 58px; }
+.tally { color: var(--muted); font-size: 11px; }
+.tally.bad { color: var(--warn); font-weight: 600; }
+.problems { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.problems li { color: var(--warn); }
+.problems li.ok { color: var(--ok); }
+table.ballots { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+table.ballots td { padding: 2px 4px; border-top: 1px solid var(--line); }
+table.ballots tr.cursor td { background: var(--accent-soft); }
+table.ballots td.name input { width: 100%; border-color: transparent; background: transparent; }
+table.ballots td.person input { width: 100%; font-size: 12px; border-color: transparent; background: transparent; }
+table.ballots td.person input.suggested { border: 1px dashed var(--muted); }
+table.ballots td.person input.none { color: var(--muted); }
+.ch { display: inline-flex; gap: 2px; }
+.ch button { padding: 0 6px; font-size: 12px; min-width: 24px; }
+.ch button.on.yes { background: var(--yes-soft); color: var(--yes); border-color: var(--yes); }
+.ch button.on.no { background: var(--no-soft); color: var(--no); border-color: var(--no); }
+.ch button.on.blank { background: var(--blank-soft); color: var(--blank); border-color: var(--blank); }
+.ch button.on.absent { background: var(--absent-soft); color: var(--absent); border-color: var(--absent); }
+.empty { color: var(--muted); padding: 20px; text-align: center; border: 1px dashed var(--line); border-radius: 8px; }
+.hint { color: var(--muted); font-size: 12px; }
+#toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+#toast.show { opacity: .95; }
+#toast.err { background: var(--warn); }
+#help { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 20; }
+#help.show { display: flex; }
+#help > div { background: var(--panel); border-radius: 10px; padding: 18px 22px; max-width: 760px; max-height: 90vh; overflow: auto; }
+#help table { border-collapse: collapse; font-size: 13px; }
+#help td { padding: 3px 10px 3px 0; vertical-align: top; }
+#help h2 { margin: 0 0 8px; font-size: 16px; }
+#help h4 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+textarea.notes { width: 100%; min-height: 40px; }
+@media (max-width: 1000px) { main { grid-template-columns: 1fr; } #list { max-height: 30vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gym labelling</h1>
+  <span id="progress" class="hint"></span>
+  <span class="grow"></span>
+  <label>Your initials <input id="by" type="text" size="6" placeholder="ÄH"></label>
+  <button id="helpBtn" title="Keyboard shortcuts">Shortcuts <kbd>?</kbd></button>
+</header>
+<main>
+  <section id="list">
+    <div class="filters">
+      <input id="filter" type="text" placeholder="Filter cases  /">
+      <select id="statusFilter">
+        <option value="">All cases</option>
+        <option value="draft" selected>Drafts</option>
+        <option value="verified">Verified</option>
+      </select>
+      <div id="exportBox" class="hint" hidden>
+        <input id="exportN" type="number" min="1" max="200" value="10" style="width:60px">
+        <button id="exportBtn">Fetch drafts</button>
+        <div>or an item URL/id:</div>
+        <input id="exportItem" type="text" placeholder="https://…/content/…" style="width:100%">
+      </div>
+    </div>
+    <ul id="cases"></ul>
+  </section>
+  <section id="source"><div class="empty">Pick a case on the left, or press <kbd>j</kbd>.</div></section>
+  <section id="votes"></section>
+</main>
+<div id="toast"></div>
+<div id="help"><div>
+  <h2>Keyboard</h2>
+  <p class="hint">Keys work when no field is focused. <kbd>Esc</kbd> leaves a field. Select text in the source pane first for the keys marked “selection”.</p>
+  <table>
+    <tr><td colspan="2"><h4>Cases</h4></td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Accept: mark verified, save, open the next draft (works in fields too)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>s</kbd></td><td>Save without changing the status</td></tr>
+    <tr><td><kbd>D</kbd></td><td>Mark as draft again and save</td></tr>
+    <tr><td><kbd>j</kbd> / <kbd>k</kbd></td><td>Next / previous case in the list (unsaved changes are saved first)</td></tr>
+    <tr><td><kbd>o</kbd></td><td>Open the original document (source.url)</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Filter the case list</td></tr>
+    <tr><td><kbd>u</kbd> / <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Undo the last change to the votes</td></tr>
+    <tr><td colspan="2"><h4>Votes</h4></td></tr>
+    <tr><td><kbd>[</kbd> / <kbd>]</kbd> or <kbd>1</kbd>–<kbd>9</kbd></td><td>Previous / next vote, or vote number N</td></tr>
+    <tr><td><kbd>v</kbd></td><td>Add a vote (from a selection: counts and quote are read from it)</td></tr>
+    <tr><td><kbd>X</kbd> <kbd>X</kbd></td><td>Delete the current vote (press twice)</td></tr>
+    <tr><td><kbd>0</kbd> <kbd>0</kbd></td><td>No vote in this item: remove every vote (press twice)</td></tr>
+    <tr><td><kbd>q</kbd></td><td>Selection → the vote's source quote</td></tr>
+    <tr><td><kbd>c</kbd></td><td>Selection → the stated counts (“JAA 52, EI 27, tyhjiä 0, poissa 0”); also the quote if empty</td></tr>
+    <tr><td><kbd>t</kbd> / <kbd>+</kbd> / <kbd>-</kbd></td><td>Selection → question / yes means / no means (no selection: focus the field)</td></tr>
+    <tr><td><kbd>Y</kbd> <kbd>N</kbd> <kbd>B</kbd> <kbd>A</kbd></td><td>Selection of names → ballots voting yes / no / blank / absent (names split at commas and lines)</td></tr>
+    <tr><td colspan="2"><h4>Ballots of the current vote</h4></td></tr>
+    <tr><td><kbd>↓</kbd> / <kbd>↑</kbd></td><td>Move the ballot cursor</td></tr>
+    <tr><td><kbd>y</kbd> <kbd>n</kbd> <kbd>b</kbd> <kbd>a</kbd></td><td>Set the ballot's choice, then move down</td></tr>
+    <tr><td><kbd>e</kbd> / <kbd>p</kbd></td><td>Edit the ballot's name / person</td></tr>
+    <tr><td><kbd>Del</kbd> / <kbd>Backspace</kbd></td><td>Remove the ballot</td></tr>
+    <tr><td><kbd>i</kbd></td><td>Insert an empty ballot below and edit its name</td></tr>
+  </table>
+  <p class="hint">What to label is in eval/gym/README.md: one vote per vote this body held at this meeting; counts as the document states them (leave a count empty when it gives none; do not add up the names); every named ballot with the name as printed.</p>
+  <p><button id="helpClose">Close <kbd>Esc</kbd></button></p>
+</div></div>
+<script>
+"use strict";
+const CHOICES = ["yes", "no", "blank", "absent"];
+const LETTER = {yes: "Y", no: "N", blank: "B", absent: "A"};
+const S = {
+  cases: [], database: false, id: null, data: null, docs: [], people: [], peopleByUuid: {},
+  peopleByLabel: {}, matches: {}, checks: [], vote: 0, cursor: 0, dirty: false, undo: [], armed: null,
+};
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.className = ""), err ? 4000 : 1600);
+}
+async function api(method, path, body) {
+  const r = await fetch(path, {method, headers: {"Content-Type": "application/json", "X-Gym-Label": "1"},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  const data = await r.json().catch(() => ({error: r.statusText}));
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+// --- by (initials), remembered in this browser --------------------------------------
+try { $("#by").value = localStorage.getItem("gymLabelBy") || ""; } catch (e) {}
+$("#by").addEventListener("input", () => { try { localStorage.setItem("gymLabelBy", $("#by").value.trim()); } catch (e) {} });
+
+// --- case list -------------------------------------------------------------------------
+async function loadList() {
+  const d = await api("GET", "/api/cases");
+  S.cases = d.cases; S.database = d.database;
+  $("#exportBox").hidden = !d.database;
+  for (const p of d.problems) toast("Broken case: " + p, true);
+  renderList();
+}
+function visibleCases() {
+  const f = $("#filter").value.trim().toLowerCase(), st = $("#statusFilter").value;
+  return S.cases.filter((c) => (!st || c.status === st || c.id === S.id) &&
+    (!f || (c.id + " " + c.title + " " + (c.organisation || "") + " " + (c.body || "")).toLowerCase().includes(f)));
+}
+function renderList() {
+  const v = S.cases.filter((c) => c.status === "verified").length;
+  const real = S.cases.filter((c) => c.kind === "real");
+  const votes = S.cases.filter((c) => c.status === "verified" && c.kind === "real").reduce((n, c) => n + c.votes, 0);
+  $("#progress").textContent = `${v}/${S.cases.length} verified · ${real.length} real cases · ${votes} verified real votes`;
+  $("#cases").innerHTML = visibleCases().map((c) => `
+    <li data-id="${esc(c.id)}" class="${c.id === S.id ? "current" : ""}">
+      <div class="t" title="${esc(c.title)}">${esc(c.title)}</div>
+      <div class="m"><span class="pill ${esc(c.status)}">${esc(c.status)}</span>
+        <span>${c.votes} vote${c.votes === 1 ? "" : "s"}</span>
+        <span>${esc(c.held_on || "")}</span>${c.kind === "synthetic" ? "<span>synthetic</span>" : ""}</div>
+      <div class="m">${esc([c.organisation, c.body].filter(Boolean).join(" · "))}</div>
+    </li>`).join("") || `<li class="hint">No cases match.</li>`;
+  const cur = $("#cases li.current"); if (cur) cur.scrollIntoView({block: "nearest"});
+}
+$("#cases").addEventListener("click", (e) => { const li = e.target.closest("li[data-id]"); if (li) openCase(li.dataset.id); });
+$("#filter").addEventListener("input", renderList);
+$("#statusFilter").addEventListener("change", renderList);
+$("#exportBtn").addEventListener("click", async () => {
+  const item = $("#exportItem").value.trim();
+  try {
+    const d = await api("POST", "/api/export", item ? {items: [item]} : {sample: +$("#exportN").value || 10});
+    toast(`${d.written.length} new draft case(s)` + (d.skipped.length ? `, ${d.skipped.length} skipped` : ""));
+    d.skipped.forEach((s) => console.warn(s));
+    $("#exportItem").value = "";
+    await loadList();
+    if (d.written.length) openCase(d.written[0]);
+  } catch (e) { toast(e.message, true); }
+});
+
+// --- opening and saving ------------------------------------------------------------------
+async function openCase(id) {
+  if (S.dirty && !(await save())) return;
+  let d;
+  try { d = await api("GET", "/api/cases/" + encodeURIComponent(id)); } catch (e) { return toast(e.message, true); }
+  S.id = id; S.data = d.case; S.docs = d.documents; S.people = d.people; S.matches = d.matches || {};
+  S.peopleByUuid = Object.fromEntries(d.people.map((p) => [p.uuid, p]));
+  S.peopleByLabel = Object.fromEntries(d.people.map((p) => [personLabel(p), p]));
+  S.checks = d.checks; S.vote = 0; S.cursor = 0; S.dirty = false; S.undo = []; S.armed = null;
+  S.suggested = new Set();
+  applyMatches();
+  history.replaceState(null, "", "#" + encodeURIComponent(id));
+  renderList(); renderSource(); renderVotes();
+}
+function personLabel(p) { return p.party ? `${p.name} (${p.party})` : p.name; }
+function votes() { return S.data.expected.votes; }
+function curVote() { return votes()[S.vote]; }
+
+async function save(status) {
+  if (!S.data) return false;
+  const label = {...S.data.label, notes: $("#notes") ? $("#notes").value : S.data.label.notes};
+  if (status) label.status = status;
+  if (label.status === "verified") {
+    const by = $("#by").value.trim();
+    if (!by && !label.by) { toast("Type your initials at the top first.", true); $("#by").focus(); return false; }
+    if (status) { label.by = by || label.by; label.on = new Date().toISOString().slice(0, 10); delete label.prefilled_from; }
+  }
+  try {
+    const d = await api("PUT", "/api/cases/" + encodeURIComponent(S.id), {label, expected: S.data.expected});
+    S.data = d.case; S.checks = d.checks; S.dirty = false;
+    const c = S.cases.find((x) => x.id === S.id);
+    if (c) { c.status = d.case.label.status; c.by = d.case.label.by; c.votes = d.case.expected.votes.length; }
+    renderList(); renderVotes();
+    toast(status === "verified" ? "Verified and saved" : "Saved");
+    return true;
+  } catch (e) { toast("Not saved: " + e.message, true); return false; }
+}
+async function accept() {
+  if (!(await save("verified"))) return;
+  const list = S.cases, i = list.findIndex((c) => c.id === S.id);
+  const next = list.slice(i + 1).concat(list.slice(0, i)).find((c) => c.status === "draft");
+  if (next) openCase(next.id); else toast("No drafts left. Fetch more on the left.");
+}
+function step(delta) {
+  const list = visibleCases(); if (!list.length) return;
+  const i = list.findIndex((c) => c.id === S.id);
+  const j = i < 0 ? 0 : Math.min(list.length - 1, Math.max(0, i + delta));
+  if (list[j].id !== S.id) openCase(list[j].id);
+}
+
+// --- changes, undo, live checks ------------------------------------------------------------
+function change(fn, rerender = true) {
+  S.undo.push(JSON.stringify(S.data.expected)); if (S.undo.length > 200) S.undo.shift();
+  fn(); S.dirty = true; S.armed = null;
+  if (rerender) renderVotes(); else renderStatus();
+  renderSource(); scheduleCheck();
+}
+function undo() {
+  if (!S.undo.length) return toast("Nothing to undo");
+  S.data.expected = JSON.parse(S.undo.pop()); S.dirty = true;
+  S.vote = Math.min(S.vote, Math.max(0, votes().length - 1));
+  renderVotes(); renderSource(); scheduleCheck();
+}
+function scheduleCheck() {
+  clearTimeout(scheduleCheck.t);
+  scheduleCheck.t = setTimeout(async () => {
+    const id = S.id;
+    try {
+      const d = await api("POST", `/api/cases/${encodeURIComponent(id)}/check`, {votes: votes()});
+      if (id !== S.id) return;
+      S.checks = d.checks; Object.assign(S.matches, d.matches || {});
+      if (applyMatches()) renderVotes(); else renderChecks();
+    } catch (e) { /* the save will report it */ }
+  }, 350);
+}
+// A ballot with no person gets the one person its name matches, marked as suggested.
+function applyMatches() {
+  let any = false;
+  for (const v of votes()) for (const b of v.ballots) {
+    if (!b.person && S.matches[b.name]) { b.person = S.matches[b.name]; S.suggested.add(b); any = true; }
+  }
+  return any;
+}
+function emptyVote() {
+  return {question: "", yes_means: null, no_means: null,
+    stated_counts: {yes: null, no: null, blank: null, absent: null}, ballots: [], source_quote: ""};
+}
+
+// --- source pane -----------------------------------------------------------------------------
+const KEYWORDS = /\b(JAA|EI|TYHJÄ|POISSA|äänestys\w*|äänest\w*|ääni\w*|ääntä|äänin|kyllä|tyhjiä|tyhjää|omröstning\w*|röst\w*|nej|ja-röster|blanka|frånvarande)\b/giu;
+function normIndex(text) {
+  // Whitespace-collapsed text, and for each of its characters the index in the original.
+  let norm = "", map = [], inSpace = false;
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i])) { if (!inSpace && norm.length) { norm += " "; map.push(i); } inSpace = true; }
+    else { norm += text[i]; map.push(i); inSpace = false; }
+  }
+  return {norm, map};
+}
+function ranges(text) {
+  const out = [], v = S.data && curVote();
+  KEYWORDS.lastIndex = 0;
+  for (let m; (m = KEYWORDS.exec(text));) out.push([m.index, m.index + m[0].length, "kw", 1]);
+  if (v) {
+    const lower = text.toLowerCase();
+    for (const b of v.ballots) {
+      const n = b.name.trim().toLowerCase(); if (n.length < 3) continue;
+      for (let i = lower.indexOf(n); i >= 0; i = lower.indexOf(n, i + n.length)) out.push([i, i + n.length, "n-" + b.choice, 2]);
+    }
+    const q = v.source_quote.split(/\s+/).filter(Boolean).join(" ");
+    if (q) {
+      const {norm, map} = normIndex(text);
+      const i = norm.indexOf(q);
+      if (i >= 0) out.push([map[i], map[i + q.length - 1] + 1, "q", 3]);
+    }
+  }
+  return out;
+}
+function highlight(text) {
+  // Paint by priority into a per-character class array, then emit runs.
+  const cls = new Array(text.length).fill(null), pri = new Array(text.length).fill(0);
+  for (const [a, b, c, p] of ranges(text)) for (let i = a; i < b; i++) {
+    if (p >= pri[i]) { cls[i] = (p === 3 && cls[i] && cls[i] !== "q" ? cls[i] + " q" : c); pri[i] = p; }
+  }
+  let html = "", i = 0;
+  while (i < text.length) {
+    let j = i; while (j < text.length && cls[j] === cls[i]) j++;
+    const chunk = esc(text.slice(i, j));
+    html += cls[i] ? `<mark class="${cls[i]}">${chunk}</mark>` : chunk;
+    i = j;
+  }
+  return html;
+}
+function renderSource() {
+  if (!S.data) return;
+  const src = S.data.source || {}, keep = $("#source").scrollTop;
+  const docs = S.docs.map((d, i) => `
+    <h3>${esc(i === 0 ? "Item text" : (d.title || d.file))} ${d.url ? `· <a href="${esc(d.url)}" target="_blank" rel="noopener">open</a>` : ""}</h3>
+    <pre data-doc="${i}">${highlight(d.text)}</pre>`).join("");
+  $("#source").innerHTML = `
+    <div class="meta"><strong>${esc(src.title || S.data.id)}</strong><br>
+      ${esc([src.organisation, src.body, src.held_on].filter(Boolean).join(" · "))}
+      ${src.url ? ` · <a href="${esc(src.url)}" target="_blank" rel="noopener">original <kbd>o</kbd></a>` : ""}
+      · ${esc(S.data.kind)}</div>${docs}`;
+  $("#source").scrollTop = keep;
+}
+function selectionText() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) return "";
+  const node = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  if (!node || !node.closest("#source")) return "";
+  return sel.toString();
+}
+
+// --- votes pane --------------------------------------------------------------------------------
+function tally(v) {
+  const t = {yes: 0, no: 0, blank: 0, absent: 0};
+  for (const b of v.ballots) t[b.choice]++;
+  return t;
+}
+function renderStatus() {
+  const el = $("#statusLine"); if (!el) return;
+  const l = S.data.label;
+  el.innerHTML = `<span class="pill ${esc(l.status)}">${esc(l.status)}</span>
+    ${l.by ? `by ${esc(l.by)} ${esc(l.on || "")}` : ""}
+    ${l.prefilled_from ? `<span class="hint">· prefilled from ${esc(l.prefilled_from)}</span>` : ""}
+    ${S.dirty ? `<span class="hint">· unsaved</span>` : ""}`;
+}
+function renderChecks() {
+  votes().forEach((v, i) => {
+    const el = document.querySelector(`.vote[data-i="${i}"] .problems`); if (!el) return;
+    const p = S.checks[i] || [];
+    el.innerHTML = p.length ? p.map((x) => `<li>${esc(x)}</li>`).join("") : `<li class="ok">passes the checks</li>`;
+    const t = tally(v);
+    for (const c of CHOICES) {
+      const s = document.querySelector(`.vote[data-i="${i}"] .tally[data-c="${c}"]`); if (!s) continue;
+      const stated = v.stated_counts[c];
+      s.textContent = v.ballots.length ? `names ${t[c]}` : "";
+      s.className = "tally" + (v.ballots.length && stated !== null && stated !== t[c] ? " bad" : "");
+    }
+  });
+}
+function renderVotes() {
+  if (!S.data) { $("#votes").innerHTML = ""; return; }
+  const vs = votes();
+  const cards = vs.map((v, i) => {
+    const cur = i === S.vote;
+    const rows = v.ballots.map((b, j) => {
+      const p = b.person ? S.peopleByUuid[b.person] : null;
+      const pval = p ? personLabel(p) : (b.person || "");
+      return `<tr data-j="${j}" class="${cur && j === S.cursor ? "cursor" : ""}">
+        <td class="num hint">${j + 1}</td>
+        <td class="name"><input type="text" data-f="name" value="${esc(b.name)}"></td>
+        <td><span class="ch">${CHOICES.map((c) => `<button tabindex="-1" data-c="${c}" class="${c}${b.choice === c ? " on" : ""}" title="${c}">${LETTER[c]}</button>`).join("")}</span></td>
+        ${S.people.length || b.person ? `<td class="person"><input type="text" data-f="person" list="peopleList" placeholder="person…"
+          class="${S.suggested.has(b) ? "suggested" : ""} ${b.person ? "" : "none"}" value="${esc(pval)}"
+          title="${S.suggested.has(b) ? "Matched by name; check it" : esc(b.person || "No person")}"></td>` : ""}
+      </tr>`;
+    }).join("");
+    return `<div class="vote${cur ? " current" : ""}" data-i="${i}">
+      <div class="head"><span>Vote ${i + 1} of ${vs.length}</span><span><button data-act="del" tabindex="-1">Delete</button></span></div>
+      <div class="grid2">
+        <label>Question <kbd>t</kbd></label><input type="text" data-f="question" value="${esc(v.question)}">
+        <label>JAA means <kbd>+</kbd></label><input type="text" data-f="yes_means" value="${esc(v.yes_means || "")}" placeholder="unscored when empty">
+        <label>EI means <kbd>-</kbd></label><input type="text" data-f="no_means" value="${esc(v.no_means || "")}" placeholder="unscored when empty">
+        <label>Counts <kbd>c</kbd></label>
+        <div class="counts">${CHOICES.map((c) => `<span class="c">${c}
+          <input type="number" min="0" data-f="count" data-c="${c}" value="${v.stated_counts[c] ?? ""}" placeholder="–">
+          <span class="tally" data-c="${c}"></span></span>`).join("")}</div>
+        <label>Quote <kbd>q</kbd></label><textarea data-f="source_quote" rows="2">${esc(v.source_quote)}</textarea>
+      </div>
+      <ul class="problems"></ul>
+      ${v.ballots.length ? `<table class="ballots"><tbody>${rows}</tbody></table>`
+        : `<p class="hint">No named ballots. Select names in the source and press <kbd>Y</kbd> <kbd>N</kbd> <kbd>B</kbd> <kbd>A</kbd>, or <kbd>i</kbd> to add one.</p>`}
+    </div>`;
+  }).join("");
+  const keep = $("#votes").scrollTop;
+  $("#votes").innerHTML = `
+    <div class="bar"><span class="status" id="statusLine"></span><span class="grow"></span>
+      <button class="primary" id="acceptBtn" title="Ctrl+Enter">Accept <kbd>Ctrl ↵</kbd></button>
+      <button id="saveBtn" title="Ctrl+S">Save</button>
+      <button id="addBtn" title="v">Add vote</button></div>
+    ${cards || `<div class="empty">No votes: this item records none.<br><span class="hint">If it does, select the result sentence and press <kbd>v</kbd>.</span></div>`}
+    <div class="grid2" style="margin-top:10px"><label>Notes</label><textarea id="notes" class="notes" placeholder="Anything odd, e.g. the minutes state 52 yes but list 51 names">${esc(S.data.label.notes || "")}</textarea></div>
+    <datalist id="peopleList">${S.people.map((p) => `<option value="${esc(personLabel(p))}"></option>`).join("")}</datalist>`;
+  $("#votes").scrollTop = keep;
+  renderStatus(); renderChecks();
+  const c = document.querySelector(".vote.current tr.cursor"); if (c) c.scrollIntoView({block: "nearest"});
+}
+
+// Field edits: update state in place, no re-render (keeps focus).
+$("#votes").addEventListener("input", (e) => {
+  const el = e.target, card = el.closest(".vote"); if (!card) { if (el.id === "notes") { S.dirty = true; renderStatus(); } return; }
+  const i = +card.dataset.i, v = votes()[i], f = el.dataset.f; S.vote = i;
+  const row = el.closest("tr[data-j]");
+  change(() => {
+    if (f === "count") v.stated_counts[el.dataset.c] = el.value === "" ? null : Math.max(0, parseInt(el.value, 10) || 0);
+    else if (f === "name") { const b = v.ballots[+row.dataset.j]; if (S.suggested.has(b)) { b.person = null; S.suggested.delete(b); } b.name = el.value; }
+    else if (f === "person") {
+      const b = v.ballots[+row.dataset.j], p = S.peopleByLabel[el.value];
+      S.suggested.delete(b);
+      if (p) b.person = p.uuid; else if (!el.value.trim()) b.person = null;
+    }
+    else if (f === "yes_means" || f === "no_means") v[f] = el.value || null;
+    else v[f] = el.value;
+  }, false);
+});
+$("#votes").addEventListener("focusin", (e) => {
+  const card = e.target.closest(".vote"); if (!card) return;
+  const i = +card.dataset.i, row = e.target.closest("tr[data-j]");
+  if (i !== S.vote || (row && +row.dataset.j !== S.cursor)) {
+    S.vote = i; if (row) S.cursor = +row.dataset.j;
+    document.querySelectorAll(".vote").forEach((c) => c.classList.toggle("current", +c.dataset.i === i));
+    document.querySelectorAll("tr.cursor").forEach((r) => r.classList.remove("cursor"));
+    if (row) row.classList.add("cursor");
+    renderSource();
+  }
+});
+$("#votes").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "acceptBtn") return accept();
+  if (b.id === "saveBtn") return save();
+  if (b.id === "addBtn") return addVote();
+  const card = b.closest(".vote"); if (!card) return;
+  const i = +card.dataset.i;
+  if (b.dataset.act === "del") return change(() => { votes().splice(i, 1); S.vote = Math.max(0, Math.min(S.vote, votes().length - 1)); });
+  const row = b.closest("tr[data-j]");
+  if (row && b.dataset.c) { S.vote = i; S.cursor = +row.dataset.j; change(() => (votes()[i].ballots[S.cursor].choice = b.dataset.c)); }
+});
+
+// --- reading a selection ------------------------------------------------------------------------
+const COUNT_WORDS = [
+  ["yes", /^(jaa|kyllä|ja|ja-?röst\p{L}*|jaa-\p{L}*)$/iu],
+  ["no", /^(ei|nej|nej-?röst\p{L}*|ei-\p{L}*)$/iu],
+  ["blank", /^(tyhj\p{L}*|blank\p{L}*|avst\p{L}*|pidätt\p{L}*)$/iu],
+  ["absent", /^(poissa\p{L}*|frånvar\p{L}*)$/iu],
+];
+// "JAA 52, EI 27, tyhjiä 0" has the number after each word, "7 JAA-ääntä ja 5
+// EI-ääntä" before it: take the side most of the words have.
+function parseCounts(text) {
+  const toks = text.match(/\d+|[\p{L}-]+/gu) || [], first = {};
+  toks.forEach((t, i) => {
+    const kind = COUNT_WORDS.find(([, re]) => re.test(t));
+    if (kind && !(kind[0] in first)) first[kind[0]] = i;
+  });
+  const num = (i) => (toks[i] && /^\d+$/.test(toks[i]) ? +toks[i] : null);
+  const pos = Object.values(first);
+  const after = pos.filter((i) => num(i + 1) !== null).length, before = pos.filter((i) => num(i - 1) !== null).length;
+  const out = {};
+  for (const [kind, i] of Object.entries(first)) {
+    const n = after >= before ? num(i + 1) ?? num(i - 1) : num(i - 1) ?? num(i + 1);
+    if (n !== null) out[kind] = n;
+  }
+  return out;
+}
+function parseNames(text) {
+  return text.split(/[,;\n]+/).map((s) => s.replace(/\s+/g, " ").trim())
+    .filter((s) => s && !/^[\d\s%.,]+$/.test(s) && !/^(kpl|st)$/i.test(s));
+}
+function addVote(sel) {
+  change(() => {
+    const v = emptyVote();
+    if (sel) { const c = parseCounts(sel); Object.assign(v.stated_counts, c); v.source_quote = sel.replace(/\s+/g, " ").trim(); }
+    votes().push(v); S.vote = votes().length - 1; S.cursor = 0;
+  });
+  if (!sel) document.querySelector(`.vote[data-i="${S.vote}"] [data-f=question]`)?.focus();
+}
+function needVote() { if (!votes().length) { addVote(); return false; } return true; }
+function addBallots(sel, choice) {
+  const names = parseNames(sel); if (!names.length) return toast("No names in the selection", true);
+  if (!votes().length) addVote();
+  change(() => {
+    const v = curVote(), byKey = new Map(v.ballots.map((b) => [b.name.toLowerCase(), b]));
+    let added = 0, changed = 0;
+    for (const n of names) {
+      const old = byKey.get(n.toLowerCase());
+      if (old) { if (old.choice !== choice) { old.choice = choice; changed++; } }
+      else { v.ballots.push({name: n, choice, person: null}); added++; }
+    }
+    toast(`${added} ${choice} ballot(s) added` + (changed ? `, ${changed} changed` : ""));
+  });
+  window.getSelection().removeAllRanges();
+}
+
+// --- keyboard -----------------------------------------------------------------------------------
+function focusField(f) { document.querySelector(`.vote[data-i="${S.vote}"] [data-f=${f}]`)?.focus(); }
+function armed(key, msg, fn) {
+  if (S.armed === key) { S.armed = null; fn(); } else { S.armed = key; toast(msg); setTimeout(() => S.armed === key && (S.armed = null), 2000); }
+}
+document.addEventListener("keydown", (e) => {
+  const inField = e.target.matches("input, textarea, select");
+  const mod = e.ctrlKey || e.metaKey;
+  if ($("#help").classList.contains("show")) { if (e.key === "Escape" || e.key === "?") $("#help").classList.remove("show"); return; }
+  if (mod && e.key === "Enter") { e.preventDefault(); return accept(); }
+  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); return save(); }
+  if (inField) { if (e.key === "Escape") e.target.blur(); return; }
+  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
+  if (mod || e.altKey) return;
+  const k = e.key;
+  if (k === "?") { $("#help").classList.add("show"); return; }
+  if (k === "/") { e.preventDefault(); $("#filter").focus(); return; }
+  if (k === "j") return step(1);
+  if (k === "k") return step(-1);
+  if (!S.data) return;
+  const sel = selectionText(), v = curVote();
+  const handled = () => e.preventDefault();
+  switch (k) {
+    case "s": handled(); return save();
+    case "D": handled(); return save("draft");
+    case "u": handled(); return undo();
+    case "o": handled(); if (S.data.source?.url) window.open(S.data.source.url, "_blank", "noopener"); return;
+    case "v": handled(); return addVote(sel);
+    case "[": case "]": handled();
+      S.vote = Math.max(0, Math.min(votes().length - 1, S.vote + (k === "]" ? 1 : -1))); S.cursor = 0;
+      renderVotes(); renderSource(); document.querySelector(".vote.current")?.scrollIntoView({block: "nearest"}); return;
+    case "X": handled(); if (v) armed("X", "Press X again to delete this vote", () => change(() => { votes().splice(S.vote, 1); S.vote = Math.max(0, S.vote - 1); })); return;
+    case "0": handled(); armed("0", "Press 0 again: no vote in this item", () => change(() => { votes().length = 0; S.vote = 0; })); return;
+    case "q": handled();
+      if (sel) { if (!votes().length) addVote(); change(() => (curVote().source_quote = sel.replace(/\s+/g, " ").trim())); }
+      else if (needVote()) focusField("source_quote"); return;
+    case "c": handled();
+      if (!sel) { if (needVote()) focusField("count"); return; }
+      { const c = parseCounts(sel); if (!Object.keys(c).length) return toast("No counts in the selection", true);
+        if (!votes().length) addVote();
+        change(() => { const cv = curVote(); for (const x of CHOICES) cv.stated_counts[x] = c[x] ?? null;
+          if (!cv.source_quote) cv.source_quote = sel.replace(/\s+/g, " ").trim(); }); }
+      return;
+    case "t": case "+": case "-": handled();
+      { const f = {t: "question", "+": "yes_means", "-": "no_means"}[k];
+        if (sel) { if (!votes().length) addVote(); change(() => (curVote()[f] = sel.replace(/\s+/g, " ").trim())); }
+        else if (needVote()) focusField(f); }
+      return;
+    case "Y": case "N": case "B": case "A": handled();
+      if (sel) return addBallots(sel, {Y: "yes", N: "no", B: "blank", A: "absent"}[k]);
+      return toast("Select names in the source first", true);
+  }
+  if (/^[1-9]$/.test(k)) { handled(); if (+k <= votes().length) { S.vote = +k - 1; S.cursor = 0; renderVotes(); renderSource(); document.querySelector(".vote.current")?.scrollIntoView({block: "nearest"}); } return; }
+  if (!v) return;
+  const n = v.ballots.length;
+  switch (k) {
+    case "ArrowDown": case "ArrowUp": handled();
+      S.cursor = Math.max(0, Math.min(n - 1, S.cursor + (k === "ArrowDown" ? 1 : -1))); renderVotes(); return;
+    case "y": case "n": case "b": case "a": handled();
+      if (!n) return;
+      change(() => { v.ballots[S.cursor].choice = {y: "yes", n: "no", b: "blank", a: "absent"}[k]; S.cursor = Math.min(n - 1, S.cursor + 1); });
+      return;
+    case "Delete": case "Backspace": handled();
+      if (!n) return;
+      change(() => { v.ballots.splice(S.cursor, 1); S.cursor = Math.max(0, Math.min(S.cursor, n - 2)); }); return;
+    case "i": handled();
+      change(() => { v.ballots.splice(n ? S.cursor + 1 : 0, 0, {name: "", choice: "yes", person: null}); S.cursor = n ? S.cursor + 1 : 0; });
+      document.querySelector(`.vote.current tr[data-j="${S.cursor}"] [data-f=name]`)?.focus(); return;
+    case "e": case "p": handled();
+      document.querySelector(`.vote.current tr[data-j="${S.cursor}"] [data-f=${k === "e" ? "name" : "person"}]`)?.focus(); return;
+  }
+});
+$("#helpBtn").addEventListener("click", () => $("#help").classList.add("show"));
+$("#helpClose").addEventListener("click", () => $("#help").classList.remove("show"));
+window.addEventListener("beforeunload", (e) => { if (S.dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+(async () => {
+  try { await loadList(); } catch (e) { return toast(e.message, true); }
+  const want = decodeURIComponent(location.hash.slice(1));
+  const first = S.cases.find((c) => c.id === want) || S.cases.find((c) => c.status === "draft");
+  if (first) openCase(first.id);
+})();
+</script>
+</body>
+</html>

@@ -2,7 +2,9 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
+import { peek } from './card-table.ts';
 import { layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
+import { formerParties } from '../parties.ts';
 
 export interface PersonData {
   person: Person;
@@ -188,7 +190,7 @@ function linkLabel(link: PersonLink, locale: Locale): string {
  * src/client/person-filter.ts can hide rows without knowing the columns.
  * The filters are hidden in the HTML and shown by that script.
  */
-function votesSection(ballots: readonly PersonBallot[], locale: Locale): SafeHtml {
+function votesSection(ballots: readonly PersonBallot[], locale: Locale, title: string): SafeHtml {
   const t = getDictionary(locale);
   const p = t.person;
   const bodies = [...new Set(ballots.map((b) => bodyName(b, locale)))];
@@ -198,21 +200,22 @@ function votesSection(ballots: readonly PersonBallot[], locale: Locale): SafeHtm
 
   const rows = ballots.map(
     (b) => html`<tr data-body="${bodyName(b, locale)}" data-choice="${b.choice}" data-against="${against(b) ? '1' : '0'}" data-text="${b.question.toLowerCase()}">
-<td data-sort="${b.held_on}">${formatDate(b.held_on, locale)}</td>
-<td>${bodyName(b, locale)}</td>
-<td><a href="${meetingPath(locale, b.meeting_id)}">${b.section_no ? `§ ${b.section_no} ` : ''}${b.question}</a>${
+<td class="nowrap meta" data-sort="${b.held_on}">${formatDate(b.held_on, locale)}</td>
+<td class="meta">${bodyName(b, locale)}</td>
+<td class="vote-name"><a href="${meetingPath(locale, b.meeting_id)}">${b.section_no ? `§ ${b.section_no} ` : ''}${b.question}</a>${
       b.status === 'needs_review' && html` <span class="muted">(${p.inReview})</span>`
     } <a href="${b.source_url}" rel="external">${t.votes.source}</a></td>
-<td><strong>${choiceLabel(b.choice, locale)}</strong></td>
-<td>${b.party_majority ? choiceLabel(b.party_majority, locale) : '–'}</td>
-<td>${b.outcome ? choiceLabel(b.outcome, locale) : '–'}</td>
+<td data-label="${p.choice}"><strong>${choiceLabel(b.choice, locale)}</strong></td>
+<td data-label="${p.partyMajority}">${b.party_majority ? choiceLabel(b.party_majority, locale) : '–'}</td>
+<td data-label="${p.outcome}">${b.outcome ? choiceLabel(b.outcome, locale) : '–'}</td>
 </tr>
 `,
   );
 
   return html`<section id="votes" aria-labelledby="votes-heading">
 <h2 id="votes-heading">${p.votesHeading}</h2>
-<form class="vote-filters" aria-label="${p.filter}" hidden data-person-filter>
+${peek(
+  html`<form class="vote-filters" aria-label="${p.filter}" hidden data-person-filter>
 <input type="search" name="q" placeholder="${p.search}" aria-label="${p.search}">
 <select name="body" aria-label="${p.body}">
 <option value="">${p.allBodies}</option>
@@ -224,7 +227,7 @@ ${choices.map((c) => html`<option value="${c}">${choiceLabel(c, locale)}</option
 <output class="muted" data-label="${p.shown}" aria-live="polite"></output>
 </form>
 <div class="scroll">
-<table class="sortable filtered-votes person-votes">
+<table class="sortable stack filtered-votes person-votes">
 <thead>
 <tr>
 <th scope="col" data-type="text">${p.date}</th>
@@ -238,7 +241,10 @@ ${choices.map((c) => html`<option value="${c}">${choiceLabel(c, locale)}</option
 <tbody>
 ${rows.length > 0 ? rows : html`<tr class="empty"><td colspan="6" class="muted">${p.votesEmpty}</td></tr>\n`}</tbody>
 </table>
-</div>
+</div>`,
+  locale,
+  { title },
+)}
 </section>`;
 }
 
@@ -335,6 +341,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
   ];
   const fullName = person.given_names ? `${person.given_names} ${person.family_name}` : null;
   const party = partyLabel(personParty(person), locale);
+  const former = formerParties(person);
   const contact = person.links.filter((l) => l.kind === 'email' || l.kind === 'phone');
   const sites = person.links.filter((l) => l.kind !== 'email' && l.kind !== 'phone');
   const about: [string, string][] = [
@@ -351,6 +358,7 @@ export function renderPerson(locale: Locale, data: PersonData): string {
 <div class="hero-text">
 <h1 id="person-heading">${person.display_name}</h1>
 ${party && html`<p>${party}</p>`}
+${former.length > 0 && html`<p class="muted">${p.formerParties}: ${former.map((f, i) => html`${i > 0 ? ', ' : ''}<a href="${partyPath(locale, f.party.slug)}">${partyName(f.party, locale)}</a>${f.until ? ` (${formatDate(f.until, locale)})` : ''}`)}</p>`}
 ${headlineSeats(person).map((s) => html`<p>${seatSummary(s, locale)}</p>\n`)}</div>
 ${(contact.length > 0 || sites.length > 0) &&
   html`<dl class="contact" aria-label="${p.contact}">
@@ -361,7 +369,7 @@ ${[...contact, ...sites].map(
 <dl class="hero-figures" aria-label="${p.figures}">
 ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
 </section>
-${votesSection(ballots, locale)}
+${votesSection(ballots, locale, `${person.display_name}: ${p.votesHeading}`)}
 ${seatsSection(person, locale)}
 <details class="more">
 <summary>${p.aboutHeading}</summary>
@@ -375,7 +383,7 @@ ${identitySection(person, locale)}
     locale,
     title: person.display_name,
     body,
-    scripts: ['person-filter', ...(ballots.length > 0 ? ['table-sort'] : [])],
+    scripts: ['person-filter', ...(ballots.length > 0 ? ['table-sort', 'peek'] : [])],
     breadcrumbs: [
       { href: peoplePath(locale), label: p.indexTitle },
       { href: '', label: person.display_name },

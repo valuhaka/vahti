@@ -1,7 +1,7 @@
 """Raw file store and document queue.
 
 Files are immutable and keyed by sha256: ``raw/{org}/{sha256}.{ext}``
-(vahti-stack.md, section 2). A file that already exists is never rewritten.
+(docs/stack.md, section 2). A file that already exists is never rewritten.
 
 ``LocalRawStore`` keeps files on disk. The production store is Cloudflare R2;
 an ``R2RawStore`` with the same ``put``/``exists`` interface can be dropped in
@@ -14,7 +14,7 @@ meeting, document, run_log), the build step 2 tables (extraction,
 agenda_item) and the shared ``vote`` table with its packed ballots
 (``pipeline/rosters.py``). Extracted page text is in the local text store,
 not here (``pipeline/text_store.py``). Columns
-follow vahti-stack.md, section 4. ``SCHEMA`` below is the SQLite form; the
+follow docs/stack.md, section 4. ``SCHEMA`` below is the SQLite form; the
 Postgres form is ``supabase/migrations/``, and tests/test_postgres.py checks
 they match. ``document.extracted_at`` stays NULL: that is the queue the
 extraction step reads.
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS agenda_item (
 -- holds the roster tables and the ballot view). Filled directly from
 -- structured sources (Eduskunta, with extracted_by = 'source') and, from
 -- step 3, from validated LLM output. The
--- columns follow vahti-stack.md section 4, aligned with Eduskunta's
+-- columns follow docs/stack.md section 4, aligned with Eduskunta's
 -- SaliDBAanestys / SaliDBAanestysEdustaja tables. Only status = 'valid' is
 -- published.
 CREATE TABLE IF NOT EXISTS vote (

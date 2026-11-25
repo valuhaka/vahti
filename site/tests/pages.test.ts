@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { MeetingSummary } from '../src/db/index.ts';
+import type { MeetingData } from '../src/render/meeting.ts';
+import {
+  MEETINGS_PER_SHARD,
+  PERSON_SHARDS,
+  STATIC_ROWS,
+  ShardWriter,
+  meetingRows,
+  meetingShardFile,
+  personShard,
+  routeOf,
+  shardFileOf,
+} from '../src/pages.ts';
+import { handle, type Env } from '../src/worker.ts';
+
+const meeting: MeetingSummary = {
+  id: 17,
+  held_on: '2025-11-03',
+  organisation_slug: 'pirha',
+  organisation_fi: 'Pirkanmaan hyvinvointialue',
+  organisation_sv: 'Birkalands välfärdsområde',
+  body_fi: 'Aluevaltuusto',
+  body_sv: 'Välfärdsområdesfullmäktige',
+  source_url: 'https://example.org/meeting/17',
+  listed_status: 'minutes',
+  items: 1,
+  vote_candidates: 0,
+  votes: 0,
+};
+
+const input: MeetingData = {
+  meeting,
+  items: [
+    {
+      id: 1,
+      section_no: '104',
+      title: 'Investoinnit',
+      text: 'Merkittiin tiedoksi.',
+      source: 'item_page',
+      source_url: 'https://example.org/item/104',
+      minutes_url: null,
+      minutes_page: null,
+      vote_candidate: 0,
+      vote_terms: [],
+    },
+  ],
+  votes: [],
+  ballots: [],
+};
+
+/** dist/ as an ASSETS binding: the given files, and a 404 for anything else. */
+function assets(files: Record<string, string>): Env['ASSETS'] {
+  return {
+    async fetch(request) {
+      const path = new URL(request instanceof Request ? request.url : request).pathname.slice(1);
+      const body = files[path];
+      return body === undefined ? new Response('missing', { status: 404 }) : new Response(body, { status: 200 });
+    },
+  };
+}
+
+function shardsOf(writer: ShardWriter): Record<string, string> {
+  return Object.fromEntries(writer.files());
+}
+
+describe('pages rendered on request', () => {
+  it('reads meeting and person addresses in every language', () => {
+    assert.deepEqual(routeOf('/meetings/17/'), { kind: 'meeting', locale: 'fi', id: 17, slash: true });
+    assert.deepEqual(routeOf('/sv/meetings/17'), { kind: 'meeting', locale: 'sv', id: 17, slash: false });
+    assert.deepEqual(routeOf('/en/person/anna-virtanen/'), { kind: 'person', locale: 'en', slug: 'anna-virtanen', slash: true });
+    assert.equal(routeOf('/meetings/'), null);
+    assert.equal(routeOf('/meetings/abc/'), null);
+    assert.equal(routeOf('/de/meetings/17/'), null);
+    assert.equal(routeOf('/meetings/17/extra'), null);
+    assert.equal(routeOf('/pirha/'), null);
+  });
+
+  it('finds a shard from the address alone', () => {
+    assert.equal(shardFileOf({ kind: 'meeting', locale: 'fi', id: 17, slash: true }), `_pages/meetings/${Math.floor(17 / MEETINGS_PER_SHARD)}.json`);
+    // The hash is part of the deployed contract between build and Worker: keep it stable.
+    assert.equal(personShard('anna-virtanen'), personShard('anna-virtanen'));
+    assert.ok(personShard('anna-virtanen') < PERSON_SHARDS);
+    const spread = new Set(Array.from({ length: 2000 }, (_, i) => personShard(`person-${i}`)));
+    assert.ok(spread.size > PERSON_SHARDS / 2, 'slugs spread over the shards');
+  });
+
+  it('keeps big pages static', () => {
+    assert.ok(meetingRows(input) <= STATIC_ROWS);
+    const ballots = Array.from({ length: STATIC_ROWS }, () => ({}) as never);
+    assert.ok(meetingRows({ ...input, ballots }) > STATIC_ROWS);
+  });
+
+  it('renders a sharded meeting page in the asked language', async () => {
+    const writer = new ShardWriter();
+    writer.addMeeting(input);
+    assert.equal(writer.pageCount, 1);
+    const env = { ASSETS: assets(shardsOf(writer)) };
+    const res = await handle(new Request('https://havain.org/sv/meetings/17/'), env);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /text\/html/);
+    const page = await res.text();
+    assert.match(page, /<html lang="sv/);
+    assert.match(page, /Investoinnit/);
+    assert.equal(page, (await import('../src/render/meeting.ts')).renderMeeting('sv', JSON.parse(JSON.stringify(input))));
+  });
+
+  it('adds the trailing slash like the static pages', async () => {
+    const writer = new ShardWriter();
+    writer.addMeeting(input);
+    const res = await handle(new Request('https://havain.org/meetings/17?x=1'), { ASSETS: assets(shardsOf(writer)) });
+    assert.equal(res.status, 307);
+    assert.equal(res.headers.get('location'), 'https://havain.org/meetings/17/?x=1');
+  });
+
+  it('leaves unknown pages to the static files', async () => {
+    const writer = new ShardWriter();
+    writer.addMeeting(input);
+    const files = { ...shardsOf(writer) };
+    assert.ok(files[meetingShardFile(Math.floor(17 / MEETINGS_PER_SHARD))]);
+    for (const path of ['/meetings/18/', '/person/nobody/', '/nothing/']) {
+      const res = await handle(new Request(`https://havain.org${path}`), { ASSETS: assets(files) });
+      assert.equal(res.status, 404, path);
+    }
+  });
+});

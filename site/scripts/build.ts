@@ -12,10 +12,10 @@
  * never published over the live site.
  */
 import { existsSync } from 'node:fs';
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, Party, Person, PersonBallot, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, Party, Person, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItemsByMeeting,
@@ -23,7 +23,6 @@ import {
   listMeetings,
   listParties,
   listPeople,
-  listPersonBallots,
   listRegions,
   listVotes,
   openDatabase,
@@ -31,14 +30,14 @@ import {
 import { writeDumps, type Manifest } from '../src/dumps.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
-import { renderHome } from '../src/render/home.ts';
-import { renderAbout } from '../src/render/about.ts';
+import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
+import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
 import { COMMONS_IMAGES } from '../src/render/landing.ts';
-import { PartyBook, memberCount, partyPages, type PartyBallot } from '../src/parties.ts';
+import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
 import {
   RESERVED_SEGMENTS,
   aboutFile,
@@ -49,10 +48,12 @@ import {
   personFile,
   regionFile,
 } from '../src/render/layout.ts';
-import { renderMeeting } from '../src/render/meeting.ts';
+import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
-import { renderParties, renderParty } from '../src/render/party.ts';
-import { renderPeople, renderPerson } from '../src/render/person.ts';
+import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
+import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
+import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
+import { STATIC_ROWS, ShardWriter, meetingRows, personRows } from '../src/pages.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -64,8 +65,6 @@ interface SiteData extends HomeData {
   ballots: Map<number, VoteBallot[]>;
   /** Representatives (pipeline/people.py), by family name. */
   people: Person[];
-  /** Each person's ballots by person id, newest first. */
-  personBallots: Map<number, PersonBallot[]>;
   /** Party rows (pipeline/people.py). */
   parties: Party[];
 }
@@ -89,7 +88,6 @@ async function loadData(): Promise<SiteData> {
       items: new Map(),
       ballots: new Map(),
       people: [],
-      personBallots: new Map(),
       parties: [],
     };
   }
@@ -118,12 +116,11 @@ async function loadData(): Promise<SiteData> {
     for (const p of people) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`person slug "${p.slug}" cannot be a URL segment`);
     }
-    const personBallots = await listPersonBallots(db, votes);
     const parties = await listParties(db);
     for (const p of parties) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`party slug "${p.slug}" cannot be a URL segment`);
     }
-    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, personBallots, parties };
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties };
   } finally {
     await db.close();
   }
@@ -140,10 +137,24 @@ function partyLogo(slug: string): string | null {
   return null;
 }
 
+/** Next to a level or region page, the votes it leaves out, for its table's card (src/client/peek.ts). */
+async function writeRest(pageFile: string, rows: string | null): Promise<void> {
+  if (rows !== null) await write(join(dirname(pageFile), REST_FILE), rows);
+}
+
 async function write(relative: string, content: string): Promise<void> {
   const file = join(DIST, relative);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, content);
+}
+
+/** Cloudflare Workers static assets: files per deploy on the free plan (100,000 on Workers Paid). */
+export const FREE_PLAN_FILES = 20_000;
+
+async function countFiles(dir: string): Promise<number> {
+  let n = 0;
+  for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) if (entry.isFile()) n += 1;
+  return n;
 }
 
 export async function build(): Promise<void> {
@@ -161,9 +172,19 @@ export async function build(): Promise<void> {
   const resolved = new Map<number, PartyBallot[]>();
   for (const [meetingId, list] of data.ballots) resolved.set(meetingId, book.resolve(list, voteById));
   const parties = partyPages(book, data.votes, [...resolved.values()].flat(), data.people, data.regions);
+  // Person pages: the same resolved ballots, so their party majority matches the meeting pages.
+  const ballotsOf = personBallots([...resolved.values()].flat(), voteById);
   const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
   const interest = interestScores(data.votes, [...resolved.values()].flat());
   const home = { ...data, interest };
+
+  // Seat figures on the Parties page: the files in data/ (scripts/figures-data.ts) and the people tables.
+  const figureData = loadFigureData(join(SITE, 'data'));
+  const figures: SeatFigures = {
+    parliament: figureData.seating && parliamentSeats(figureData.seating, data.people, book),
+    councils: councilSeats(data.people, book),
+    map: figureData.map,
+  };
 
   // Front page: local copies of the Commons images when static/lander/ has them.
   const images = Object.fromEntries(
@@ -194,7 +215,36 @@ export async function build(): Promise<void> {
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
     dumps,
+    // The author's photo as a small local thumbnail once `make site images` has made it.
+    authorPhoto: existsSync(join(SITE, 'static', 'about', AUTHOR_THUMBNAIL)) ? `/assets/about/${AUTHOR_THUMBNAIL}` : undefined,
   };
+
+  // Meeting and person pages: small ones go into shards for the Worker to
+  // render on request, big ones are written as files (src/pages.ts).
+  const shards = new ShardWriter();
+  const staticMeetings: MeetingData[] = [];
+  for (const meeting of data.meetings) {
+    const input: MeetingData = {
+      meeting,
+      items: data.items.get(meeting.id) ?? [],
+      votes: votesByMeeting.get(meeting.id) ?? [],
+      ballots: resolved.get(meeting.id) ?? [],
+      region: regionBySlug.get(meeting.organisation_slug),
+    };
+    if (meetingRows(input) > STATIC_ROWS) staticMeetings.push(input);
+    else shards.addMeeting(input);
+  }
+  const staticPeople: PersonData[] = [];
+  for (const person of data.people) {
+    const input: PersonData = { person, ballots: ballotsOf.get(person.id) ?? [] };
+    if (personRows(input) > STATIC_ROWS) staticPeople.push(input);
+    else shards.addPerson(input);
+  }
+  let shardFiles = 0;
+  for (const [file, json] of shards.files()) {
+    await write(file, json);
+    shardFiles += 1;
+  }
 
   let pages = 0;
   for (const locale of LOCALES) {
@@ -204,33 +254,30 @@ export async function build(): Promise<void> {
     pages += 2;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
+      await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
       pages += 1;
     }
     for (const region of data.regions) {
       await write(regionFile(locale, region.slug), renderHome(locale, home, { kind: 'region', region }));
+      await writeRest(regionFile(locale, region.slug), renderVoteRest(locale, home, { kind: 'region', region }));
       pages += 1;
     }
     // Representatives: the browser, and one page per person.
     await write(personFile(locale, null), renderPeople(locale, data.people));
     pages += 1;
-    for (const person of data.people) {
-      const ballots = data.personBallots.get(person.id) ?? [];
-      await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
+    for (const input of staticPeople) {
+      await write(personFile(locale, input.person.slug), renderPerson(locale, input));
       pages += 1;
     }
     // Parties: the index, and one page per party.
-    await write(partyFile(locale, null), renderParties(locale, listed));
+    await write(partyFile(locale, null), renderParties(locale, listed, figures, partyLogo));
     pages += 1;
     for (const party of parties) {
       await write(partyFile(locale, party.party.slug), renderParty(locale, party, partyLogo(party.party.slug)));
       pages += 1;
     }
-    for (const meeting of data.meetings) {
-      const items = data.items.get(meeting.id) ?? [];
-      const votes = votesByMeeting.get(meeting.id) ?? [];
-      const ballots = resolved.get(meeting.id) ?? [];
-      const region = regionBySlug.get(meeting.organisation_slug);
-      await write(meetingFile(locale, meeting.id), renderMeeting(locale, { meeting, items, votes, ballots, region }));
+    for (const input of staticMeetings) {
+      await write(meetingFile(locale, input.meeting.id), renderMeeting(locale, input));
       pages += 1;
     }
   }
@@ -252,8 +299,17 @@ export async function build(): Promise<void> {
     : 'no database';
   // Peak memory, so a build that grows towards the deploy runner's limit shows in the log.
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
+  const files = await countFiles(DIST);
   console.log(
-    `[vahti] built ${pages} pages (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
+    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files; ${files} files in all`,
+  );
+  if (files > FREE_PLAN_FILES) {
+    console.warn(
+      `::warning::dist/ has ${files} files; Cloudflare's free plan deploys at most ${FREE_PLAN_FILES} (docs/storage.md)`,
+    );
+  }
+  console.log(
+    `[vahti] built (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
   );
 }
 

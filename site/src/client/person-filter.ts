@@ -30,6 +30,7 @@ if (form) {
       row.hidden = !match;
       if (match) shown += 1;
     }
+    rows[0]?.closest('table')?.dispatchEvent(new Event('rows-filtered', { bubbles: true }));
     if (output) output.value = `${output.dataset.label ?? ''} ${shown} / ${rows.length}`;
   };
   form.addEventListener('input', apply);

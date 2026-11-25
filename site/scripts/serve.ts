@@ -1,11 +1,15 @@
 /**
- * Serve dist/ on http://localhost:4321 for local viewing. Not for production:
- * the built site is plain files and is hosted as such.
+ * Serve dist/ on http://localhost:4321 for local viewing, the way Cloudflare
+ * does: a file when there is one (index.html for a directory), else the
+ * Worker (src/worker.ts), which renders meeting and person pages from their
+ * shards and otherwise answers with the language's 404 page. Not for
+ * production.
  */
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handle, type Env } from '../src/worker.ts';
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 const PORT = Number(process.env.PORT ?? 4321);
@@ -17,6 +21,32 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.json': 'application/json',
+};
+
+/** A static file's response, or null when there is no file at that path. */
+async function fileResponse(urlPath: string, status = 200): Promise<Response | null> {
+  const file = await resolveFile(urlPath);
+  if (!file) return null;
+  try {
+    const body = await readFile(file);
+    return new Response(body, { status, headers: { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' } });
+  } catch {
+    return null;
+  }
+}
+
+/** dist/ as the Worker's ASSETS binding, with Cloudflare's 404-page rule. */
+const assets: Env['ASSETS'] = {
+  async fetch(input) {
+    const path = new URL(input instanceof Request ? input.url : input).pathname;
+    const found = await fileResponse(path);
+    if (found) return found;
+    const locale = /^\/(sv|en)\//.exec(path)?.[1];
+    return (
+      (await fileResponse(locale ? `/${locale}/404.html` : '/404.html', 404)) ??
+      new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain' } })
+    );
+  },
 };
 
 async function resolveFile(urlPath: string): Promise<string | null> {
@@ -32,15 +62,11 @@ async function resolveFile(urlPath: string): Promise<string | null> {
 
 export function serve(port: number = PORT): void {
   createServer(async (req, res) => {
-    const file = await resolveFile(new URL(req.url ?? '/', 'http://x').pathname);
-    try {
-      if (!file) throw new Error('not found');
-      const body = await readFile(file);
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
-      res.end(body);
-    } catch {
-      res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
-    }
+    const url = new URL(req.url ?? '/', `http://localhost:${port}`);
+    const request = new Request(url, { method: req.method });
+    const response = (await fileResponse(url.pathname)) ?? (await handle(request, { ASSETS: assets }));
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    res.end(Buffer.from(await response.arrayBuffer()));
   }).listen(port, () => console.log(`[vahti] serving ${DIST} at http://localhost:${port}/`));
 }
 

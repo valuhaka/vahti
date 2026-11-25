@@ -1,0 +1,1407 @@
+{
+ "source": "Eduskunta, avoin data: SeatingOfParliament (CC BY 4.0)",
+ "url": "https://avoindata.eduskunta.fi",
+ "fetched_on": "2026-11-25",
+ "seats": [
+  {
+   "seat": 0,
+   "eduskunta_id": "1109",
+   "name": "Jussi Halla-aho",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 1,
+   "eduskunta_id": "1155",
+   "name": "Anna Kontula",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 2,
+   "eduskunta_id": "511",
+   "name": "Pia Viitanen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 3,
+   "eduskunta_id": "358",
+   "name": "Johannes Koskinen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 4,
+   "eduskunta_id": "451",
+   "name": "Tarja Filatov",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 5,
+   "eduskunta_id": "846",
+   "name": "Oras Tynkkynen",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 6,
+   "eduskunta_id": "772",
+   "name": "Antti Kaikkonen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 7,
+   "eduskunta_id": "583",
+   "name": "Mika Lintilä",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 8,
+   "eduskunta_id": "351",
+   "name": "Eva Biaudet",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 9,
+   "eduskunta_id": "499",
+   "name": "Päivi Räsänen",
+   "party": "kd",
+   "minister": false
+  },
+  {
+   "seat": 10,
+   "eduskunta_id": "563",
+   "name": "Pertti Hemmilä",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 11,
+   "eduskunta_id": "809",
+   "name": "Paula Risikko",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 12,
+   "eduskunta_id": "784",
+   "name": "Arto Satonen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 13,
+   "eduskunta_id": "1094",
+   "name": "Markku Eestilä",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 14,
+   "eduskunta_id": "1096",
+   "name": "Ritva Elomaa",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 15,
+   "eduskunta_id": "1129",
+   "name": "Arja Juvonen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 16,
+   "eduskunta_id": "1093",
+   "name": "Juho Eerola",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 17,
+   "eduskunta_id": "1312",
+   "name": "Hanna Sarkkinen",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 18,
+   "eduskunta_id": "794",
+   "name": "Tuula Väätäinen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 19,
+   "eduskunta_id": "971",
+   "name": "Johanna Ojala-Niemelä",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 20,
+   "eduskunta_id": "960",
+   "name": "Krista Kiuru",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 21,
+   "eduskunta_id": "538",
+   "name": "Tuula Haatainen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 22,
+   "eduskunta_id": "464",
+   "name": "Kimmo Kiljunen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 23,
+   "eduskunta_id": "1298",
+   "name": "Krista Mikkonen",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 24,
+   "eduskunta_id": "953",
+   "name": "Anne Kalmari",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 25,
+   "eduskunta_id": "797",
+   "name": "Hannu Hoskonen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 26,
+   "eduskunta_id": "1345",
+   "name": "Mats Löfström",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 27,
+   "eduskunta_id": "1318",
+   "name": "Joakim Strand",
+   "party": "r",
+   "minister": true
+  },
+  {
+   "seat": 28,
+   "eduskunta_id": "778",
+   "name": "Sari Essayah",
+   "party": "kd",
+   "minister": true
+  },
+  {
+   "seat": 29,
+   "eduskunta_id": "1131",
+   "name": "Sinuhe Wallinheimo",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 30,
+   "eduskunta_id": "1137",
+   "name": "Pauli Kiuru",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 31,
+   "eduskunta_id": "612",
+   "name": "Sari Sarkomaa",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 32,
+   "eduskunta_id": "1349",
+   "name": "Leena Meri",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 33,
+   "eduskunta_id": "1413",
+   "name": "Jari Koskela",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 34,
+   "eduskunta_id": "1136",
+   "name": "Ville Vähämäki",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 35,
+   "eduskunta_id": "1308",
+   "name": "Jari Ronkainen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 36,
+   "eduskunta_id": "1327",
+   "name": "Ville Tavio",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 37,
+   "eduskunta_id": "1418",
+   "name": "Veijo Niemi",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 38,
+   "eduskunta_id": "1314",
+   "name": "Sami Savio",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 39,
+   "eduskunta_id": "1485",
+   "name": "Minja Koskela",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 40,
+   "eduskunta_id": "1097",
+   "name": "Aino-Kaisa Pekonen",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 41,
+   "eduskunta_id": "1144",
+   "name": "Suna Kymäläinen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 42,
+   "eduskunta_id": "1133",
+   "name": "Mika Kari",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 43,
+   "eduskunta_id": "1126",
+   "name": "Tytti Tuppurainen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 44,
+   "eduskunta_id": "1147",
+   "name": "Antti Lindtman",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 45,
+   "eduskunta_id": "1099",
+   "name": "Eeva-Johanna Eloranta",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 46,
+   "eduskunta_id": "1411",
+   "name": "Sofia Virta",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 47,
+   "eduskunta_id": "1401",
+   "name": "Tiina Elo",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 48,
+   "eduskunta_id": "1338",
+   "name": "Hanna Kosonen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 49,
+   "eduskunta_id": "1106",
+   "name": "Mikko Savola",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 50,
+   "eduskunta_id": "1149",
+   "name": "Markus Lohi",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 51,
+   "eduskunta_id": "1406",
+   "name": "Sandra Bergqvist",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 52,
+   "eduskunta_id": "1141",
+   "name": "Peter Östman",
+   "party": "kd",
+   "minister": false
+  },
+  {
+   "seat": 53,
+   "eduskunta_id": "1100",
+   "name": "Sanni Grahn-Laasonen",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 54,
+   "eduskunta_id": "947",
+   "name": "Petteri Orpo",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 55,
+   "eduskunta_id": "967",
+   "name": "Timo Heinonen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 56,
+   "eduskunta_id": "301",
+   "name": "Ben Zyskowicz",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 57,
+   "eduskunta_id": "1333",
+   "name": "Laura Huhtasaari",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 58,
+   "eduskunta_id": "1392",
+   "name": "Riikka Purra",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 59,
+   "eduskunta_id": "1301",
+   "name": "Jani Mäkelä",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 60,
+   "eduskunta_id": "1282",
+   "name": "Wille Rydman",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 61,
+   "eduskunta_id": "1388",
+   "name": "Mari Rantanen",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 62,
+   "eduskunta_id": "1435",
+   "name": "Minna Reijonen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 63,
+   "eduskunta_id": "1455",
+   "name": "Kaisa Juuso",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 64,
+   "eduskunta_id": "1426",
+   "name": "Sheikki Laakso",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 65,
+   "eduskunta_id": "1399",
+   "name": "Pia Lohikoski",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 66,
+   "eduskunta_id": "1384",
+   "name": "Mai Kivelä",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 67,
+   "eduskunta_id": "1383",
+   "name": "Veronika Honkasalo",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 68,
+   "eduskunta_id": "1430",
+   "name": "Seppo Eskelinen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 69,
+   "eduskunta_id": "1443",
+   "name": "Kim Berg",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 70,
+   "eduskunta_id": "1274",
+   "name": "Antti Rinne",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 71,
+   "eduskunta_id": "1380",
+   "name": "Riitta Kaarisalo",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 72,
+   "eduskunta_id": "1316",
+   "name": "Ville Skinnari",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 73,
+   "eduskunta_id": "1326",
+   "name": "Timo Harakka",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 74,
+   "eduskunta_id": "970",
+   "name": "Marko Asell",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 75,
+   "eduskunta_id": "1445",
+   "name": "Bella Forsgrén",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 76,
+   "eduskunta_id": "1382",
+   "name": "Hanna-Leena Mattila",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 77,
+   "eduskunta_id": "1331",
+   "name": "Petri Honkonen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 78,
+   "eduskunta_id": "1341",
+   "name": "Antti Kurvinen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 79,
+   "eduskunta_id": "1189",
+   "name": "Otto Andersson",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 80,
+   "eduskunta_id": "1306",
+   "name": "Anders Adlercreutz",
+   "party": "r",
+   "minister": true
+  },
+  {
+   "seat": 81,
+   "eduskunta_id": "1325",
+   "name": "Sari Tanus",
+   "party": "kd",
+   "minister": false
+  },
+  {
+   "seat": 82,
+   "eduskunta_id": "1323",
+   "name": "Mari-Leena Talvitie",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 83,
+   "eduskunta_id": "1299",
+   "name": "Sari Multala",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 84,
+   "eduskunta_id": "1279",
+   "name": "Elina Valtonen",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 85,
+   "eduskunta_id": "1135",
+   "name": "Pia Kauma",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 86,
+   "eduskunta_id": "1134",
+   "name": "Sofia Vikman",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 87,
+   "eduskunta_id": "1391",
+   "name": "Ari Koponen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 88,
+   "eduskunta_id": "1417",
+   "name": "Lulu Ranne",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 89,
+   "eduskunta_id": "1439",
+   "name": "Mauri Peltokangas",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 90,
+   "eduskunta_id": "1409",
+   "name": "Vilhelm Junnila",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 91,
+   "eduskunta_id": "1450",
+   "name": "Jenna Simula",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 92,
+   "eduskunta_id": "1467",
+   "name": "Petri Huru",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 93,
+   "eduskunta_id": "1419",
+   "name": "Sakari Puisto",
+   "party": "ps",
+   "minister": true
+  },
+  {
+   "seat": 94,
+   "eduskunta_id": "1437",
+   "name": "Juha Mäenpää",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 95,
+   "eduskunta_id": "1527",
+   "name": "Pia Sillanpää",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 96,
+   "eduskunta_id": "1526",
+   "name": "Anne Rintamäki",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 97,
+   "eduskunta_id": "1407",
+   "name": "Johannes Yrttiaho",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 98,
+   "eduskunta_id": "1469",
+   "name": "Matias Mäkynen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 99,
+   "eduskunta_id": "1429",
+   "name": "Paula Werning",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 100,
+   "eduskunta_id": "1311",
+   "name": "Joona Räsänen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 101,
+   "eduskunta_id": "1447",
+   "name": "Piritta Rantanen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 102,
+   "eduskunta_id": "1428",
+   "name": "Niina Malm",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 103,
+   "eduskunta_id": "1408",
+   "name": "Aki Lindén",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 104,
+   "eduskunta_id": "1398",
+   "name": "Johan Kvarnström",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 105,
+   "eduskunta_id": "1390",
+   "name": "Eveliina Heinäluoma",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 106,
+   "eduskunta_id": "1385",
+   "name": "Atte Harjanne",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 107,
+   "eduskunta_id": "1424",
+   "name": "Hanna Holopainen",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 108,
+   "eduskunta_id": "1412",
+   "name": "Eeva Kalli",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 109,
+   "eduskunta_id": "1433",
+   "name": "Hanna Räsänen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 110,
+   "eduskunta_id": "913",
+   "name": "Eerikki Viljanen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 111,
+   "eduskunta_id": "1440",
+   "name": "Anders Norrback",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 112,
+   "eduskunta_id": "1495",
+   "name": "Mika Poutala",
+   "party": "kd",
+   "minister": true
+  },
+  {
+   "seat": 113,
+   "eduskunta_id": "1432",
+   "name": "Marko Kilpi",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 114,
+   "eduskunta_id": "1379",
+   "name": "Mia Laiho",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 115,
+   "eduskunta_id": "1265",
+   "name": "Matias Marttinen",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 116,
+   "eduskunta_id": "1142",
+   "name": "Jukka Kopra",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 117,
+   "eduskunta_id": "1334",
+   "name": "Antti Häkkänen",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 118,
+   "eduskunta_id": "1089",
+   "name": "Heikki Autto",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 119,
+   "eduskunta_id": "1434",
+   "name": "Sanna Antikainen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 120,
+   "eduskunta_id": "1452",
+   "name": "Pekka Aittakumpu",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 121,
+   "eduskunta_id": "1499",
+   "name": "Jorma Piisinen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 122,
+   "eduskunta_id": "1531",
+   "name": "Tomi Immonen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 123,
+   "eduskunta_id": "1508",
+   "name": "Rami Lehtinen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 124,
+   "eduskunta_id": "1498",
+   "name": "Teemu Keskisarja",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 125,
+   "eduskunta_id": "1516",
+   "name": "Jaana Strandman",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 126,
+   "eduskunta_id": "1509",
+   "name": "Mira Nieminen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 127,
+   "eduskunta_id": "1523",
+   "name": "Laura Meriluoto",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 128,
+   "eduskunta_id": "1502",
+   "name": "Timo Furuholm",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 129,
+   "eduskunta_id": "1539",
+   "name": "Helena Marttila",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 130,
+   "eduskunta_id": "1511",
+   "name": "Lauri Lyly",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 131,
+   "eduskunta_id": "1529",
+   "name": "Jani Kokko",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 132,
+   "eduskunta_id": "1534",
+   "name": "Pia Hiltunen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 133,
+   "eduskunta_id": "1488",
+   "name": "Elisa Gebhard",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 134,
+   "eduskunta_id": "1202",
+   "name": "Nasima Razmyar",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 135,
+   "eduskunta_id": "1402",
+   "name": "Inka Hopsu",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 136,
+   "eduskunta_id": "1403",
+   "name": "Saara Hyrkkö",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 137,
+   "eduskunta_id": "1468",
+   "name": "Tuomas Kettunen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 138,
+   "eduskunta_id": "1415",
+   "name": "Hilkka Kemppi",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 139,
+   "eduskunta_id": "1422",
+   "name": "Jouni Ovaska",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 140,
+   "eduskunta_id": "1501",
+   "name": "Henrik Wickström",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 141,
+   "eduskunta_id": "1441",
+   "name": "Mikko Ollikainen",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 142,
+   "eduskunta_id": "1483",
+   "name": "Ville Valkonen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 143,
+   "eduskunta_id": "1481",
+   "name": "Atte Kaleva",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 144,
+   "eduskunta_id": "1421",
+   "name": "Anna-Kaisa Ikonen",
+   "party": "kok",
+   "minister": true
+  },
+  {
+   "seat": 145,
+   "eduskunta_id": "1454",
+   "name": "Janne Heikkinen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 146,
+   "eduskunta_id": "1396",
+   "name": "Heikki Vestman",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 147,
+   "eduskunta_id": "1425",
+   "name": "Ville Kaunisto",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 148,
+   "eduskunta_id": "1394",
+   "name": "Pihla Keto-Huovinen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 149,
+   "eduskunta_id": "1389",
+   "name": "Terhi Koulumies",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 150,
+   "eduskunta_id": "1535",
+   "name": "Antti Kangas",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 151,
+   "eduskunta_id": "1538",
+   "name": "Sara Seppänen",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 152,
+   "eduskunta_id": "911826",
+   "name": "Merja Rasinkangas",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 153,
+   "eduskunta_id": "1410",
+   "name": "Mikko Lundén",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 154,
+   "eduskunta_id": "1530",
+   "name": "Kaisa Garedew",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 155,
+   "eduskunta_id": "1522",
+   "name": "Timo Vornanen",
+   "party": "tv",
+   "minister": false
+  },
+  {
+   "seat": 156,
+   "eduskunta_id": "911824",
+   "name": "Jessi Jokelainen",
+   "party": "vas",
+   "minister": false
+  },
+  {
+   "seat": 157,
+   "eduskunta_id": "1506",
+   "name": "Juha Viitala",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 158,
+   "eduskunta_id": "1521",
+   "name": "Timo Suhonen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 159,
+   "eduskunta_id": "1497",
+   "name": "Pinja Perholehto",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 160,
+   "eduskunta_id": "1503",
+   "name": "Saku Nikkanen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 161,
+   "eduskunta_id": "1519",
+   "name": "Anna-Kristiina Mikkonen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 162,
+   "eduskunta_id": "1512",
+   "name": "Ville Merinen",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 163,
+   "eduskunta_id": "1386",
+   "name": "Mari Holopainen",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 164,
+   "eduskunta_id": "1449",
+   "name": "Jenni Pitko",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 165,
+   "eduskunta_id": "1524",
+   "name": "Markku Siponen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 166,
+   "eduskunta_id": "1518",
+   "name": "Vesa Kallio",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 167,
+   "eduskunta_id": "1532",
+   "name": "Timo Mehtälä",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 168,
+   "eduskunta_id": "911821",
+   "name": "Christoffer Ingo",
+   "party": "r",
+   "minister": false
+  },
+  {
+   "seat": 169,
+   "eduskunta_id": "1493",
+   "name": "Tere Sammallahti",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 170,
+   "eduskunta_id": "1505",
+   "name": "Milla Lahdenperä",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 171,
+   "eduskunta_id": "1513",
+   "name": "Aleksi Jäntti",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 172,
+   "eduskunta_id": "1491",
+   "name": "Jarno Limnell",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 173,
+   "eduskunta_id": "1510",
+   "name": "Teemu Kinnari",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 174,
+   "eduskunta_id": "1504",
+   "name": "Pauli Aalto-Setälä",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 175,
+   "eduskunta_id": "1492",
+   "name": "Susanne Päivärinta",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 176,
+   "eduskunta_id": "1537",
+   "name": "Juha Hänninen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 177,
+   "eduskunta_id": "1486",
+   "name": "Jarmo Lindberg",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 178,
+   "eduskunta_id": "911828",
+   "name": "Henrik Vuornos",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 179,
+   "eduskunta_id": "1514",
+   "name": "Miko Bergbom",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 180,
+   "eduskunta_id": "1515",
+   "name": "Joakim Vigelius",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 181,
+   "eduskunta_id": "1500",
+   "name": "Onni Rostila",
+   "party": "ps",
+   "minister": false
+  },
+  {
+   "seat": 182,
+   "eduskunta_id": "911831",
+   "name": "Anette Karlsson",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 183,
+   "eduskunta_id": "911829",
+   "name": "Hanna Laine-Nousimaa",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 184,
+   "eduskunta_id": "911820",
+   "name": "Lotta Hamari",
+   "party": "sd",
+   "minister": false
+  },
+  {
+   "seat": 185,
+   "eduskunta_id": "911823",
+   "name": "Alviina Alametsä",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 186,
+   "eduskunta_id": "1489",
+   "name": "Fatim Diarra",
+   "party": "vihr",
+   "minister": false
+  },
+  {
+   "seat": 187,
+   "eduskunta_id": "1536",
+   "name": "Mikko Polvinen",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 188,
+   "eduskunta_id": "911830",
+   "name": "Mauri Kontu",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 189,
+   "eduskunta_id": "911827",
+   "name": "Mika Riipi",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 190,
+   "eduskunta_id": "1533",
+   "name": "Olga Oinas-Panuma",
+   "party": "kesk",
+   "minister": false
+  },
+  {
+   "seat": 191,
+   "eduskunta_id": "1328",
+   "name": "Harry Harkimo",
+   "party": "liik",
+   "minister": false
+  },
+  {
+   "seat": 192,
+   "eduskunta_id": "911825",
+   "name": "Martin Paasi",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 193,
+   "eduskunta_id": "911822",
+   "name": "Maaret Castrén",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 194,
+   "eduskunta_id": "1490",
+   "name": "Noora Fagerström",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 195,
+   "eduskunta_id": "1520",
+   "name": "Karoliina Partanen",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 196,
+   "eduskunta_id": "1507",
+   "name": "Mari Kaunistola",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 197,
+   "eduskunta_id": "1525",
+   "name": "Janne Jukkola",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 198,
+   "eduskunta_id": "1517",
+   "name": "Oskari Valtola",
+   "party": "kok",
+   "minister": false
+  },
+  {
+   "seat": 199,
+   "eduskunta_id": "1528",
+   "name": "Ville Väyrynen",
+   "party": "kok",
+   "minister": false
+  }
+ ]
+}

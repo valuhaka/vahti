@@ -2,7 +2,7 @@
 
 The shape follows Eduskunta's open data (one ``SaliDBAanestys`` row per vote,
 one ``SaliDBAanestysEdustaja`` row per member) and the LLM output contract in
-vahti-stack.md section 5, so structured imports and LLM extraction write the
+docs/stack.md section 5, so structured imports and LLM extraction write the
 same ``vote`` rows and named ballots (packed into rosters, see
 ``pipeline/rosters.py``; read them through the ``ballot`` view).
 
@@ -77,6 +77,10 @@ class Ballot:
     choice: str  # one of CHOICES
     party: str | None = None
     person_external_id: str | None = None
+    # person.id, when vote extraction picked the voter from the body's
+    # reference roster (pipeline/extract_votes.py); the roster member is then
+    # linked from the start (match 'roster').
+    person_id: int | None = None
 
     def __post_init__(self) -> None:
         self.name = clean_ballot_name(self.name)
@@ -109,7 +113,9 @@ class Vote:
 def _person(b: Ballot) -> str:
     """Who cast a ballot: the source's person id when it gives one (two
     members can share a name), else the name."""
-    return f"id:{b.person_external_id}" if b.person_external_id else b.name
+    if b.person_external_id:
+        return f"id:{b.person_external_id}"
+    return f"person:{b.person_id}" if b.person_id is not None else b.name
 
 
 def check(vote: Vote) -> list[str]:
@@ -200,7 +206,7 @@ def save_vote(
         if _person(b) in seen:  # already flagged by check(); keep the first
             continue
         seen.add(_person(b))
-        ballots.append((b.name, b.party, b.person_external_id, b.choice))
+        ballots.append((b.name, b.party, b.person_external_id, b.choice, b.person_id))
     rosters.save_ballots(db, vote_id, ballots)
     return vote_id, status
 

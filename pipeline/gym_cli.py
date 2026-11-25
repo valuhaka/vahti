@@ -6,6 +6,7 @@
     vahti-gym check                 check that every case file is well formed
     vahti-gym export --sample 20    draft cases from the database, for a person to read
     vahti-gym export ITEM ...       the same for given items (id, page URL, content id)
+    vahti-gym label [--port 8765]   a local web page for reading and correcting cases
 
 See eval/gym/README.md for how to label a case.
 """
@@ -159,6 +160,20 @@ def _export(args) -> int:
     return 0 if written else 1
 
 
+def _label(args) -> int:
+    from . import gym_label
+
+    gym_label.serve(
+        args.cases,
+        args.data_dir,
+        host=args.host,
+        port=args.port,
+        open_browser=not args.no_open,
+        use_db=not args.no_db,
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="vahti-gym",
@@ -207,6 +222,11 @@ def main(argv: list[str] | None = None) -> int:
         help="prefill items that have no stored votes with --backend instead of rules",
     )
     p_exp.add_argument("--overwrite", action="store_true", help="replace existing cases")
+    p_lab = sub.add_parser("label", help="a local web page for labelling cases")
+    p_lab.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    p_lab.add_argument("--port", type=int, default=8765)
+    p_lab.add_argument("--no-open", action="store_true", help="do not open a browser")
+    p_lab.add_argument("--no-db", action="store_true", help="do not match ballots to people")
     sub.add_parser("list", help="list the cases")
     sub.add_parser("check", help="check every case file")
 
@@ -215,7 +235,8 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )
-    return {"run": _run, "list": _list, "check": _check, "export": _export}[args.cmd](args)
+    commands = {"run": _run, "list": _list, "check": _check, "export": _export, "label": _label}
+    return commands[args.cmd](args)
 
 
 if __name__ == "__main__":

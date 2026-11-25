@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Vahti vote extraction output",
-  "description": "Every vote recorded in one agenda item (vahti-stack.md section 5). Strict-mode compatible: every property is required and nullable values use a null type.",
+  "description": "Every vote recorded in one agenda item (docs/stack.md section 5). Strict-mode compatible: every property is required and nullable values use a null type.",
   "type": "object",
   "additionalProperties": false,
   "required": ["votes"],
@@ -41,10 +41,14 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["name", "choice"],
+              "required": ["name", "choice", "person"],
               "properties": {
                 "name": {"type": "string"},
-                "choice": {"type": "string", "enum": ["yes", "no", "blank", "absent"]}
+                "choice": {"type": "string", "enum": ["yes", "no", "blank", "absent"]},
+                "person": {
+                  "type": ["string", "null"],
+                  "description": "The id of this voter in the members list given with the text, or null when the list does not name exactly one person for them."
+                }
               }
             }
           },

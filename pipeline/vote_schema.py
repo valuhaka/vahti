@@ -1,7 +1,7 @@
 """Build step 3: the vote output contract and the checks run on every vote.
 
 The contract is ``config/vote_output.schema.json``: an object with a
-``votes`` list, each vote shaped as in vahti-stack.md section 5. It is the
+``votes`` list, each vote shaped as in docs/stack.md section 5. It is the
 same file passed to the agent CLI (``codex exec --output-schema``), so what
 the model is asked for and what is accepted cannot drift apart.
 
@@ -10,7 +10,9 @@ the model is asked for and what is accepted cannot drift apart.
 before the roster exists (step 5):
 
 1. Tallied ballots equal the stated counts.
-2. (Roster match: not yet. Until then, a name may appear only once per vote.)
+2. A name may appear only once per vote, and so may a person picked from
+   the body's members list (``person``; pipeline/extract_votes.py drops a
+   person id that is not on the list and flags it as ``unknown_person``).
 3. ``source_quote`` occurs verbatim in the text the model was given.
 
 A vote that fails any check is stored with status ``needs_review``.
@@ -67,6 +69,13 @@ def parse_output(raw: str) -> dict[str, Any]:
         data = json.loads(text)
     except json.JSONDecodeError as e:
         raise OutputError(f"not JSON: {e}") from e
+    # Replies cached and gym cases written before ballots had "person" are
+    # still valid: a missing person is no person.
+    if isinstance(data, dict):
+        for vote in data.get("votes") or []:
+            for b in (vote.get("ballots") or []) if isinstance(vote, dict) else []:
+                if isinstance(b, dict):
+                    b.setdefault("person", None)
     errors = sorted(jsonschema.Draft202012Validator(schema()).iter_errors(data), key=str)
     if errors:
         first = errors[0]
@@ -111,6 +120,16 @@ def check_vote(vote: dict[str, Any], source_text: str) -> list[str]:
         elif key in seen:
             problems.append(f"duplicate_name: {b['name']}")
         seen.add(key)
+
+    # Rule 2b: a person picked from the members list votes once.
+    picked: set[str] = set()
+    for b in ballots:
+        person = b.get("person")
+        if person is None:
+            continue
+        if person in picked:
+            problems.append(f"duplicate_person: {b['name']}")
+        picked.add(person)
 
     # Rule 3: the quote is verbatim (whitespace-insensitive) in the source.
     quote = normalise_space(vote["source_quote"])

@@ -13,6 +13,8 @@ export interface AboutData {
   regions: ReadonlySet<string>;
   /** The open data files written by this build (src/dumps.ts); null or absent without data. */
   dumps?: Manifest | null;
+  /** URL of the author's photo as a local thumbnail; the full photo on the author's site when absent. */
+  authorPhoto?: string;
 }
 
 /** File size for people: 3.4 MB, 120 kB. */
@@ -27,8 +29,8 @@ function dataSection(manifest: Manifest, locale: Locale): SafeHtml {
   const a = getDictionary(locale).about;
   const [before, after] = a.dataFormats.split('{index}');
   const files = manifest.files.filter((f) => !f.omitted);
-  return html`<section id="data" class="prose" aria-labelledby="data-heading">
-<h2 id="data-heading">${a.dataHeading}</h2>
+  return html`<section id="open-data" class="prose" aria-labelledby="open-data-heading">
+<h2 id="open-data-heading">${a.openDataHeading}</h2>
 <p>${a.data}</p>
 <ul class="data-files">
 ${files.map(
@@ -88,7 +90,9 @@ ${data.meetings && html`<td class="num" data-sort="${count}">${formatNumber(coun
 
 /** The author's site and photo (hosted there). */
 export const AUTHOR_SITE = 'https://luka.ainias.net';
-const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
+export const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
+/** The thumbnail `make site images` makes of it, in static/about/ (scripts/images.ts). */
+export const AUTHOR_THUMBNAIL = 'author-240.jpg';
 
 interface TocEntry {
   id: string;
@@ -131,6 +135,7 @@ export function renderAbout(locale: Locale, data: AboutData): string {
         { id: 'code', label: a.codeHeading },
       ],
     },
+    ...(data.dumps ? [{ id: 'open-data', label: a.openDataHeading }] : []),
     { id: 'ranking', label: a.rankingHeading },
   ];
   const body = html`<div class="about-layout">
@@ -141,7 +146,7 @@ ${toc(entries, a.contents)}
 <section id="author" class="prose" aria-labelledby="author-heading">
 <h2 id="author-heading">${a.authorHeading}</h2>
 <div class="author">
-<a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
+<a href="${AUTHOR_SITE}" rel="external"><img class="author-photo" src="${data.authorPhoto ?? AUTHOR_PHOTO}" alt="Luka Ainias" width="120" height="120" loading="lazy"></a>
 <div>
 <p><a href="${AUTHOR_SITE}" rel="external">${a.author}</a></p>
 <p>${a.contact}</p>
@@ -167,11 +172,12 @@ ${
 ${sourcesTable(data, data.counties, locale)}
 <p class="muted table-note">${before}${fileLink}${after ?? ''}</p>
 `
-}${data.dumps && dataSection(data.dumps, locale)}<section class="prose" aria-labelledby="code-heading">
-<h2 id="code-heading">${a.codeHeading}</h2>
+}<div class="prose">
+<h3 id="code">${a.codeHeading}</h3>
 <p>${a.code} <a href="${REPOSITORY}" rel="external">github.com/valuhaka/vahti</a></p>
 </div>
 </section>
+${data.dumps && dataSection(data.dumps, locale)}
 <section id="ranking" class="prose" aria-labelledby="ranking-heading">
 <h2 id="ranking-heading">${a.rankingHeading}</h2>
 <p>${a.rankingIntro}</p>

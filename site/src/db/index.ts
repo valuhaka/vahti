@@ -9,12 +9,11 @@ export {
   listMeetings,
   listParties,
   listPeople,
-  listPersonBallots,
   listRegions,
-  majorityOf,
   listVotes,
   outcomeOf,
 } from './queries.ts';
+export { majorityOf } from './majority.ts';
 export type {
   AgendaItem,
   Choice,

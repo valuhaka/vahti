@@ -14,6 +14,7 @@ make gym list                 # every case, who read it, verified or draft
 make gym check                # every case file is well formed
 make gym export N=20          # 20 draft cases from the database, for a person to read
 make gym export ITEM="https://pirha.cloudnc.fi/fi-FI/content/42836/..."
+make gym label                # read and correct cases in the browser (below)
 ```
 
 `ARGS` passes more flags: `ARGS="--case two-votes"` (only matching cases),
@@ -115,7 +116,8 @@ the same code.
    - `stated_counts` as the document writes them; null for a total it does
      not give. Do not add up the names.
    - `ballots`: every named vote, with the name as printed. Empty if the
-     document lists no names.
+     document lists no names. Each may carry `person`: the `uuid` of the
+     person the name stands for, or null.
    - `yes_means` / `no_means`: the proposal a JAA / EI vote supported, or
      null to leave it unscored.
    - `source_quote`: the sentence or line stating the result, copied
@@ -126,6 +128,34 @@ the same code.
 5. `make gym check` warns when an expected vote would itself fail a
    validation check (counts that do not match the names, a quote not in
    the text). That is fine when the document really says so; note it.
+
+### In the browser: `make gym label`
+
+`make gym label` starts a small page at http://127.0.0.1:8765 (`PORT=` to
+change it; it listens on this machine only) and opens it. It does steps 2
+to 4 above with the keyboard: the item text and attachments on the left,
+with the vote words, the current vote's quote and its named ballots
+highlighted; the prefilled votes on the right, checked as you type (the
+same checks as `make gym check`, and the name tally beside each stated
+count). Press `?` on the page for every key. The usual round:
+
+1. Type your initials once at the top (the browser remembers them).
+2. Compare the votes with the text. Fix a ballot with `↓`/`↑` and
+   `y` `n` `b` `a`. Select text in the source and press `q` for the quote,
+   `c` for the counts, `t` / `+` / `-` for the question and what yes and
+   no meant, or `Y` `N` `B` `A` to add the selected names as ballots.
+   `v` adds a vote (from a selected result sentence), `X X` deletes one,
+   `0 0` says the item has no vote.
+3. `Ctrl+Enter` accepts: status verified, your initials and today's
+   date, saved, and on to the next draft. `s` saves without verifying.
+
+With a database (`make pipeline`), "Fetch drafts" runs `make gym export`
+for more cases, and each ballot gets a person column: the person of that
+council the name matches, as the pipeline links ballots. A dashed box
+marks a match the page made by name; check it, or pick another person.
+The saved ballot has `"person": "<person.uuid>"` (or null), so cases
+stay usable when votes are linked to people. A case written by hand
+can leave `person` out.
 
 If the item text in `item.txt` is wrong (cut short, the wrong part of the
 page), that is a step 2 bug: note it in `label.notes` and keep the case,

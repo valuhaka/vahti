@@ -13,6 +13,10 @@ their choices are stored apart:
 - ``roster_member``: one row per voter on a roster, at ``position`` 0, 1,
   2, ...: the name as printed, party, the source's person id, and the
   person it was linked to (``person_id``, ``match``; pipeline/people.py).
+  When vote extraction picked the person from the body's reference roster
+  (pipeline/extract_votes.py), the roster is made with that person already
+  set (match ``roster``), and the person is part of the roster's key, so a
+  vote whose voters were picked differently never shares it.
 - ``vote.roster_id`` and ``vote.choices``: the roster, and each voter's
   choice in roster order packed 2 bits each (``pack_choices``): 0 yes, 1
   no, 2 blank, 3 absent. Voter ``i`` is in byte ``i // 4``, bits
@@ -55,7 +59,13 @@ def unpack_choices(data: bytes | memoryview | None, n: int) -> list[str]:
     return [CHOICES[(data[i // 4] >> (2 * (i % 4))) & 3] for i in range(n)]
 
 
-Member = tuple[str, str | None, str | None]  # (name, party, person_external_id)
+# (name, party, person_external_id) or, when extraction picked the person
+# from the reference roster, (name, party, person_external_id, person id).
+Member = tuple[str, str | None, str | None] | tuple[str, str | None, str | None, int | None]
+
+
+def _person(m: Member) -> int | None:
+    return m[3] if len(m) > 3 else None  # type: ignore[misc]
 
 
 def sort_members(members: Iterable[Member]) -> list[Member]:
@@ -63,12 +73,18 @@ def sort_members(members: Iterable[Member]) -> list[Member]:
     migration sorts the same way, with COLLATE "C"). A fixed order lets two
     votes with the same voters share a roster whatever order the source
     listed them in."""
-    return sorted(members, key=lambda m: (m[2] or "", m[0], m[1] or ""))
+    return sorted(members, key=lambda m: (m[2] or "", m[0], m[1] or "", _person(m) or 0))
 
 
 def roster_key(members: Sequence[Member]) -> str:
-    """md5 of the sorted members, each 'external id US name US party', joined by RS."""
-    text = "\x1e".join(f"{ext or ''}\x1f{name}\x1f{party or ''}" for name, party, ext in members)
+    """md5 of the sorted members, each 'external id US name US party', joined
+    by RS. A member with a picked person adds 'US person id', so rosters
+    without one keep the keys the migration gave them."""
+    text = "\x1e".join(
+        f"{m[2] or ''}\x1f{m[0]}\x1f{m[1] or ''}"
+        + (f"\x1f{_person(m)}" if _person(m) is not None else "")
+        for m in members
+    )
     return hashlib.md5(text.encode()).hexdigest()
 
 
@@ -93,27 +109,41 @@ def find_or_make_roster(db: Connection, body_id: int, members: Sequence[Member])
         (body_id, key, len(members)),
     ).fetchone()[0]
     db.executemany(
-        "INSERT INTO roster_member (roster_id, position, name, party, person_external_id)"
-        " VALUES (?, ?, ?, ?, ?)",
-        [(roster_id, i, name, party, ext) for i, (name, party, ext) in enumerate(members)],
+        "INSERT INTO roster_member (roster_id, position, name, party, person_external_id,"
+        " person_id, match) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (roster_id, i, m[0], m[1], m[2], _person(m), "roster" if _person(m) else None)
+            for i, m in enumerate(members)
+        ],
     )
     return roster_id
 
 
 def save_ballots(
-    db: Connection, vote_id: int, ballots: Iterable[tuple[str, str | None, str | None, str]]
+    db: Connection,
+    vote_id: int,
+    ballots: Iterable[
+        tuple[str, str | None, str | None, str]
+        | tuple[str, str | None, str | None, str, int | None]
+    ],
 ) -> None:
     """Store a vote's named ballots, (name, party, person_external_id, choice)
-    each, replacing what it had. No ballots clears both columns. Does not commit."""
-    rows = sorted(ballots, key=lambda b: (b[2] or "", b[0], b[1] or ""))
+    each, optionally followed by the person id extraction picked, replacing
+    what it had. No ballots clears both columns. Does not commit."""
+    rows = sorted(
+        ballots, key=lambda b: (b[2] or "", b[0], b[1] or "", (b[4] if len(b) > 4 else 0) or 0)
+    )
     if not rows:
         db.execute("UPDATE vote SET roster_id = NULL, choices = NULL WHERE id = ?", (vote_id,))
         return
-    members = [(name, party, ext) for name, party, ext, _ in rows]
+    members: list[Member] = [
+        (b[0], b[1], b[2], b[4]) if len(b) > 4 and b[4] is not None else (b[0], b[1], b[2])
+        for b in rows
+    ]
     roster_id = find_or_make_roster(db, vote_body(db, vote_id), members)
     db.execute(
         "UPDATE vote SET roster_id = ?, choices = ? WHERE id = ?",
-        (roster_id, pack_choices([c for *_, c in rows]), vote_id),
+        (roster_id, pack_choices([b[3] for b in rows]), vote_id),
     )
 
 
@@ -152,6 +182,7 @@ CREATE TABLE IF NOT EXISTS roster_member (
   person_id INTEGER,               -- person.id, filled by pipeline/people.py
   -- how person_id was found: 'identifier' (source's person id), 'exact' or
   -- 'alias' (name), 'family' (family name alone, unique in the body),
+  -- 'roster' (vote extraction picked it from the body's reference roster),
   -- 'new' (no match: a person was created); NULL = not linked yet
   match TEXT,
   PRIMARY KEY (roster_id, position)

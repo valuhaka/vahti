@@ -119,7 +119,7 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         process process-text process-ocr process-split process-filter \
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
         people people-update people-eduskunta people-eduskunta-all people-aluevaalit people-show \
-        gym gym-run gym-stored gym-list gym-check gym-export \
+        gym gym-run gym-stored gym-list gym-check gym-export gym-label \
         db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role db-size db-repack prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
@@ -167,11 +167,14 @@ pipeline: _contact ## Get up to date: collect new meetings, process, extract vot
 	$(BACKFILL) $(ARGS) $(SOURCE) || failed="collect"; \
 	echo; echo "== 2/3 Process: text, agenda items, vote filter"; \
 	$(PROCESS) all || exit 1; \
+	echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"; \
+	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
+	$(PEOPLE) aluevaalit || echo "(County election results not imported; councillors keep no party)"; \
 	echo; \
 	if [ -n "$(SKIP_VOTES)" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"; \
 	else echo "== 3/3 Extract votes ($(BACKEND))"; $(VOTES) extract $(VOTE_BACKEND) || exit 1; fi; \
-	echo; echo "== People: link ballots to representatives"; \
-	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
+	echo; echo "== People: link the new ballots to representatives"; \
+	$(PEOPLE) update || exit 1; \
 	echo; $(MAKE) --no-print-directory status; \
 	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
 	if [ -n "$$failed" ]; then \
@@ -253,7 +256,7 @@ people-eduskunta: _contact ## Fetch the Eduskunta roster for MPs with ballots, t
 	$(PEOPLE) eduskunta $(ARGS)
 people-eduskunta-all: _contact ## The same for every MP since 1907
 	$(PEOPLE) eduskunta --all $(ARGS)
-people-aluevaalit: _contact ## County councillors and their parties from the 2025 county election results
+people-aluevaalit: _contact ## County councillors and parties from the 2025 county election (make pipeline runs it)
 	$(PEOPLE) aluevaalit $(ARGS)
 people-show: ## Everything stored about one person: WHO=<slug, uuid or eduskunta:1093>
 	@$(PEOPLE) show "$(WHO)"
@@ -276,6 +279,9 @@ gym-check: ## Check that every case file is well formed
 
 gym-export: ## Draft cases from the database for a person to read: N=20 or ITEM="<id or URL>"
 	$(GYM) export $(if $(N),--sample $(N)) $(ITEM) $(ARGS)
+
+gym-label: ## Label cases in the browser: a local page at http://127.0.0.1:8765 (PORT=...)
+	$(GYM) label $(if $(PORT),--port $(PORT)) $(ARGS)
 
 ##@ Database
 
@@ -337,8 +343,11 @@ site-build: ## Build the static site into site/dist
 site-preview: site-build ## Build, then serve site/dist on :4321
 	cd site && npm run serve
 
-site-images: ## Download the front page's Wikimedia Commons images into site/static/lander/ (commit them)
+site-images: ## Download the front page images, party logos and the About photo thumbnail into site/static/ (commit them)
 	cd site && node --disable-warning=ExperimentalWarning scripts/images.ts
+
+site-figures-data: ## Refresh Eduskunta's seating and the county map for the Parties page into site/data/ (commit them)
+	cd site && node --disable-warning=ExperimentalWarning scripts/figures-data.ts
 
 site-check: ## Type-check and test the site, as CI does
 	cd site && npm run check && npm test

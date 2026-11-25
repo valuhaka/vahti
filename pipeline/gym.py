@@ -43,6 +43,7 @@ what the pipeline extracted, for a person to check. See eval/gym/README.md.
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import json
 import random
@@ -56,7 +57,7 @@ from . import extract_votes as ev
 from . import item_text
 from .db import Connection
 from .llm_backends import Backend, BackendError, LLMRequest, RulesBackend
-from .vote_schema import CHOICES, OutputError, check_vote, parse_output
+from .vote_schema import CHOICES, OutputError, check_vote, parse_output, schema
 
 DEFAULT_CASES = Path("eval/gym/cases")
 DEFAULT_CACHE = Path("data/gym-cache")
@@ -79,7 +80,8 @@ class Case:
     source: dict[str, Any]
     documents: list[dict[str, Any]]
     label: dict[str, Any]
-    expected: list[dict[str, Any]]
+    expected: list[dict[str, Any]]  # as the extraction schema has it, for scoring
+    labelled: list[dict[str, Any]] = field(default_factory=list)  # + each ballot's person
 
     @property
     def verified(self) -> bool:
@@ -122,9 +124,18 @@ def load_case(path: Path) -> Case:
     if status not in LABEL_STATUSES:
         raise CaseError(f"{f}: label.status must be one of {LABEL_STATUSES}, not {status!r}")
     try:
-        expected = parse_output(json.dumps(data["expected"]))["votes"]
+        expected = parse_output(json.dumps(_for_schema(data["expected"])))["votes"]
     except OutputError as e:
         raise CaseError(f"{f}: expected: {e}") from e
+    # The votes as labelled: each ballot with its person (uuid or null), which
+    # ``expected`` has only once the extraction schema has the field.
+    labelled = copy.deepcopy(expected)
+    for vote, raw in zip(labelled, data["expected"]["votes"], strict=True):
+        for ballot, raw_ballot in zip(vote["ballots"], raw["ballots"], strict=True):
+            person = raw_ballot.get("person")
+            if person is not None and not isinstance(person, str):
+                raise CaseError(f"{f}: expected: ballot person must be a uuid string or null")
+            ballot["person"] = person or None
     return Case(
         id=data["id"],
         path=path,
@@ -133,7 +144,65 @@ def load_case(path: Path) -> Case:
         documents=docs,
         label=data["label"],
         expected=expected,
+        labelled=labelled,
     )
+
+
+def _ballot_keys() -> set[str]:
+    votes = schema()["properties"]["votes"]["items"]["properties"]
+    return set(votes["ballots"]["items"]["properties"])
+
+
+def _for_schema(expected: Any) -> Any:
+    """``expected`` as the extraction schema accepts it. A case's ballots may
+    name the person (``"person": "<person.uuid>"`` or null) whether or not
+    the extraction output has that field yet: a missing one is null when the
+    schema has it, and it is left out when the schema does not."""
+    if not isinstance(expected, dict) or not isinstance(expected.get("votes"), list):
+        return expected
+    keys = _ballot_keys()
+    out = copy.deepcopy(expected)
+    for vote in out["votes"]:
+        if not isinstance(vote, dict) or not isinstance(vote.get("ballots"), list):
+            continue
+        for b in vote["ballots"]:
+            if not isinstance(b, dict):
+                continue
+            if "person" in keys:
+                b.setdefault("person", None)
+            else:
+                b.pop("person", None)
+    return out
+
+
+def case_json(case: Case) -> dict[str, Any]:
+    """The case as written to case.json."""
+    return {
+        "id": case.id,
+        "kind": case.kind,
+        "source": case.source,
+        "documents": case.documents,
+        "label": case.label,
+        "expected": {"votes": case.labelled or case.expected},
+    }
+
+
+def write_case(path: Path, data: dict[str, Any]) -> Case:
+    """Write ``data`` as ``path``/case.json after checking that it loads; the
+    file is replaced only when it does (else ``CaseError``)."""
+    tmp = path / ".case.json.tmp"
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    staged = path / "case.json"
+    backup = staged.read_bytes() if staged.exists() else None
+    tmp.replace(staged)
+    try:
+        return load_case(path)
+    except CaseError:
+        if backup is None:
+            staged.unlink()
+        else:
+            staged.write_bytes(backup)
+        raise
 
 
 def load_cases(
@@ -271,7 +340,9 @@ def stored_prediction(db: Connection, case: Case) -> Prediction:
 
 def _stored_vote(db: Connection, r) -> dict[str, Any]:
     ballots = db.execute(
-        "SELECT name, choice FROM ballot WHERE vote_id = ? ORDER BY position", (r["id"],)
+        "SELECT b.name, b.choice, p.uuid FROM ballot b LEFT JOIN person p ON p.id = b.person_id"
+        " WHERE b.vote_id = ? ORDER BY b.position",
+        (r["id"],),
     ).fetchall()
     return {
         "question": r["question"],
@@ -283,7 +354,9 @@ def _stored_vote(db: Connection, r) -> dict[str, Any]:
             "blank": r["stated_blank"],
             "absent": r["stated_absent"],
         },
-        "ballots": [{"name": b["name"], "choice": b["choice"]} for b in ballots],
+        "ballots": [
+            {"name": b["name"], "choice": b["choice"], "person": b["uuid"]} for b in ballots
+        ],
         "source_quote": r["source_quote"] or "",
     }
 

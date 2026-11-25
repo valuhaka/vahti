@@ -66,4 +66,45 @@ describe('open data dumps', () => {
     const index = JSON.parse(await readFile(join(dir, 'index.json'), 'utf8'));
     assert.equal(index.generated_at, '2026-11-25T00:00:00.000Z');
   });
+
+  it('splits files over the size limit into parts', async () => {
+    const meeting = { id: 7, held_on: '2025-06-10', organisation_slug: 'pirha', body_fi: 'Aluevaltuusto' } as MeetingSummary;
+    // Text that gzip cannot shrink much, so a few hundred items pass a small limit.
+    let seed = 1;
+    const noise = (n: number) =>
+      Array.from({ length: n }, () => String.fromCharCode(97 + ((seed = (seed * 48271) % 2147483647) % 26))).join('');
+    const items = Array.from({ length: 300 }, (_, i) => ({ id: i + 1, section_no: String(i), title: 'T', text: noise(400), source: 'item_page' }) as AgendaItem);
+    const data: DumpData = {
+      regions: [{ slug: 'pirha', name_fi: 'Pirha', name_sv: null, kind: 'county' }],
+      meetings: [meeting],
+      items: new Map([[7, items]]),
+      votes: [],
+      ballots: new Map(),
+      people: [],
+      parties: [],
+    };
+    const dir = await mkdtemp(join(tmpdir(), 'vahti-dumps-'));
+    const limit = 40_000;
+    const manifest = await writeDumps(dir, data, new Date('2026-11-25T00:00:00Z'), limit);
+    const textParts = manifest.files.filter((f) => f.part?.of_file === 'agenda_item_text-2025.csv.gz');
+    assert.ok(textParts.length >= 2, 'item text split');
+    assert.equal(textParts.reduce((n, f) => n + (f.rows ?? 0), 0), 300);
+    const rows: string[] = [];
+    for (const f of textParts) {
+      assert.ok(f.bytes <= limit);
+      assert.match(f.path, /^agenda_item_text-2025\.part\d+\.csv\.gz$/);
+      const csv = gunzipSync(await readFile(join(dir, f.path))).toString('utf8').split('\r\n');
+      assert.equal(csv[0], 'agenda_item_id,text');
+      rows.push(...csv.slice(1).filter(Boolean));
+    }
+    assert.equal(rows.length, 300);
+    assert.ok(rows[0]!.startsWith('1,') && rows[299]!.startsWith('300,'));
+    // The SQLite file is split by bytes and comes back whole with cat.
+    const dbParts = manifest.files.filter((f) => f.part?.of_file === 'vahti.sqlite.gz');
+    if (dbParts.length > 0) {
+      const whole = Buffer.concat(await Promise.all(dbParts.map((f) => readFile(join(dir, f.path)))));
+      assert.ok(gunzipSync(whole).length > 0);
+    }
+    assert.ok(manifest.files.every((f) => !f.omitted));
+  });
 });
