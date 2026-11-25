@@ -7,6 +7,10 @@
  * the sort button, after it. A header built with `aria-sort` says the order
  * the rows come in.
  *
+ * A `table.grouped` (a vote's ballots by party) sorts its `tr.group-head`
+ * rows, and under each the rows of the same `data-group` among themselves,
+ * so every member stays under their party.
+ *
  * After sorting, the table gets a `table-sorted` event.
  */
 
@@ -22,12 +26,21 @@ function sortTable(table: HTMLTableElement, column: number, numeric: boolean, di
   if (!body) return;
   const collator = new Intl.Collator(document.documentElement.lang, { numeric: true });
   const sign = direction === 'ascending' ? 1 : -1;
-  const rows = Array.from(body.rows).sort((a, b) => {
-    const x = sortKey(a, column);
-    const y = sortKey(b, column);
-    return sign * (numeric ? Number(x) - Number(y) : collator.compare(x, y));
-  });
-  body.append(...rows);
+  const order = (rows: HTMLTableRowElement[]) =>
+    rows.sort((a, b) => {
+      const x = sortKey(a, column);
+      const y = sortKey(b, column);
+      return sign * (numeric ? Number(x) - Number(y) : collator.compare(x, y));
+    });
+  const all = Array.from(body.rows);
+  if (table.classList.contains('grouped')) {
+    for (const head of order(all.filter((r) => r.classList.contains('group-head')))) {
+      const group = head.dataset.group;
+      body.append(head, ...order(all.filter((r) => r !== head && r.dataset.group === group)));
+    }
+  } else {
+    body.append(...order(all));
+  }
   // The pager (src/client/peek.ts) shows the first page of the new order.
   table.dispatchEvent(new Event('table-sorted', { bubbles: true }));
 }

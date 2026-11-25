@@ -125,7 +125,7 @@ ${list}
     locale,
     title,
     body,
-    scripts: [...(filterable ? ['item-filter'] : []), ...(ballots.length > 0 ? ['table-sort', 'peek'] : [])],
+    scripts: [...(filterable ? ['item-filter'] : []), ...(ballots.length > 0 ? ['table-sort', 'peek', 'ballots'] : [])],
     breadcrumbs,
     section: level ?? undefined,
     pathFor: (l) => meetingPath(l, meeting.id),

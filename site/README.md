@@ -47,7 +47,7 @@ scripts/
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
   render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts, card-table.ts (long tables: folded, opened in a card with a pager)
-  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu)
+  client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu, ballots.ts: a vote's ballots by party)
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is

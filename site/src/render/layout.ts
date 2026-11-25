@@ -123,9 +123,11 @@ interface LayoutProps {
 
 /**
  * Applies the saved or system theme before the first paint, so night mode
- * does not flash white. The toggle button is wired by src/client/theme.ts.
+ * does not flash white, and marks the page as having JavaScript (the `js`
+ * class), so what scripts fold is folded from the start. The toggle button is wired by src/client/theme.ts.
  */
 const THEME_BOOT = raw(`<script>
+document.documentElement.classList.add('js');
 try {
   var t = localStorage.getItem('vahti-theme');
   if (t === 'night' || (t === null && matchMedia('(prefers-color-scheme: dark)').matches))

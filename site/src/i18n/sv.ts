@@ -281,6 +281,10 @@ export const sv: Dictionary = {
     against: 'Avviker från partiet',
     againstMark: 'avviker',
     byParty: 'Per parti',
+    allMembers: 'Visa alla ledamöter',
+    groupByParty: 'Visa per parti',
+    partyMembers: 'Visa partiets ledamöter',
+    noParty: 'Inget parti',
   },
   party: {
     indexTitle: 'Partier',

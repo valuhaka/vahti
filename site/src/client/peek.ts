@@ -42,6 +42,17 @@ function button(className: string, label: string, content: string): HTMLButtonEl
 }
 
 function enhance(box: HTMLElement): void {
+  // A table not shown yet (a vote's list of every member, src/client/ballots.ts)
+  // is measured when it first shows.
+  if (box.getClientRects().length === 0) {
+    const watch = new ResizeObserver(() => {
+      if (box.getClientRects().length === 0) return;
+      watch.disconnect();
+      enhance(box);
+    });
+    watch.observe(box);
+    return;
+  }
   const found = box.querySelector<HTMLTableElement>('table');
   const foundBody = found?.tBodies[0];
   if (!found || !foundBody || box.scrollHeight <= PEEK_HEIGHT + 120) return;

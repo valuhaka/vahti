@@ -232,9 +232,19 @@ describe('meetings', () => {
     assert.doesNotMatch(item, /class="dissent"/);
     // Built in choice order: yes before no.
     assert.ok(item.indexOf('Virtanen Matti</a>') < item.indexOf('Nieminen Pekka'));
-    // How each party voted.
-    assert.match(item, /<caption>Puolueittain<\/caption>/);
-    assert.match(item, /<td><a href="\/party\/kok\/">Kansallinen Kokoomus<\/a><\/td><td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
+    // How each party voted, in the same block: parties largest first, each
+    // followed by its members, the ballots with no party last; a button
+    // swaps in the list above.
+    assert.match(item, /<div class="ballots" data-ballots>/);
+    assert.match(item, /<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="Näytä kaikki edustajat" data-grouped="Näytä puolueittain">Näytä kaikki edustajat<\/button>/);
+    assert.match(item, /<table class="sortable grouped ballot-groups">/);
+    assert.match(item, /<a href="\/party\/kok\/"><span class="party-full">Kansallinen Kokoomus<\/span><abbr class="party-short" title="Kansallinen Kokoomus">KOK<\/abbr><\/a> <span class="group-size">\(2\)<\/span><\/th>\n<td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
+    const grouped = item.slice(item.indexOf('ballot-groups'), item.indexOf('data-view="members"'));
+    const order = ['Kansallinen Kokoomus', 'Virtanen Matti', 'Nieminen Pekka', '>sd <span class="group-size">', 'Salo Aino', 'Ei puoluetta', 'Korhonen &lt;Liisa&gt;'];
+    const at = order.map((s) => grouped.indexOf(s));
+    assert.ok(at.every((n, i) => n > 0 && (i === 0 || n > at[i - 1]!)), `grouped order: ${at.join(', ')}`);
+    // A member's row marks their vote's column.
+    assert.match(grouped, /<tr class="group-member" data-group="g1-0">\n<td data-sort="Nieminen Pekka">Nieminen Pekka<\/td>\n<td class="num" data-sort="0"><\/td><td class="num mark" data-sort="1"><span aria-hidden="true">●<\/span><span class="sr-only">Ei<\/span><\/td>/);
     assert.match(page, /table-sort\.js/);
     // A found vote replaces the keyword flag.
     assert.doesNotMatch(item, /Mahdollinen äänestys/);
