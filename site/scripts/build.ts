@@ -15,7 +15,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, Party, Person, PersonBallot, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, Party, Person, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItemsByMeeting,
@@ -23,7 +23,6 @@ import {
   listMeetings,
   listParties,
   listPeople,
-  listPersonBallots,
   listRegions,
   listVotes,
   openDatabase,
@@ -38,7 +37,7 @@ import { loadCountySources } from '../src/sources.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
 import { COMMONS_IMAGES } from '../src/render/landing.ts';
-import { PartyBook, memberCount, partyPages, type PartyBallot } from '../src/parties.ts';
+import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
 import {
   RESERVED_SEGMENTS,
   aboutFile,
@@ -64,8 +63,6 @@ interface SiteData extends HomeData {
   ballots: Map<number, VoteBallot[]>;
   /** Representatives (pipeline/people.py), by family name. */
   people: Person[];
-  /** Each person's ballots by person id, newest first. */
-  personBallots: Map<number, PersonBallot[]>;
   /** Party rows (pipeline/people.py). */
   parties: Party[];
 }
@@ -89,7 +86,6 @@ async function loadData(): Promise<SiteData> {
       items: new Map(),
       ballots: new Map(),
       people: [],
-      personBallots: new Map(),
       parties: [],
     };
   }
@@ -118,12 +114,11 @@ async function loadData(): Promise<SiteData> {
     for (const p of people) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`person slug "${p.slug}" cannot be a URL segment`);
     }
-    const personBallots = await listPersonBallots(db, votes);
     const parties = await listParties(db);
     for (const p of parties) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`party slug "${p.slug}" cannot be a URL segment`);
     }
-    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, personBallots, parties };
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties };
   } finally {
     await db.close();
   }
@@ -161,6 +156,8 @@ export async function build(): Promise<void> {
   const resolved = new Map<number, PartyBallot[]>();
   for (const [meetingId, list] of data.ballots) resolved.set(meetingId, book.resolve(list, voteById));
   const parties = partyPages(book, data.votes, [...resolved.values()].flat(), data.people, data.regions);
+  // Person pages: the same resolved ballots, so their party majority matches the meeting pages.
+  const ballotsOf = personBallots([...resolved.values()].flat(), voteById);
   const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
   const interest = interestScores(data.votes, [...resolved.values()].flat());
   const home = { ...data, interest };
@@ -214,7 +211,7 @@ export async function build(): Promise<void> {
     await write(personFile(locale, null), renderPeople(locale, data.people));
     pages += 1;
     for (const person of data.people) {
-      const ballots = data.personBallots.get(person.id) ?? [];
+      const ballots = ballotsOf.get(person.id) ?? [];
       await write(personFile(locale, person.slug), renderPerson(locale, { person, ballots }));
       pages += 1;
     }

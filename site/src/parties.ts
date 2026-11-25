@@ -8,7 +8,7 @@
  * abbreviations and names. A ballot with no party printed (most council
  * minutes) takes the party of the person it is linked to, as of the vote.
  */
-import type { Choice, Party, Person, PersonSeat, Region, VoteBallot, VoteSummary } from './db/index.ts';
+import type { Choice, Party, Person, PersonBallot, PersonSeat, Region, VoteBallot, VoteSummary } from './db/index.ts';
 import { majorityOf } from './db/index.ts';
 import { levelOf, type Level } from './levels.ts';
 
@@ -119,6 +119,48 @@ export class PartyBook {
 /** A present ballot that differs from its party's majority. */
 export function dissents(b: Pick<PartyBallot, 'choice' | 'majority'>): boolean {
   return b.majority !== null && b.choice !== 'absent' && b.choice !== b.majority;
+}
+
+/**
+ * Each linked person's ballots, newest first, from the resolved ballots, so
+ * a person page counts the party majority the same way as the meeting and
+ * party pages: by the ballot's resolved party (printed, else the person's
+ * seat or party on the day), not only by the party as printed.
+ */
+export function personBallots(
+  resolved: Iterable<PartyBallot>,
+  votes: ReadonlyMap<number, VoteSummary>,
+): Map<number, PersonBallot[]> {
+  const out = new Map<number, PersonBallot[]>();
+  for (const b of resolved) {
+    if (b.person_id === null) continue;
+    const v = votes.get(b.vote_id);
+    if (!v) continue;
+    const ballot: PersonBallot = {
+      vote_id: v.id,
+      meeting_id: v.meeting_id,
+      held_on: v.held_on,
+      organisation_slug: v.organisation_slug,
+      body_fi: v.body_fi,
+      body_sv: v.body_sv,
+      section_no: v.section_no,
+      question: v.question,
+      yes_means: v.yes_means,
+      no_means: v.no_means,
+      choice: b.choice,
+      outcome: v.outcome,
+      party_majority: b.majority,
+      party: b.party,
+      status: v.status,
+      source_url: v.source_url,
+      source_page: v.source_page,
+    };
+    const list = out.get(b.person_id);
+    if (list) list.push(ballot);
+    else out.set(b.person_id, [ballot]);
+  }
+  for (const list of out.values()) list.sort((a, b) => b.held_on.localeCompare(a.held_on) || b.vote_id - a.vote_id);
+  return out;
 }
 
 /** How one party voted in one vote. */

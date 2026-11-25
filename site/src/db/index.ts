@@ -9,7 +9,6 @@ export {
   listMeetings,
   listParties,
   listPeople,
-  listPersonBallots,
   listRegions,
   majorityOf,
   listVotes,
