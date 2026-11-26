@@ -322,7 +322,7 @@ describe('hero and regions', () => {
 
   it('has no breadcrumbs on the front page, where the name links home', () => {
     const page = renderLanding('fi');
-    assert.match(page, /<h1 id="hero-heading">Miten päättäjäsi äänestävät\?<\/h1>/);
+    assert.match(page, /<h1 id="hero-heading" class="sr-only">Miten päättäjäsi äänestävät\?<\/h1>/);
     // The name links home; the menu has no separate front page entry.
     assert.match(page, /<a class="brand" href="\/"><img class="brand-logo" src="\/assets\/logo\.svg" alt="" width="40" height="40"><span class="brand-name">Vahti<\/span><\/a>/);
     assert.doesNotMatch(page, />Etusivu</);

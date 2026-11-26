@@ -3,6 +3,8 @@ import type { Party } from '../db/index.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 import { layout, levelPath, localePath, partiesPath, peoplePath } from './layout.ts';
 import { partyAbbreviation, partyName } from './person.ts';
+import { searchBox } from './search.ts';
+import type { Level } from '../levels.ts';
 
 /**
  * Images from Wikimedia Commons. The build uses a local copy in
@@ -50,6 +52,8 @@ export interface LandingData {
   parties?: ReadonlyMap<string, Party>;
   /** URL of a party's logo when static/party-logos/ has one. */
   logo?: (slug: string) => string | null;
+  /** Levels that have votes, for the search box's level menu. */
+  levels?: readonly Level[];
 }
 
 /**
@@ -98,10 +102,13 @@ interface Card {
 }
 
 /**
- * The front page: the question and five cards, each its title over an
- * image, no data. The three levels on the first row (Eduskunta,
- * hyvinvointialueet, kunnat), parties and representatives on the second.
- * The cards sit in the middle of the window's height.
+ * The front page: the search box (src/render/search.ts) on top, then five
+ * cards, each its title over an image, no data. The three levels on the
+ * first row (Eduskunta, hyvinvointialueet, kunnat), parties and
+ * representatives on the second. While a search is open its results take
+ * the cards' place. The question stays as the page's heading for screen
+ * readers and search engines, not shown. The whole sits in the middle of
+ * the window's height.
  */
 export function renderLanding(locale: Locale, data: LandingData = {}): string {
   const t = getDictionary(locale);
@@ -119,8 +126,8 @@ export function renderLanding(locale: Locale, data: LandingData = {}): string {
     },
   ];
   const body = html`<section class="page-head home-head" aria-labelledby="hero-heading">
-<h1 id="hero-heading">${t.home.title}</h1>
-<ul class="landing-cards">
+<h1 id="hero-heading" class="sr-only">${t.home.title}</h1>
+${searchBox(locale, data.levels ?? [])}<ul class="landing-cards" data-landing-cards>
 ${cards.map(
   (c) => html`<li><a class="landing-card" href="${c.href}">
 <span class="landing-card-title">${c.title}</span>
@@ -129,5 +136,5 @@ ${cards.map(
 `,
 )}</ul>
 </section>`;
-  return layout({ locale, title: t.home.title, body, section: 'home', pathFor: localePath });
+  return layout({ locale, title: t.home.title, body, section: 'home', pathFor: localePath, scripts: ['search'] });
 }

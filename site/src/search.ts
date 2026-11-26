@@ -1,7 +1,7 @@
 /**
  * Keyword search: a Pagefind index of every published vote, written by the
  * build to dist/pagefind/ and searched in the browser by src/client/search.ts
- * on the search page (src/render/search.ts). Nothing runs on a server: the
+ * from the box on the front page (src/render/search.ts). Nothing runs on a server: the
  * browser loads only the index chunks for the words typed and one small
  * fragment per result shown.
  *
@@ -13,11 +13,10 @@
  *            and the organisation (so "talousarvio pirkanmaa" works)
  *   meta     what a result shows: label, a line of detail, date, place in
  *            each language, counts, outcome
- *   filters  level, region, year, outcome
- *   sort     date, and the interest score of src/interest.ts
+ *   filters  level (Eduskunta, wellbeing counties, municipalities)
  *
  * The text is Finnish (Swedish names where the source has them), so there
- * is one index, stemmed as Finnish; the Swedish and English search pages
+ * is one index, stemmed as Finnish; the Swedish and English front pages
  * search the same index and only their UI strings and links differ.
  *
  * Cloudflare's free plan deploys at most 20,000 files, and Pagefind writes
@@ -27,7 +26,6 @@
  */
 import type { Region, VoteSummary } from './db/index.ts';
 import { LOCALES, localisedName } from './i18n/index.ts';
-import type { Interest } from './interest.ts';
 import { levelOf } from './levels.ts';
 import { voteLabel } from './render/vote.ts';
 
@@ -46,14 +44,13 @@ export interface SearchRecord {
   language: string;
   meta: Record<string, string>;
   filters: Record<string, string[]>;
-  sort: Record<string, string>;
 }
 
 /**
  * One vote as a search record. `url` is the Finnish address of the vote on
  * its meeting page; the browser adds /sv/ or /en/ for the reader's language.
  */
-export function searchRecord(vote: VoteSummary, region: Region | undefined, interest: Interest | undefined): SearchRecord {
+export function searchRecord(vote: VoteSummary, region: Region | undefined): SearchRecord {
   const level = region ? levelOf(region.kind) : null;
   const title = voteLabel(vote);
   const content = [
@@ -90,12 +87,7 @@ export function searchRecord(vote: VoteSummary, region: Region | undefined, inte
   if (vote.outcome) meta.outcome = vote.outcome;
   if (vote.status === 'needs_review') meta.review = '1';
 
-  const filters: Record<string, string[]> = {
-    region: [vote.organisation_slug],
-    year: [vote.held_on.slice(0, 4)],
-  };
-  if (level) filters.level = [level];
-  if (vote.outcome) filters.outcome = [vote.outcome];
+  const filters: Record<string, string[]> = level ? { level: [level] } : {};
 
   return {
     url: `/meetings/${vote.meeting_id}/#v${vote.id}`,
@@ -103,21 +95,12 @@ export function searchRecord(vote: VoteSummary, region: Region | undefined, inte
     language: SEARCH_LANGUAGE,
     meta,
     filters,
-    sort: {
-      // ISO dates sort as text; the score is zero-padded so it does too.
-      date: vote.held_on.slice(0, 10),
-      interest: String(interest?.score ?? 0).padStart(3, '0'),
-    },
   };
 }
 
-export function searchRecords(
-  votes: readonly VoteSummary[],
-  regions: readonly Region[],
-  interest: ReadonlyMap<number, Interest>,
-): SearchRecord[] {
+export function searchRecords(votes: readonly VoteSummary[], regions: readonly Region[]): SearchRecord[] {
   const bySlug = new Map(regions.map((r) => [r.slug, r]));
-  return votes.map((v) => searchRecord(v, bySlug.get(v.organisation_slug), interest.get(v.id)));
+  return votes.map((v) => searchRecord(v, bySlug.get(v.organisation_slug)));
 }
 
 /**

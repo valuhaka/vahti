@@ -1,12 +1,14 @@
 /**
- * The search page (src/render/search.ts): runs the query and the filters
- * against the Pagefind index the build writes (src/search.ts) and draws the
- * results as vote cards, like the vote lists elsewhere on the site.
+ * The search box on the front page (src/render/search.ts): runs the query,
+ * narrowed by level, against the Pagefind index the build writes
+ * (src/search.ts), and draws the results as vote cards in place of the
+ * front page's cards. Clearing the box brings the cards back.
  *
- * The form starts from the URL and keeps it in step, so a search can be
- * linked. Pagefind's own script is loaded from /pagefind/ when the page
- * opens; it then fetches only the index chunks it needs for the words
- * typed, and one fragment per result shown.
+ * The box starts from the URL (?q=, ?level=) and keeps it in step, so a
+ * search can be linked; the example links under it search in place.
+ * Pagefind's own script is loaded from /pagefind/ when the page opens; it
+ * then fetches only the index chunks it needs for the words typed, and one
+ * fragment per result shown.
  */
 
 interface Strings {
@@ -17,9 +19,6 @@ interface Strings {
   yes: string;
   no: string;
   review: string;
-  prompt: string;
-  searching: string;
-  count: string;
   none: string;
   unavailable: string;
 }
@@ -38,61 +37,51 @@ interface PagefindSearch {
 }
 interface Pagefind {
   init(): Promise<void>;
-  search(
-    query: string | null,
-    options?: { filters?: Record<string, string>; sort?: Record<string, 'asc' | 'desc'> },
-  ): Promise<PagefindSearch | null>;
+  search(query: string, options?: { filters?: Record<string, string> }): Promise<PagefindSearch | null>;
 }
 
 /** Results drawn at a time; "Show more" draws the next ones. */
 const PAGE = 20;
 /** Wait after the last keystroke before searching. */
 const DEBOUNCE_MS = 200;
-const FILTERS = ['level', 'region', 'year', 'outcome'] as const;
-const SORTS: Record<string, Record<string, 'asc' | 'desc'> | undefined> = {
-  relevance: undefined,
-  newest: { date: 'desc' },
-  oldest: { date: 'asc' },
-  interest: { interest: 'desc' },
-};
 
-const form = document.querySelector<HTMLFormElement>('form[data-search]');
-const status = document.querySelector<HTMLElement>('[data-search-status]');
-const list = document.querySelector<HTMLUListElement>('[data-search-results]');
-const more = document.querySelector<HTMLButtonElement>('[data-search-more]');
+const box = document.querySelector<HTMLElement>('[data-search-box]');
+const form = box?.querySelector<HTMLFormElement>('form[data-search]');
+const resultsBox = box?.querySelector<HTMLElement>('[data-search-results-box]');
+const status = box?.querySelector<HTMLElement>('[data-search-status]');
+const list = box?.querySelector<HTMLUListElement>('[data-search-results]');
+const more = box?.querySelector<HTMLButtonElement>('[data-search-more]');
+const cards = document.querySelector<HTMLElement>('[data-landing-cards]');
 const stringsEl = document.getElementById('search-strings');
 
-if (form && status && list && more && stringsEl) {
+if (box && form && resultsBox && status && list && more && stringsEl) {
   const s = JSON.parse(stringsEl.textContent ?? '{}') as Strings;
   const dates = new Intl.DateTimeFormat(s.tag, { dateStyle: 'medium', timeZone: 'UTC' });
   const numbers = new Intl.NumberFormat(s.tag);
-  const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
+  const input = form.elements.namedItem('q') as HTMLInputElement;
+  const level = form.elements.namedItem('level') as HTMLSelectElement | null;
+  box.hidden = false;
 
   // Start from the URL.
   const params = new URLSearchParams(location.search);
-  for (const name of ['q', 'sort', ...FILTERS]) {
-    const f = field(name);
-    const value = params.get(name);
-    if (f && value !== null) f.value = value;
-  }
+  input.value = params.get('q') ?? '';
+  if (level) level.value = params.get('level') ?? '';
 
   let pagefind: Pagefind | null = null;
-  const loading: Promise<Pagefind | null> = import(`${s.bundle}pagefind.js`)
-    .then(async (module: Pagefind) => {
-      await module.init();
-      pagefind = module;
-      return module;
-    })
-    .catch(() => null);
+  let loading: Promise<Pagefind | null> | null = null;
+  const load = () =>
+    (loading ??= import(`${s.bundle}pagefind.js`)
+      .then(async (module: Pagefind) => {
+        await module.init();
+        pagefind = module;
+        return module;
+      })
+      .catch(() => null));
 
   let results: PagefindResult[] = [];
   let shown = 0;
   /** Bumped on every search, so a slow answer to an older query is dropped. */
   let generation = 0;
-
-  const say = (text: string) => {
-    status.textContent = text;
-  };
 
   /** "/meetings/12/#v34" in the reader's language: "/sv/meetings/12/#v34". */
   const localUrl = (url: string) => `${s.prefix}${url.replace(/^\//, '')}`;
@@ -148,88 +137,85 @@ if (form && status && list && more && stringsEl) {
     return li;
   };
 
-  const showMore = async (mine: number) => {
+  /** Draws the next page of results; `fresh` replaces what is shown, once the new cards are ready. */
+  const showMore = async (mine: number, fresh = false) => {
     const next = results.slice(shown, shown + PAGE);
     shown += next.length;
     more.hidden = true;
-    const cards = await Promise.all(next.map((r) => r.data()));
+    const found = await Promise.all(next.map((r) => r.data()));
     if (mine !== generation) return;
-    list.append(...cards.map(card));
+    if (fresh) list.replaceChildren();
+    list.append(...found.map(card));
     more.hidden = shown >= results.length;
+  };
+
+  /** Search open: the results in the cards' place. Closed: the cards. */
+  const open = (yes: boolean) => {
+    resultsBox.hidden = !yes;
+    if (cards) cards.hidden = yes;
   };
 
   const run = async () => {
     const mine = ++generation;
-    const data = new FormData(form);
-    const query = String(data.get('q') ?? '').trim();
-    const filters: Record<string, string> = {};
-    for (const name of FILTERS) {
-      const value = String(data.get(name) ?? '');
-      if (value) filters[name] = value;
-    }
-    let sort = String(data.get('sort') ?? 'relevance');
-    if (!(sort in SORTS)) sort = 'relevance';
+    const query = input.value.trim();
+    const filters: Record<string, string> = level?.value ? { level: level.value } : {};
 
-    // Keep the URL in step, without the defaults.
+    // Keep the URL in step.
     const next = new URLSearchParams();
     if (query) next.set('q', query);
-    for (const [name, value] of Object.entries(filters)) next.set(name, value);
-    if (sort !== 'relevance') next.set('sort', sort);
+    if (level?.value) next.set('level', level.value);
     const qs = next.toString();
     history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
 
     results = [];
     shown = 0;
-    list.replaceChildren();
     more.hidden = true;
-    if (!query && Object.keys(filters).length === 0) {
-      say(s.prompt);
+    if (!query) {
+      list.replaceChildren();
+      status.textContent = '';
+      open(false);
       return;
     }
-    say(s.searching);
-    const engine = pagefind ?? (await loading);
+    const engine = pagefind ?? (await load());
     if (mine !== generation) return;
     if (!engine) {
-      say(s.unavailable);
+      list.replaceChildren();
+      status.textContent = s.unavailable;
+      open(true);
       return;
     }
-    // With no words there is no relevance: list the filtered votes newest first.
-    const order = SORTS[sort] ?? (query ? undefined : SORTS.newest);
-    const found = await engine.search(query || null, { filters, sort: order });
+    const found = await engine.search(query, { filters });
     if (mine !== generation || !found) return;
     results = found.results;
-    say(results.length === 0 ? s.none : s.count.replace('{n}', numbers.format(results.length)));
-    await showMore(mine);
-  };
-
-  // A region belongs to one level: picking a region sets the level menu to
-  // it, and picking another level clears a region outside it.
-  const level = field('level') as HTMLSelectElement | null;
-  const region = field('region') as HTMLSelectElement | null;
-  const sync = (target: EventTarget | null) => {
-    const regionLevel = region?.selectedOptions[0]?.dataset.level;
-    if (!level || !region) return;
-    if (target === region && regionLevel) level.value = regionLevel;
-    if (target === level && level.value && regionLevel && regionLevel !== level.value) region.value = '';
+    status.textContent = results.length === 0 ? s.none : '';
+    open(true);
+    // The old results stay until the new ones are drawn, so the list does not flicker while typing.
+    await showMore(mine, true);
   };
 
   let timer: number | undefined;
-  form.addEventListener('input', (e) => {
+  input.addEventListener('input', () => {
     window.clearTimeout(timer);
-    // Menus answer at once; typing waits for a pause.
-    if ((e.target as HTMLElement).tagName === 'SELECT') {
-      sync(e.target);
-      void run();
-    }
-    else timer = window.setTimeout(() => void run(), DEBOUNCE_MS);
+    timer = window.setTimeout(() => void run(), DEBOUNCE_MS);
   });
+  // Load the index when the reader shows interest, not on every visit to the front page.
+  input.addEventListener('focus', () => void load(), { once: true });
+  level?.addEventListener('change', () => void run());
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     window.clearTimeout(timer);
     void run();
   });
+  box.querySelectorAll<HTMLAnchorElement>('[data-search-example]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      input.value = a.dataset.searchExample ?? '';
+      void run();
+    });
+  });
   more.addEventListener('click', () => void showMore(generation));
-  void run();
+  if (input.value.trim()) void run();
 }
 
 export {};

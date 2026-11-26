@@ -1,45 +1,41 @@
 /**
- * The search page (/search/, /sv/search/, /en/search/): a search box and
- * filters over the Pagefind index of every vote (src/search.ts). The
- * results are found and drawn in the browser by src/client/search.ts; this
- * page holds the form, with every filter's options made here from the
- * data, and the strings the script needs.
+ * The search box at the top of the front page (src/render/landing.ts): a
+ * keyword search over the Pagefind index of every vote (src/search.ts),
+ * narrowed by level, with three example searches under it. The results are
+ * found and drawn in the browser by src/client/search.ts, in place of the
+ * front page's cards while a search is open.
  *
- * The form starts from the URL (?q=, ?level=, ?region=, ?year=, ?outcome=,
- * ?sort=), so other pages and people can link to a search.
+ * The box starts from the URL (?q=, ?level=), so a search can be linked:
+ * /?q=ukraina. Everything here is hidden in the HTML and shown by the
+ * script, so without JavaScript no dead control appears.
  */
-import type { Region } from '../db/index.ts';
-import { LOCALE_TAGS, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import { LEVELS, levelOf } from '../levels.ts';
+import { LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
+import type { Level } from '../levels.ts';
 import { SEARCH_DIR } from '../search.ts';
-import { html, raw } from './html.ts';
-import { layout, localePath, searchPath } from './layout.ts';
+import { html, raw, type SafeHtml } from './html.ts';
+import { localePath } from './layout.ts';
 
-export interface SearchPageData {
-  regions: readonly Region[];
-  /** Years that have votes, newest first. */
-  years: readonly string[];
-}
-
-/** The sort orders the page offers, in menu order; the client maps each to Pagefind's `sort`. */
-export const SEARCH_SORTS = ['relevance', 'newest', 'oldest', 'interest'] as const;
+/** The example searches under the box, the same in every language: the votes are in Finnish. */
+export const SEARCH_EXAMPLES = ['alijäämä', 'ukraina', 'maahanmuutto'] as const;
 
 /** JSON for a <script type="application/json">: "<" escaped so no string can close the element. */
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-export function renderSearch(locale: Locale, data: SearchPageData): string {
+/** A link that opens a search on the front page, e.g. /sv/?q=ukraina. */
+export function searchHref(locale: Locale, query: string): string {
+  return `${localePath(locale)}?q=${encodeURIComponent(query)}`;
+}
+
+/**
+ * The search form, the example links and the (empty) results. `levels` are
+ * the levels that have votes, for the level menu; with one or none the menu
+ * is left out.
+ */
+export function searchBox(locale: Locale, levels: readonly Level[]): SafeHtml {
   const t = getDictionary(locale);
   const s = t.search;
-  const collator = new Intl.Collator(locale);
-  const groups = LEVELS.map((level) => ({
-    level,
-    regions: data.regions
-      .filter((r) => levelOf(r.kind) === level)
-      .map((r) => ({ slug: r.slug, name: localisedName(r, locale) }))
-      .sort((a, b) => collator.compare(a.name, b.name)),
-  })).filter((g) => g.regions.length > 0);
 
   // What src/client/search.ts needs to draw results in this language.
   const strings = {
@@ -50,64 +46,28 @@ export function renderSearch(locale: Locale, data: SearchPageData): string {
     yes: t.votes.yes,
     no: t.votes.no,
     review: t.votes.needsReview,
-    prompt: s.prompt,
-    searching: s.searching,
-    count: s.count,
     none: s.none,
     unavailable: s.unavailable,
   };
 
-  const sortLabel = {
-    relevance: s.sortRelevance,
-    newest: s.sortNewest,
-    oldest: s.sortOldest,
-    interest: s.sortInterest,
-  } as const;
-
-  const body = html`<h1>${s.heading}</h1>
-<p class="lead">${s.intro}</p>
-<form class="vote-filters search-form" role="search" action="${searchPath(locale)}" method="get" data-search>
+  return html`<div class="landing-search" hidden data-search-box>
+<form class="search-form" role="search" action="${localePath(locale)}" method="get" data-search>
 <input type="search" name="q" placeholder="${s.placeholder}" aria-label="${s.label}" autocomplete="off" enterkeyhint="search">
 ${
-  groups.length > 1 &&
+  levels.length > 1 &&
   html`<select name="level" aria-label="${s.level}">
 <option value="">${s.allLevels}</option>
-${groups.map((g) => html`<option value="${g.level}">${t.levels[g.level].name}</option>\n`)}</select>`
+${levels.map((level) => html`<option value="${level}">${t.levels[level].name}</option>\n`)}</select>`
 }
-<select name="region" aria-label="${s.region}">
-<option value="">${s.allRegions}</option>
-${groups.map(
-  (g) => html`<optgroup label="${t.levels[g.level].name}">
-${g.regions.map((r) => html`<option value="${r.slug}" data-level="${g.level}">${r.name}</option>\n`)}</optgroup>
-`,
-)}</select>
-<select name="year" aria-label="${s.year}">
-<option value="">${s.allYears}</option>
-${data.years.map((y) => html`<option value="${y}">${y}</option>\n`)}</select>
-<select name="outcome" aria-label="${s.outcome}">
-<option value="">${s.anyOutcome}</option>
-<option value="yes">${s.outcomeYes}</option>
-<option value="no">${s.outcomeNo}</option>
-<option value="tie">${s.outcomeTie}</option>
-</select>
-<select name="sort" aria-label="${s.sort}">
-${SEARCH_SORTS.map((key) => html`<option value="${key}">${sortLabel[key]}</option>\n`)}</select>
 </form>
-<noscript><p class="muted">${s.noScript}</p></noscript>
+<ul class="search-examples" aria-label="${s.examples}">
+${SEARCH_EXAMPLES.map((q) => html`<li><a href="${searchHref(locale, q)}" data-search-example="${q}">${q}</a></li>\n`)}</ul>
+<div class="search-results" hidden data-search-results-box>
 <p class="muted search-status" aria-live="polite" data-search-status></p>
-<div class="search-results">
 <ul class="vote-list" data-search-results></ul>
 <button type="button" class="peek-toggle" hidden data-search-more>${s.more}</button>
 </div>
 <script type="application/json" id="search-strings">${raw(scriptJson(strings))}</script>
+</div>
 `;
-
-  return layout({
-    locale,
-    title: s.title,
-    body,
-    scripts: ['search'],
-    pathFor: searchPath,
-    breadcrumbs: [{ href: searchPath(locale), label: s.title }],
-  });
 }

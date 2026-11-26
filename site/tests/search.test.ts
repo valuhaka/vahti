@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Region, VoteSummary } from '../src/db/index.ts';
 import { LOCALES } from '../src/i18n/index.ts';
-import { RESERVED_SEGMENTS, searchFile, searchPath } from '../src/render/layout.ts';
-import { renderSearch, SEARCH_SORTS } from '../src/render/search.ts';
+import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
+import { renderLanding } from '../src/render/landing.ts';
+import { SEARCH_EXAMPLES, searchBox, searchHref } from '../src/render/search.ts';
 import { searchRecord, searchRecords } from '../src/search.ts';
 
 const vote: VoteSummary = {
@@ -43,18 +44,17 @@ const eduskunta: Region = { slug: 'eduskunta', name_fi: 'Eduskunta', name_sv: 'R
 
 describe('search records', () => {
   it('index the text a reader would search for, and link to the vote', () => {
-    const r = searchRecord(vote, pirha, { score: 7, close: 0, split: 0, novelty: 0 });
+    const r = searchRecord(vote, pirha);
     assert.equal(r.url, '/meetings/12/#v34');
     assert.equal(r.language, 'fi');
     for (const text of ['Talousarvio 2026', 'Kouluverkon muutosesitys', 'Virtasen ehdotus', 'Aluevaltuusto', 'Pirkanmaan hyvinvointialue', 'Birkalands']) {
       assert.ok(r.content.includes(text), text);
     }
-    assert.deepEqual(r.filters, { region: ['pirha'], year: ['2025'], level: ['county'], outcome: ['yes'] });
-    assert.deepEqual(r.sort, { date: '2025-11-03', interest: '007' });
+    assert.deepEqual(r.filters, { level: ['county'] });
   });
 
   it('carry what a result card shows, in every language', () => {
-    const { meta } = searchRecord(vote, pirha, undefined);
+    const { meta } = searchRecord(vote, pirha);
     assert.equal(meta.title, '§ 104 Kouluverkon muutosesitys');
     // A council vote leads with its question; the item title says what the matter was.
     assert.equal(meta.detail, 'Talousarvio 2026');
@@ -80,41 +80,38 @@ describe('search records', () => {
       outcome: null,
       status: 'needs_review',
     };
-    const r = searchRecord(plenary, eduskunta, undefined);
+    const r = searchRecord(plenary, eduskunta);
     assert.equal(r.meta.title, '§ 104 Hallituksen esitys koulumatkatuesta');
     assert.equal(r.meta.detail, 'Ehdotus 2');
     assert.equal(r.meta.yes, undefined);
     assert.equal(r.meta.review, '1');
-    assert.deepEqual(r.filters.level, ['parliament']);
-    assert.equal(r.filters.outcome, undefined);
-    assert.equal(r.sort.interest, '000');
+    assert.deepEqual(r.filters, { level: ['parliament'] });
   });
 
   it('come one per vote, with each vote’s own region', () => {
-    const records = searchRecords([vote, { ...vote, id: 35, organisation_slug: 'eduskunta' }], [pirha, eduskunta], new Map());
+    const records = searchRecords([vote, { ...vote, id: 35, organisation_slug: 'eduskunta' }], [pirha, eduskunta]);
     assert.deepEqual(records.map((r) => r.filters.level), [['county'], ['parliament']]);
   });
 });
 
-describe('search page', () => {
-  it('lives at /search/ in every language, a segment no region may take', () => {
-    assert.equal(searchPath('fi'), '/search/');
-    assert.equal(searchPath('sv'), '/sv/search/');
-    assert.equal(searchFile('en'), 'en/search/index.html');
-    assert.ok(RESERVED_SEGMENTS.includes('search'));
-    assert.ok(RESERVED_SEGMENTS.includes('pagefind'));
-  });
-
+describe('search box on the front page', () => {
   for (const locale of LOCALES) {
-    it(`has the form, the filters from the data and the script (${locale})`, () => {
-      const page = renderSearch(locale, { regions: [pirha, eduskunta], years: ['2026', '2025'] });
-      assert.match(page, /<form class="vote-filters search-form" role="search"[^>]*data-search>/);
+    it(`sits above the cards, with the level menu, the examples and the script (${locale})`, () => {
+      const page = renderLanding(locale, { levels: ['parliament', 'county'] });
+      const box = page.indexOf('data-search-box');
+      assert.ok(box > 0 && box < page.indexOf('data-landing-cards'));
+      // The question stays as the page's heading, for screen readers only.
+      assert.match(page, /<h1 id="hero-heading" class="sr-only">/);
+      assert.match(page, /<div class="landing-search" hidden data-search-box>/);
       assert.match(page, /<input type="search" name="q"/);
-      assert.match(page, /<option value="pirha" data-level="county">/);
-      assert.match(page, /<option value="eduskunta" data-level="parliament">/);
+      assert.match(page, /<option value="parliament">/);
       assert.match(page, /<option value="county">/);
-      assert.match(page, /<option value="2026">2026<\/option>/);
-      for (const sort of SEARCH_SORTS) assert.match(page, new RegExp(`<option value="${sort}">`));
+      assert.doesNotMatch(page, /<option value="municipality">/);
+      // Level is the only filter.
+      assert.equal(page.match(/<select /g)?.length, 1);
+      for (const q of SEARCH_EXAMPLES) {
+        assert.ok(page.includes(`href="${searchHref(locale, q)}" data-search-example="${q}">${q}</a>`), q);
+      }
       assert.match(page, /<script type="module" src="\/assets\/search.js">/);
       const json = page.match(/<script type="application\/json" id="search-strings">(.*?)<\/script>/s);
       assert.ok(json);
@@ -122,18 +119,19 @@ describe('search page', () => {
       assert.equal(strings.locale, locale);
       assert.equal(strings.bundle, '/pagefind/');
       assert.equal(strings.prefix, locale === 'fi' ? '/' : `/${locale}/`);
-      // Every page links to it from the header.
-      assert.match(page, new RegExp(`<a class="icon-btn" href="${searchPath(locale)}"[^>]*aria-current="page"`));
     });
   }
 
-  it('leaves out the level menu when only one level has regions', () => {
-    const page = renderSearch('fi', { regions: [pirha], years: [] });
-    assert.doesNotMatch(page, /name="level"/);
+  it('links the examples to a search on the front page of the same language', () => {
+    assert.equal(searchHref('fi', 'alijäämä'), '/?q=alij%C3%A4%C3%A4m%C3%A4');
+    assert.equal(searchHref('sv', 'ukraina'), '/sv/?q=ukraina');
+    assert.deepEqual([...SEARCH_EXAMPLES], ['alijäämä', 'ukraina', 'maahanmuutto']);
   });
 
-  it('cannot be broken out of by a string in its JSON', () => {
-    const page = renderSearch('fi', { regions: [{ ...pirha, name_fi: '</script><b>' }], years: [] });
-    assert.equal(page.match(/<\/script>/g)?.length, page.match(/<script/g)?.length);
+  it('leaves out the level menu with one level, and no page has its own search address', () => {
+    assert.equal(searchBox('fi', ['county']).__html.includes('name="level"'), false);
+    assert.ok(RESERVED_SEGMENTS.includes('pagefind'));
+    assert.ok(!RESERVED_SEGMENTS.includes('search'));
+    assert.doesNotMatch(renderLanding('fi'), /href="\/search\/"/);
   });
 });

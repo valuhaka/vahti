@@ -34,7 +34,7 @@ import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
-import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT } from '../src/levels.ts';
+import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, levelOf } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
 import { COMMONS_IMAGES } from '../src/render/landing.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
@@ -47,14 +47,12 @@ import {
   partyFile,
   personFile,
   regionFile,
-  searchFile,
 } from '../src/render/layout.ts';
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
-import { renderSearch } from '../src/render/search.ts';
 import { SEARCH_DIR, searchRecords, writeSearchIndex } from '../src/search.ts';
 import {
   COMPACT_PAGE_BYTES,
@@ -210,7 +208,11 @@ export async function build(): Promise<void> {
       existsSync(join(SITE, 'static', 'lander', img.file)) ? `/assets/lander/${img.file}` : img.url,
     ]),
   );
-  const landing = { images, parties: book.bySlug, logo: partyLogo };
+  // The search box's level menu: the levels that have votes.
+  const kindOf = new Map(data.regions.map((r) => [r.slug, r.kind]));
+  const votedLevels = new Set(data.votes.map((v) => levelOf(kindOf.get(v.organisation_slug) ?? '')));
+  const levels = LEVELS.filter((l) => votedLevels.has(l));
+  const landing = { images, parties: book.bySlug, logo: partyLogo, levels };
 
   const votesByMeeting = new Map<number, VoteSummary[]>();
   for (const v of data.votes) {
@@ -263,26 +265,20 @@ export async function build(): Promise<void> {
     shardFiles += 1;
   }
 
-  // Keyword search: a Pagefind index of every vote (src/search.ts), and its page.
-  // Only with a database, like the dumps; the page then says search is unavailable.
+  // Keyword search: a Pagefind index of every vote (src/search.ts), searched from the front page.
+  // Only with a database, like the dumps; the search box then says search is unavailable.
   let searchFiles = 0;
   if (data.overview) {
-    await writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions, interest));
+    await writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions));
     searchFiles = await countFiles(join(DIST, SEARCH_DIR));
   }
-  const search = {
-    regions: data.regions,
-    years: [...new Set(data.votes.map((v) => v.held_on.slice(0, 4)))].sort().reverse(),
-  };
-
   let pages = 0;
   const compactMeetings: number[] = [];
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
-    await write(searchFile(locale), renderSearch(locale, search));
-    pages += 3;
+    pages += 2;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
       await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));

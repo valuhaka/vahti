@@ -516,6 +516,8 @@ select {
 .landing-cards li {
   grid-column: span 2;
   display: flex;
+  /* Without these the party logos' row sets the column's width, and on a phone the cards run off the screen. */
+  min-width: 0;
 }
 
 .landing-cards li:nth-child(n + 4) {
@@ -527,6 +529,7 @@ select {
   flex-direction: column;
   gap: 8px;
   width: 100%;
+  min-width: 0;
   padding: 20px 22px 22px;
   border: 1px solid var(--rule-strong);
   border-radius: 2px;
@@ -1595,17 +1598,55 @@ main > .hero {
   gap: 8px;
 }
 
-/* The search page (src/render/search.ts, src/client/search.ts). */
-.search-form input[type='search'] {
-  flex: 1 1 100%;
-  max-width: 560px;
-  min-height: 44px;
-  font-size: 18px;
+/*
+ * The search box on top of the front page (src/render/search.ts,
+ * src/client/search.ts): the box and the level menu on one line, the
+ * example searches under it, and while a search is open its results in the
+ * cards' place.
+ */
+.landing-search[hidden],
+.landing-cards[hidden],
+.search-results[hidden],
+.search-results .peek-toggle[hidden] {
+  display: none;
 }
 
-.search-status {
-  text-align: center;
-  font-size: 16px;
+/* With results open the page starts at the top instead of the middle, so the box stays put as results come and go. */
+main:has(> .home-head .search-results:not([hidden])) {
+  justify-content: flex-start;
+}
+
+.search-form {
+  display: flex;
+  gap: 8px;
+}
+
+.search-form input[type='search'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 16px;
+  font-size: 20px;
+}
+
+.search-form select {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.search-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 10px 0 32px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+}
+
+.search-status:empty,
+.search-results .vote-list:empty {
+  display: none;
 }
 
 .search-results .peek-toggle {
@@ -1613,10 +1654,13 @@ main > .hero {
 }
 
 @media (max-width: 720px) {
-  /* Two menus a row on a phone, under the full-width search box. */
+  /* The level menu under the box on a phone. */
+  .search-form {
+    flex-wrap: wrap;
+  }
+
   .search-form select {
-    flex: 1 1 40%;
-    min-width: 0;
+    flex: 1 1 100%;
   }
 }
 

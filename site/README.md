@@ -34,7 +34,6 @@ dist/
   meetings/{id}/      one page per meeting (and under sv/, en/)
   person/             representatives index, and person/{slug}/ per person
   party/              parties index, and party/{slug}/ per party
-  search/             the search page (and under sv/, en/)
   pagefind/           the search index of every vote (src/search.ts), searched in the browser
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
@@ -57,7 +56,7 @@ scripts/
   serve.ts      local static server for dist/ (not used in production)
   dev.ts        build + serve; `npm run dev` restarts it on changes
 src/
-  render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts, search.ts (the search page), card-table.ts (long tables: folded, opened in a card with a pager)
+  render/       html.ts (escaping tagged template), layout.ts, landing.ts (front page), home.ts (level and region pages), about.ts, meeting.ts, search.ts (the front page's search box), card-table.ts (long tables: folded, opened in a card with a pager)
   client/       browser code, vanilla TypeScript (table-sort.ts, item-filter.ts, peek.ts: table cards and paging, menu.ts: the narrow-screen menu, ballots.ts: a vote's ballots by party)
   i18n/         dictionaries
   db/           SQL data layer
@@ -185,14 +184,19 @@ take them.
 
 ## Search
 
-`/search/` (and `/sv/search/`, `/en/search/`) searches every published vote
-by keyword, with filters for level, region, year and result, and orders the
-results by relevance, date or interest. The build adds one record per vote
-to a [Pagefind](https://pagefind.app/) index in `dist/pagefind/`
-(`src/search.ts`): the item title, the question, what yes and no meant, the
-body and the organisation, stemmed as Finnish. The browser
-(`src/client/search.ts`) loads only the index chunks for the words typed and
-the fragments of the results it shows; no server is involved.
+The front page opens with a search box over every published vote, a level
+menu (Eduskunta, wellbeing counties, municipalities: the levels that have
+votes) and three example searches under it. While a search is open its
+results take the place of the front page's cards; clearing the box brings
+them back. The URL keeps the search, so `/?q=ukraina&level=parliament`
+can be linked. Without JavaScript the box is not shown.
+
+The build adds one record per vote to a [Pagefind](https://pagefind.app/)
+index in `dist/pagefind/` (`src/search.ts`): the item title, the question,
+what yes and no meant, the body and the organisation, stemmed as Finnish.
+The browser (`src/client/search.ts`, from the box in `src/render/search.ts`)
+loads Pagefind when the box gets focus, then only the index chunks for the
+words typed and the fragments of the results it shows; no server is involved.
 
 Meeting pages are mostly rendered by the Worker, so the records are added
 through Pagefind's Node API rather than by crawling HTML. Pagefind writes a
@@ -200,9 +204,10 @@ fragment file per record; `SEARCH_MAX_FRAGMENTS` makes it bundle them past
 2,000, so the index stays at about 2,100 files whatever the number of votes
 (Cloudflare's free plan deploys at most 20,000).
 
-The text is Finnish, so the Swedish and English pages search the same index
-and say so. Finnish compounds are found by their first part ("talousarvio"
-finds "talousarviosta", "koulu" finds "koulumatkatuki"), not by a later one.
+The text is Finnish, so the Swedish and English front pages search the same
+index, and their box says so. Finnish compounds are found by their first
+part ("talousarvio" finds "talousarviosta", "koulu" finds "koulumatkatuki"),
+not by a later one.
 
 ## Style
 
