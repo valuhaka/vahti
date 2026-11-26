@@ -82,6 +82,18 @@ def _summary(db: dbmod.Connection) -> str:
         if rows:
             out.append("Vote extraction (items, votes):")
             out.extend(f"  {status:<15} {n:>6} {v:>6}" for status, n, v in rows)
+    if "membership" in tables:
+        seats, with_party = db.execute(
+            f"SELECT count(*), {_count_if('party_id IS NOT NULL')} FROM membership"
+            " WHERE organisation_kind = 'county' AND ends_on IS NULL"
+        ).fetchone()
+        elected = db.execute(
+            "SELECT count(*) FROM membership WHERE source = 'election'"
+        ).fetchone()[0]
+        line = f"County council seats: {seats}, {with_party} with a party"
+        if not elected:
+            line += " (election results not imported: make people aluevaalit)"
+        out.append(line)
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"

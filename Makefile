@@ -162,14 +162,14 @@ init: ## First-time setup: dependencies, local Postgres, migrations, .env; safe 
 
 pipeline: _contact ## Get up to date: collect new meetings, process, extract votes, into the database
 	@$(MAKE) --no-print-directory _where
-	@failed=""; \
+	@failed=""; elections=""; \
 	echo "== 1/3 Collect new meetings ($(or $(SOURCE),every enabled source))"; \
 	$(BACKFILL) $(ARGS) $(SOURCE) || failed="collect"; \
 	echo; echo "== 2/3 Process: text, agenda items, vote filter"; \
 	$(PROCESS) all || exit 1; \
 	echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"; \
 	$(PEOPLE) eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; $(PEOPLE) update || exit 1; }; \
-	$(PEOPLE) aluevaalit || echo "(County election results not imported; councillors keep no party)"; \
+	$(PEOPLE) aluevaalit || elections="failed"; \
 	echo; \
 	if [ -n "$(SKIP_VOTES)" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"; \
 	else echo "== 3/3 Extract votes ($(BACKEND))"; $(VOTES) extract $(VOTE_BACKEND) || exit 1; fi; \
@@ -177,6 +177,12 @@ pipeline: _contact ## Get up to date: collect new meetings, process, extract vot
 	$(PEOPLE) update || exit 1; \
 	echo; $(MAKE) --no-print-directory status; \
 	if [ -n "$(PUBLISH)" ]; then echo; $(MAKE) --no-print-directory site-publish || exit 1; fi; \
+	if [ -n "$$elections" ]; then \
+	  echo; echo "!! County election results were NOT imported: county councillors have no party,"; \
+	  echo "!! so party pages count only Eduskunta. Download"; \
+	  echo "!!   https://tulospalvelu.vaalit.fi/AV-2025/av-2025_ehd_maa.csv.zip"; \
+	  echo "!! in a browser, save it as $(abspath $(DATA_DIR))/elections/av-2025_ehd_maa.csv.zip"; \
+	  echo "!! and run this again (or just: make prod people aluevaalit; make site publish)."; exit 1; fi; \
 	if [ -n "$$failed" ]; then \
 	  echo; echo "Some sources or meetings failed to collect (see above); the next run retries them."; exit 1; fi
 
