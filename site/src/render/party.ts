@@ -213,6 +213,15 @@ function partyMark(src: string | null): SafeHtml {
     : html`<span class="party-mark" aria-hidden="true"></span>`;
 }
 
+/** Soft hyphens in the long compound column names, so the table fits a phone. */
+const BREAKS: Readonly<Record<string, string>> = {
+  Hyvinvointialueet: 'Hyvinvointi\u00ADalueet',
+  Välfärdsområden: 'Välfärds\u00ADområden',
+};
+function breakable(name: string): string {
+  return BREAKS[name] ?? name;
+}
+
 /**
  * Parties (or groups) in one sortable table: how many representatives each
  * has in Eduskunta, in the hyvinvointialue councils and in the municipal
@@ -237,7 +246,7 @@ ${caption && html`<caption>${caption}</caption>`}
 <thead>
 <tr>
 <th scope="col" data-type="text">${q.name}</th>
-${LEVELS.map((l, i) => html`<th scope="col" class="num" data-type="number"${i === 0 ? html` aria-sort="descending"` : ''}>${t.levels[l].name}</th>\n`)}</tr>
+${LEVELS.map((l, i) => html`<th scope="col" class="num" data-type="number"${i === 0 ? html` aria-sort="descending"` : ''}>${breakable(t.levels[l].name)}</th>\n`)}</tr>
 </thead>
 <tbody>
 ${rows.map(({ p, seats }) => {
@@ -268,40 +277,34 @@ export interface SeatFigures {
 
 /**
  * Eduskunta's hall, then the county councils on a map: each a figure with
- * its heading, a line on how to read it and the colour key beside it.
+ * its heading above and the colour key below; the sources last.
  */
 function seatFigures(figures: SeatFigures, locale: Locale): SafeHtml {
   const t = getDictionary(locale).seats;
   const hall = figures.parliament && figures.parliament.length > 0 ? figures.parliament : null;
   const councillors = figures.map ? [...figures.councils.values()].flat() : [];
   if (!hall && councillors.length === 0) return html``;
-  const sources = html`<p class="muted seat-sources">${t.sources}</p>`;
   const missing = figures.map?.regions.some((r) => r.slug && !figures.councils.get(r.slug)?.length);
-  return html`${
-    hall &&
-    html`<section class="seat-figures" aria-labelledby="hall-heading">
-<div class="seat-figure-text">
+  return html`<div class="parties-figures">
+${
+  hall &&
+  html`<section class="seat-figures" aria-labelledby="hall-heading">
 <h2 id="hall-heading">${t.parliamentTitle}</h2>
-<p class="muted">${t.parliamentIntro}</p>
-${seatLegend(hall, locale)}
-${councillors.length === 0 && sources}
-</div>
 ${parliamentFigure(hall, locale)}
+${seatLegend(hall, locale)}
 </section>`
-  }
+}
 ${
   councillors.length > 0 &&
   html`<section class="seat-figures counties" aria-labelledby="counties-heading">
-<div class="seat-figure-text">
 <h2 id="counties-heading">${t.countyTitle}</h2>
-<p class="muted">${t.countyIntro}</p>
-${seatLegend(councillors, locale)}
-${missing && html`<p class="muted">${t.countyEmpty}</p>`}
-${sources}
-</div>
 ${countyFigure(figures.map!, figures.councils, locale)}
+${seatLegend(councillors, locale)}
+${missing && html`<p class="muted seat-sources">${t.countyEmpty}</p>`}
 </section>`
 }
+<p class="muted seat-sources">${t.sources}</p>
+</div>
 `;
 }
 
@@ -314,8 +317,12 @@ export function renderParties(
   const q = getDictionary(locale).party;
   const parties = all.filter((p) => !isParliamentaryGroup(p.party));
   const groups = all.filter((p) => isParliamentaryGroup(p.party) && (p.votes.length > 0 || memberCount(p) > 0));
+  // Figures first in the source, so a narrow screen shows them above the
+  // tables; a wide one puts them in the right-hand column (style.css).
   const body = html`<h1>${q.indexTitle}</h1>
+<div class="parties-layout">
 ${figures && seatFigures(figures, locale)}
+<div class="parties-tables">
 ${parties.length === 0 ? html`<p class="muted">${q.indexEmpty}</p>` : partiesTable(parties, locale, logo)}
 ${
   groups.length > 0 &&
@@ -324,7 +331,9 @@ ${
 <p class="muted">${q.groupsIntro}</p>
 ${partiesTable(groups, locale, logo)}
 </section>`
-}`;
+}
+</div>
+</div>`;
   return layout({
     locale,
     title: q.indexTitle,

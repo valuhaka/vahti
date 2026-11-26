@@ -73,7 +73,7 @@ export const fi = {
     rankingNote:
       'Kaava on tarkoituksella yksinkertainen ja voi muuttua. Taulukon voi järjestää myös minkä tahansa muun sarakkeen mukaan otsikkoa napsauttamalla.',
     intro:
-      'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset julkisista lähteistä. Jokainen tulos linkittyy alkuperäiseen pöytäkirjaan tai eduskunnan sivulle, josta sen voi tarkistaa.',
+      'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien äänestykset julkisista lähteistä. Vastaavaa palvelua EU:n osalta tarjoaa {link}.',
     sourcesHeading: 'Mistä tiedot tulevat',
     parliament:
       'Eduskunnan täysistuntojen äänestykset tuodaan eduskunnan avoimen datan rajapinnasta (avoindata.eduskunta.fi) sellaisinaan. Tulokset, nimetyt äänet ja kansanedustajien tiedot ovat eduskunnan julkaisemia.',
@@ -315,10 +315,8 @@ export const fi = {
     logo: 'Puolueen logo',
   },
   seats: {
-    parliamentTitle: 'Eduskunnan istumajärjestys',
-    parliamentIntro: 'Kansanedustajat istuntosalin paikoillaan, puolueen värein. Puhemiehen paikka on keskellä edessä.',
-    countyTitle: 'Aluevaltuustot',
-    countyIntro: 'Jokainen ruutu on yksi aluevaltuutettu, ja jokainen ruuturyhmä on oman hyvinvointialueensa päällä. Helsinki ja Ahvenanmaa eivät kuulu hyvinvointialueisiin.',
+    parliamentTitle: 'Eduskunta',
+    countyTitle: 'Hyvinvointialueiden valtuustot',
     countyEmpty: 'Harmailta alueilta ei ole vielä tuotu valtuutettuja.',
     seat: 'paikka',
     councillors: 'valtuutettua',

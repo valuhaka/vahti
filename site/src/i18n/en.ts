@@ -70,7 +70,7 @@ export const en: Dictionary = {
     rankingNote:
       'The formula is deliberately simple and may change. The table can also be sorted by any other column by clicking its heading.',
     intro:
-      'Vahti brings together votes in Parliament, the wellbeing services counties and the municipalities from public sources. Every result links to the original minutes or to Parliament\'s page, where it can be checked.',
+      'Vahti brings together votes in Parliament, the wellbeing services counties and the municipalities from public sources. For a similar service for the EU, check out {link}.',
     sourcesHeading: 'Where the data comes from',
     parliament:
       'Plenary votes in Parliament are imported as they are from Parliament\'s open data API (avoindata.eduskunta.fi). The results, the named votes and the details of MPs are as Parliament publishes them.',
@@ -312,10 +312,8 @@ export const en: Dictionary = {
     logo: 'Party logo',
   },
   seats: {
-    parliamentTitle: 'Seats in Eduskunta',
-    parliamentIntro: 'Members of Parliament in their seats in the plenary hall, in their party\'s colour. The Speaker sits at the front in the middle.',
-    countyTitle: 'County councils',
-    countyIntro: 'Each square is one councillor, and each block sits over its wellbeing services county. Helsinki and Åland are not part of any county.',
+    parliamentTitle: 'Parliament',
+    countyTitle: 'Wellbeing services county councils',
     countyEmpty: 'No councillors have been imported yet for the counties in grey.',
     seat: 'seat',
     councillors: 'councillors',
