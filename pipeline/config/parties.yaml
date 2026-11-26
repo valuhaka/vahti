@@ -116,6 +116,22 @@ parties:
     abbreviation_sv: TV
     aliases: [tv]
     group_words: [timo vornanen]
+  - slug: at
+    name_fi: Eduskuntaryhmä Ano Turtiainen
+    name_sv: Riksdagsgruppen Ano Turtiainen
+    name_en: Parliamentary Group Ano Turtiainen
+    abbreviation_fi: AT
+    abbreviation_sv: AT
+    aliases: [at]
+    group_words: [ano turtiainen]
+  - slug: wr
+    name_fi: Eduskuntaryhmä Wille Rydman
+    name_sv: Riksdagsgruppen Wille Rydman
+    name_en: Parliamentary Group Wille Rydman
+    abbreviation_fi: WR
+    abbreviation_sv: WR
+    aliases: [wr]
+    group_words: [wille rydman]
   - slug: erk
     name_fi: Eduskuntaryhmään kuulumaton
     name_sv: Utanför riksdagsgrupperna

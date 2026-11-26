@@ -70,7 +70,7 @@ export const sv: Dictionary = {
     rankingNote:
       'Formeln är avsiktligt enkel och kan ändras. Tabellen kan också sorteras efter vilken annan kolumn som helst genom att klicka på rubriken.',
     intro:
-      'Vahti samlar omröstningar i riksdagen, välfärdsområdena och kommunerna från offentliga källor. Varje resultat länkar till originalprotokollet eller till riksdagens sida, där det kan kontrolleras.',
+      'Vahti samlar omröstningar i riksdagen, välfärdsområdena och kommunerna från offentliga källor. En liknande tjänst för EU finns på {link}.',
     sourcesHeading: 'Var uppgifterna kommer ifrån',
     parliament:
       'Omröstningarna i riksdagens plenum hämtas som de är från riksdagens öppna data (avoindata.eduskunta.fi). Resultaten, de namngivna rösterna och uppgifterna om ledamöterna är publicerade av riksdagen.',
@@ -312,10 +312,8 @@ export const sv: Dictionary = {
     logo: 'Partiets logotyp',
   },
   seats: {
-    parliamentTitle: 'Riksdagens placering',
-    parliamentIntro: 'Riksdagsledamöterna på sina platser i plenisalen, i partiets färg. Talmannens plats är längst fram i mitten.',
-    countyTitle: 'Välfärdsområdesfullmäktige',
-    countyIntro: 'Varje ruta är en ledamot, och varje grupp av rutor står ovanpå sitt välfärdsområde. Helsingfors och Åland hör inte till något välfärdsområde.',
+    parliamentTitle: 'Riksdagen',
+    countyTitle: 'Välfärdsområdenas fullmäktige',
     countyEmpty: 'Från de grå områdena har inga ledamöter förts in ännu.',
     seat: 'plats',
     councillors: 'ledamöter',

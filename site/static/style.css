@@ -2052,16 +2052,24 @@ h2 .count {
   object-fit: contain;
 }
 
-/* --- Seat figures on the Parties page (src/render/seat-figures.ts) --- */
-.seat-figures {
+/* --- Parties page: tables on the left, seat figures on the right; figures first on a narrow screen --- */
+.parties-layout {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 8px 40px;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  grid-template-areas: "tables figures";
+  gap: 24px 48px;
   align-items: start;
-  margin-bottom: 40px;
 }
+.parties-figures { grid-area: figures; min-width: 0; }
+.parties-tables { grid-area: tables; min-width: 0; }
+.parties-tables { max-width: 600px; }
+.parties-tables .parties-table { width: auto; }
+.parties-table thead th { white-space: normal; }
+/* The party name wraps, so the three seat counts stay in view on a phone. */
+.parties-table td.party-name { white-space: normal; }
+.parties-tables section h2 { margin-top: 32px; }
+.seat-figures { margin-bottom: 32px; }
 .seat-figures h2 { margin-top: 0; }
-.seat-figures .seat-legend { margin-bottom: 12px; }
 .seat-sources { font-size: 0.85rem; }
 .seat-figure { margin: 0; }
 .seat-figure svg { display: block; width: 100%; height: auto; }
@@ -2097,9 +2105,17 @@ h2 .count {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
 }
 @media (max-width: 900px) {
-  .seat-figures { grid-template-columns: minmax(0, 1fr); }
-  .seat-figures .seat-figure { order: 1; }
-  .seat-figures .seat-figure-text { order: 0; }
+  .parties-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "figures" "tables";
+  }
+}
+@media (max-width: 720px) {
+  .parties-table,
+  .parties-table thead th { font-size: 14px; }
+  .parties-table th:not(:last-child),
+  .parties-table td:not(:last-child) { padding-right: 8px; }
+  .parties-table td.party-name { hyphens: auto; }
 }
 
 /* A vote's ballots by party on a phone: abbreviations, tighter columns. */

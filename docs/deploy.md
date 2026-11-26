@@ -25,7 +25,10 @@ make site publish ─────────┘            │                 
   Worker (`site/src/worker.ts`) from JSON files the build writes
   (`dist/_pages/`), to stay under Cloudflare's 20,000 files per deploy
   (docs/storage.md). The Worker reads only those files; the database is
-  never reachable from the public site.
+  never reachable from the public site. `wrangler.jsonc` sets the
+  `assets_navigation_has_no_effect` compatibility flag: without it a
+  browser opening such a page (a navigation request) skips the Worker and
+  gets the 404 page, though `curl` gets the page.
 - **GitHub Actions** builds and deploys (`.github/workflows/deploy.yml`):
   after a site change on `master`, after a pipeline run, once a day, and on
   demand with `make site publish`. A build that cannot reach the database,
@@ -77,6 +80,23 @@ make site publish ─────────┘            │                 
    first (`make db up`). Both copy every Vahti table with its ids and
    refuse a target that already has rows; `ARGS=--replace` empties it
    first.
+
+   To replace a production database that already has data with your local
+   one (say after a long backfill run locally):
+
+   ```sh
+   make prod db backup         # production -> local database vahti_backup
+   make prod db push check     # what production has that local lacks
+   make prod db push replace   # replace production with the local database
+   make prod status
+   ```
+
+   `push replace` matches rows by what they are (a meeting by its URL, a
+   document by URL and hash, a person by uuid) and stops, changing
+   nothing, if production has any the local database lacks;
+   `ARGS=--force` replaces anyway. LLM replies only production has are
+   kept. It runs in one transaction. `make prod db restore` copies
+   `vahti_backup` back.
 4. Create the site's read-only login:
 
    ```sh

@@ -1,5 +1,5 @@
-"""Database commands: ``vahti-db migrate``, ``import``, ``site-role``, ``size``
-and ``repack``.
+"""Database commands: ``vahti-db migrate``, ``import``, ``backup``,
+``site-role``, ``size`` and ``repack``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
 ``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
@@ -10,7 +10,17 @@ Postgres given by URL (the local one, to push it to Supabase), into that databas
 one time, keeping every id so the raw files and links stay valid. The SQLite
 file is first brought up to date (the vote tables of the first step 3
 version are moved into ``vote``). The target must be empty unless
-``--replace`` is given, which empties the Vahti tables first.
+``--replace`` is given, which empties the Vahti tables first. Before it
+does, ``--replace`` looks for rows the target has and the source lacks
+(matched by what they are, not by id: a meeting by its URL, a person by
+uuid, ...) and stops if it finds any, unless ``--force``; LLM replies the
+source lacks are kept instead, as they cost money to get again.
+``--check`` only prints that comparison.
+
+``backup`` copies the database in ``VAHTI_DATABASE_URL`` (production, with
+``make prod``) into another Postgres database, by default ``vahti_backup``
+on the local server from ``make db up``, creating it if needed. ``make prod
+db restore`` copies it back.
 
 ``site-role`` creates (or resets the password of) a login role that is a
 member of ``vahti_reader``, the read-only role from the migrations, and
@@ -83,34 +93,158 @@ IDENTITY = (
 )
 
 
-def import_sqlite(source: Path, target: dbmod.PgConnection, *, replace: bool = False) -> dict:
+# What a row is, independent of its id: ids differ between two databases
+# filled separately, and the copy keeps the source's. Each query gives one
+# key per row; `--replace` compares them to find what the target would lose.
+NATURAL_KEYS = {
+    "organisation": "SELECT slug FROM organisation",
+    "body": "SELECT o.slug, b.name_fi FROM body b JOIN organisation o ON o.id = b.organisation_id",
+    "meeting": "SELECT source_url FROM meeting",
+    "document": "SELECT source_url, sha256 FROM document",
+    "agenda_item": "SELECT m.source_url, a.section_no FROM agenda_item a"
+    " JOIN meeting m ON m.id = a.meeting_id",
+    "vote_extraction": "SELECT m.source_url, a.section_no FROM vote_extraction x"
+    " JOIN agenda_item a ON a.id = x.agenda_item_id JOIN meeting m ON m.id = a.meeting_id",
+    "vote": "SELECT m.source_url, a.section_no, v.seq FROM vote v"
+    " JOIN agenda_item a ON a.id = v.agenda_item_id JOIN meeting m ON m.id = a.meeting_id",
+    "party": "SELECT slug FROM party",
+    "person": "SELECT uuid FROM person",
+    "person_identifier": "SELECT scheme, value FROM person_identifier",
+    "party_membership": "SELECT p.uuid, y.slug, pm.starts_on FROM party_membership pm"
+    " JOIN person p ON p.id = pm.person_id JOIN party y ON y.id = pm.party_id",
+    "membership": "SELECT p.uuid, m.body_fi, m.role, m.starts_on FROM membership m"
+    " JOIN person p ON p.id = m.person_id",
+    "person_link": "SELECT p.uuid, l.url FROM person_link l JOIN person p ON p.id = l.person_id",
+    "llm_cache": "SELECT key FROM llm_cache",
+}
+# Rows of these the source lacks are added back after a `--replace` instead
+# of being lost: an LLM reply is keyed by its prompt, so it fits any copy.
+KEPT = ("llm_cache",)
+
+
+def import_sqlite(
+    source: Path, target: dbmod.PgConnection, *, replace: bool = False, force: bool = False
+) -> dict:
     """Copy every Vahti table from the SQLite file into ``target``."""
     index = Index(source)  # creates missing tables and adds new columns
     extract_votes.ensure_schema(index.db)  # moves extracted_vote rows into vote
     try:
-        return copy_tables(index.db, target, replace=replace)
+        return copy_tables(index.db, target, replace=replace, force=force)
     finally:
         index.close()
 
 
-def import_postgres(source_url: str, target: dbmod.PgConnection, *, replace: bool = False) -> dict:
+def import_postgres(
+    source_url: str, target: dbmod.PgConnection, *, replace: bool = False, force: bool = False
+) -> dict:
     """Copy every Vahti table from another Postgres (e.g. the local one from
     ``make db up``) into ``target`` (e.g. the Supabase project)."""
     src = dbmod.connect_postgres(source_url)  # brings its schema up to date first
     try:
-        return copy_tables(src, target, replace=replace)
+        return copy_tables(src, target, replace=replace, force=force)
     finally:
         src.close()
 
 
-def copy_tables(src: dbmod.Connection, target: dbmod.PgConnection, *, replace: bool) -> dict:
-    """Copy the Vahti tables, keeping ids; the target must be empty unless ``replace``."""
+def open_source(source: str) -> dbmod.Connection:
+    """The SQLite file or Postgres URL ``source``, schema brought up to date."""
+    if dbmod.is_postgres_url(source):
+        return dbmod.connect_postgres(source)
+    index = Index(Path(source))
+    extract_votes.ensure_schema(index.db)
+    return index.db
+
+
+def target_only(src: dbmod.Connection, target: dbmod.Connection) -> dict[str, list[tuple]]:
+    """Per table, the keys (NATURAL_KEYS) of the rows ``target`` has and
+    ``src`` lacks: what replacing ``target`` with ``src`` would drop."""
+    out = {}
+    for table, sql in NATURAL_KEYS.items():
+        have = {tuple(r) for r in src.execute(sql)}
+        gone = sorted({tuple(r) for r in target.execute(sql)} - have, key=repr)
+        if gone:
+            out[table] = gone
+    return out
+
+
+# For rows the source lacks, whether the source has the same thing in
+# another form: another version of a document (same URL, new hash), or a
+# vote on an item the source extracted too (with a different result).
+SIMILAR = {
+    "document": ("SELECT source_url FROM document", "another version in the source"),
+    "vote": (
+        "SELECT m.source_url, a.section_no FROM vote_extraction x"
+        " JOIN agenda_item a ON a.id = x.agenda_item_id JOIN meeting m ON m.id = a.meeting_id",
+        "on items the source extracted differently",
+    ),
+}
+
+
+def similar_in_source(src: dbmod.Connection, gone: dict[str, list[tuple]]) -> dict[str, set]:
+    """Per SIMILAR table, the keys in ``gone`` the source has a near match for."""
+    out = {}
+    for table, (sql, _) in SIMILAR.items():
+        if table in gone:
+            prefixes = {tuple(r) for r in src.execute(sql)}
+            n = len(next(iter(prefixes), ()))
+            out[table] = {k for k in gone[table] if n and k[:n] in prefixes}
+    return out
+
+
+def compare_report(
+    gone: dict[str, list[tuple]], similar: dict[str, set] | None = None, *, examples: int = 3
+) -> str:
+    """``target_only`` as text: a count per table and a few of the keys,
+    those without a near match in the source (``similar_in_source``) first."""
+    if not gone:
+        return "The target has nothing the source lacks."
+    similar = similar or {}
+    lines = ["The target has rows the source lacks (matched by URL, uuid, slug, ...):"]
+    for table, keys in gone.items():
+        near = similar.get(table, set())
+        if table in KEPT:
+            note = "  (kept: added back after the copy)"
+        elif table in similar:
+            note = f"  ({len(near)} {SIMILAR[table][1]}, {len(keys) - len(near)} not at all)"
+        else:
+            note = ""
+        lines.append(f"  {table:<18} {len(keys):>6}{note}")
+        if table not in KEPT:
+            keys = sorted(keys, key=lambda k: k in near)  # stable: missing ones first
+            for key in keys[:examples]:
+                tag = "  (other version)" if key in near and table == "document" else ""
+                lines.append("      " + " · ".join("-" if v is None else str(v) for v in key) + tag)
+            if len(keys) > examples:
+                lines.append(f"      ... and {len(keys) - examples} more")
+    return "\n".join(lines)
+
+
+def copy_tables(
+    src: dbmod.Connection, target: dbmod.PgConnection, *, replace: bool, force: bool = False
+) -> dict:
+    """Copy the Vahti tables, keeping ids; the target must be empty unless
+    ``replace``, and then must have nothing the source lacks unless ``force``."""
+    kept: dict[str, tuple[list[str], list[tuple]]] = {}
     try:
         have = dbmod.tables(target)
         missing = [t for t in TABLES if t not in have]
         if missing:
             raise SystemExit(f"target lacks tables {missing}; run `make db migrate` first")
         if replace:
+            gone = target_only(src, target)
+            lost = {t: k for t, k in gone.items() if t not in KEPT}
+            if lost and not force:
+                raise SystemExit(
+                    compare_report(gone, similar_in_source(src, gone))
+                    + "\nNothing was changed. Replacing the target would"
+                    " lose the rows above; pass --force to replace it anyway."
+                )
+            for table in KEPT:
+                if table in gone:
+                    keep = set(gone[table])
+                    cols = sorted(dbmod.columns(src, table) & dbmod.columns(target, table))
+                    rows = target.execute(f"SELECT {', '.join(cols)} FROM {table}")
+                    kept[table] = (cols, [tuple(r) for r in rows if (r["key"],) in keep])
             target.execute(f"TRUNCATE {', '.join(TABLES)} RESTART IDENTITY CASCADE")
         else:
             busy = [t for t in TABLES if target.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()]
@@ -124,6 +258,8 @@ def copy_tables(src: dbmod.Connection, target: dbmod.PgConnection, *, replace: b
             col_list = ", ".join(cols)
             rows = src.execute(f"SELECT {col_list} FROM {table}")
             counts[table] = target.copy_rows(table, cols, (tuple(r) for r in rows))
+        for table, (cols, rows) in kept.items():
+            counts[table] += target.copy_rows(table, cols, rows)
         for table in IDENTITY:
             target.execute(
                 f"SELECT setval(pg_get_serial_sequence('{table}', 'id'),"
@@ -134,6 +270,34 @@ def copy_tables(src: dbmod.Connection, target: dbmod.PgConnection, *, replace: b
     except BaseException:
         target.rollback()
         raise
+
+
+def ensure_database(url: str) -> bool:
+    """Create the database ``url`` names on its server if it is not there;
+    whether it was created."""
+    import psycopg
+
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", name):
+        raise SystemExit(f"Not a plain database name: {name!r}")
+    admin = urlunsplit(parts._replace(path="/postgres"))
+    with psycopg.connect(admin, autocommit=True) as conn:
+        if conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone():
+            return False
+        conn.execute(f"CREATE DATABASE {name}")
+        return True
+
+
+def backup(source_url: str, dest_url: str) -> dict:
+    """Copy every Vahti table of ``source_url`` into ``dest_url``, creating
+    that database if needed and replacing what it had."""
+    ensure_database(dest_url)
+    dest = dbmod.connect_postgres(dest_url)
+    try:
+        return import_postgres(source_url, dest, replace=True, force=True)
+    finally:
+        dest.close()
 
 
 def site_url(admin_url: str, role: str, password: str) -> str:
@@ -317,6 +481,23 @@ def main(argv: list[str] | None = None) -> int:
         "source", help="the SQLite file (data/vahti.sqlite) or a postgresql:// URL to copy from"
     )
     p_imp.add_argument("--replace", action="store_true", help="empty the target tables first")
+    p_imp.add_argument(
+        "--force",
+        action="store_true",
+        help="with --replace: go ahead even if the target has rows the source lacks",
+    )
+    p_imp.add_argument(
+        "--check",
+        action="store_true",
+        help="only list what the target has and the source lacks; change nothing",
+    )
+    p_imp.add_argument(
+        "--examples", type=int, default=3, help="with --check: keys to show per table"
+    )
+    p_bak = sub.add_parser(
+        "backup", help="copy VAHTI_DATABASE_URL into another Postgres database (replacing it)"
+    )
+    p_bak.add_argument("dest", help="postgresql:// URL of the copy, e.g. .../vahti_backup")
     p_role = sub.add_parser("site-role", help="create the site's read-only login role")
     p_role.add_argument("--name", default="vahti_site", help="role name (default vahti_site)")
     p_role.add_argument(
@@ -375,18 +556,42 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"  {site_url(url, args.name, password)}")
             return 0
+        if args.cmd == "backup":
+            if args.dest.strip() == url.strip():
+                print("The backup and VAHTI_DATABASE_URL are the same database.", file=sys.stderr)
+                return 2
+            dest_label = re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", args.dest)
+            counts = backup(url, args.dest)
+            print(f"Copied {where} into {dest_label}:")
+            for table, n in counts.items():
+                print(f"  {table:<16} {n:>7}")
+            return 0
+        if args.check:
+            if not dbmod.is_postgres_url(args.source) and not Path(args.source).exists():
+                print(f"No SQLite file at {args.source}", file=sys.stderr)
+                return 1
+            src = open_source(args.source)
+            try:
+                print(f"Into {where}:")
+                gone = target_only(src, target)
+                print(compare_report(gone, similar_in_source(src, gone), examples=args.examples))
+            finally:
+                src.close()
+            return 0
         if dbmod.is_postgres_url(args.source):
             if args.source.strip() == url.strip():
                 print("The source and VAHTI_DATABASE_URL are the same database.", file=sys.stderr)
                 return 2
             label = re.sub(r"://([^:/@]+):[^@]*@", r"://\1:***@", args.source)
-            counts = import_postgres(args.source, target, replace=args.replace)
+            counts = import_postgres(args.source, target, replace=args.replace, force=args.force)
         else:
             label = args.source
             if not Path(args.source).exists():
                 print(f"No SQLite file at {args.source}", file=sys.stderr)
                 return 1
-            counts = import_sqlite(Path(args.source), target, replace=args.replace)
+            counts = import_sqlite(
+                Path(args.source), target, replace=args.replace, force=args.force
+            )
         print(f"Imported {label} into {where}:")
         for table, n in counts.items():
             print(f"  {table:<16} {n:>7}")
