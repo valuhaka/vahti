@@ -253,6 +253,20 @@ describe('meetings', () => {
     assert.match(page, /item-filter\.js/);
   });
 
+  it('writes each ballot once in a compact meeting page, keeping the party totals', () => {
+    const data = { meeting: { ...meeting, votes: 1 }, items, votes: [vote], ballots };
+    const full = renderMeeting('fi', data);
+    const page = renderMeeting('fi', data, { compact: true });
+    assert.ok(page.length < full.length);
+    const grouped = page.slice(page.indexOf('ballot-groups'), page.indexOf('data-view="members"'));
+    // The parties' rows and counts stay, without their members or the button that opens them.
+    assert.match(grouped, /<span class="party-full">Kansallinen Kokoomus<\/span>/);
+    assert.doesNotMatch(grouped, /group-member|group-toggle|Virtanen Matti/);
+    // Every member is still in the list, once.
+    assert.equal(page.split('Virtanen Matti</a>').length - 1, 1);
+    assert.match(page, /<table class="sortable ballot-table">/);
+  });
+
   it('shows why a vote needs review, and says when there are no named ballots', () => {
     const review: VoteSummary = { ...vote, status: 'needs_review', problems: ['count_mismatch: yes stated 45, ballots tally 2'] };
     const page = renderMeeting('en', { meeting, items, votes: [review], ballots: [] });

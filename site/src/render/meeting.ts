@@ -31,6 +31,7 @@ function itemBlock(
   votes: readonly VoteSummary[],
   ballots: readonly PartyBallot[],
   locale: Locale,
+  compact: boolean,
 ): SafeHtml {
   const t = getDictionary(locale).meeting;
   // Items with votes count as candidates for the "only votes" filter too.
@@ -56,7 +57,7 @@ ${
   }</p>`
 }
 <p class="links">${links.map((l, i) => html`${i > 0 && ' · '}${l}`)}</p>
-${votes.map((v) => voteBlock(v, ballots.filter((b) => b.vote_id === v.id), locale))}
+${votes.map((v) => voteBlock(v, ballots.filter((b) => b.vote_id === v.id), locale, { compact }))}
 <details>
 <summary>${t.showText}</summary>
 <div class="item-text">${item.text}</div>
@@ -65,7 +66,11 @@ ${votes.map((v) => voteBlock(v, ballots.filter((b) => b.vote_id === v.id), local
 `;
 }
 
-export function renderMeeting(locale: Locale, data: MeetingData): string {
+/**
+ * `compact` writes each named ballot once instead of twice (src/render/vote.ts),
+ * for a meeting with so many votes that the page would be too big otherwise.
+ */
+export function renderMeeting(locale: Locale, data: MeetingData, { compact = false }: { compact?: boolean } = {}): string {
   const dict = getDictionary(locale);
   const t = dict.meeting;
   const { meeting, items } = data;
@@ -91,6 +96,7 @@ ${items.map((item) =>
     votes.filter((v) => v.agenda_item_id === item.id),
     ballots,
     locale,
+    compact,
   ),
 )}</ol>`;
 

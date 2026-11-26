@@ -36,6 +36,15 @@ export const PERSON_SHARDS = 1024;
  */
 export const STATIC_ROWS = 600;
 
+/**
+ * A static meeting page bigger than this is built compact, each named
+ * ballot written once (src/render/vote.ts). An Eduskunta budget session has
+ * about 200 votes of 199 ballots, some 26 MB in full and 11 MB compact.
+ */
+export const COMPACT_PAGE_BYTES = 8 * 1024 * 1024;
+/** Cloudflare Workers static assets: the largest file a deploy takes. */
+export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
+
 /** Where the shards go in dist/ and on the site. Not a valid slug, so no page can clash with it. */
 export const SHARD_DIR = '_pages';
 
