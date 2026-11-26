@@ -165,15 +165,40 @@ export function councilSeats(people: readonly Person[], book: PartyBook): Map<st
 // --- Layout ---------------------------------------------------------------------
 
 /**
- * Eduskunta's plenary hall, seat by seat. The hall's seats run in curved
- * rows facing the Speaker, numbered from the front row, each row from
- * the left of the figure to the right. These are the
- * first seat numbers of each row, read off Eduskunta's seating table (each
- * row runs from the Left Alliance to the Finns Party benches). The four front
- * rows are full half circles; the four back rows are shortened at both ends.
+ * Eduskunta's plenary hall, seat by seat, drawn as Wikipedia's seating
+ * diagram draws it (Commons, Eduskunta_istumajärjestys_2023.svg): eight
+ * curved rows facing the Speaker, cut by three aisles into four sectors.
+ * Seats are numbered from the front row, each row from the left of the
+ * figure to the right. HALL_ROWS are the first seat numbers of each row and
+ * HALL_SECTORS how many of the row's seats sit in each sector, left to
+ * right; both read off Eduskunta's seating table and the Commons diagram.
+ * The back row has no outer sectors.
  */
 export const HALL_ROWS = [1, 17, 39, 65, 97, 127, 156, 182] as const;
+export const HALL_SECTORS: readonly (readonly [number, number, number, number])[] = [
+  [5, 3, 3, 5],
+  [7, 4, 4, 7],
+  [8, 5, 5, 8],
+  [10, 6, 6, 10],
+  [8, 7, 7, 8],
+  [7, 8, 8, 6],
+  [4, 9, 9, 4],
+  [0, 9, 9, 0],
+];
 const SEATS_IN_HALL = 199;
+
+/**
+ * The hall's shape, in units of the distance between rows. The rows are arcs
+ * around a centre well below the Speaker, so the hall is a fan of about 130
+ * degrees rather than a half circle. Seats along a row are SEAT_STEP apart;
+ * each sector starts at its aisle and runs outwards from it: the two middle
+ * sectors from the middle aisle, the outer two from the side aisles.
+ */
+const FRONT_RADIUS = 5;
+const SEAT_STEP = 0.53;
+/** Angle of the side aisles from the middle one, and each aisle's half width. */
+const SIDE_AISLE = (28 * Math.PI) / 180;
+const AISLE_HALF = 0.5;
 
 export interface PlacedSeat {
   seat: number;
@@ -183,29 +208,35 @@ export interface PlacedSeat {
 
 /** Seat positions in a box of `width`; seat 0 is the Speaker's chair. */
 export function hallLayout(width: number): { seats: PlacedSeat[]; height: number; r: number } {
-  const rows = HALL_ROWS.map((start, i) => ({ start, n: (HALL_ROWS[i + 1] ?? SEATS_IN_HALL + 1) - start }));
-  // Rows are evenly spaced, the front row a third of the way out; a seat's
-  // spacing along its row is the front row's.
-  const first = rows[0]!.n;
-  const radius = (i: number) => 1 + i / 3;
-  const outer = radius(rows.length - 1);
-  const unit = (width / 2 - 8) / (outer + 0.15);
-  const spacing = (Math.PI * unit) / first;
-  const r = spacing * 0.42;
-  const cx = width / 2;
-  const cy = outer * unit + r + 4;
-  const seats: PlacedSeat[] = [];
-  rows.forEach((row, i) => {
-    const rad = radius(i) * unit;
-    const step = Math.min(Math.PI / row.n, spacing / rad);
-    const span = step * (row.n - 1);
-    for (let k = 0; k < row.n; k++) {
-      const angle = Math.PI / 2 + span / 2 - k * step;
-      seats.push({ seat: row.start + k, x: cx + rad * Math.cos(angle), y: cy - rad * Math.sin(angle) });
-    }
+  // In hall units first, with the centre at the origin and y pointing up.
+  const raw: { seat: number; x: number; y: number }[] = [];
+  HALL_ROWS.forEach((start, i) => {
+    const radius = FRONT_RADIUS + i;
+    const step = SEAT_STEP / radius;
+    const off = Math.asin(AISLE_HALF / radius);
+    const [left, midLeft, midRight, right] = HALL_SECTORS[i]!;
+    // Angles from straight ahead (the middle aisle), positive to the left.
+    const angles: number[] = [];
+    for (let k = left - 1; k >= 0; k--) angles.push(SIDE_AISLE + off + k * step);
+    for (let k = midLeft - 1; k >= 0; k--) angles.push(off + k * step);
+    for (let k = 0; k < midRight; k++) angles.push(-(off + k * step));
+    for (let k = 0; k < right; k++) angles.push(-(SIDE_AISLE + off + k * step));
+    const end = HALL_ROWS[i + 1] ?? SEATS_IN_HALL + 1;
+    if (angles.length !== end - start) throw new Error(`hall row ${i + 1}: ${angles.length} seats, expected ${end - start}`);
+    angles.forEach((a, k) => raw.push({ seat: start + k, x: -radius * Math.sin(a), y: radius * Math.cos(a) }));
   });
-  seats.push({ seat: 0, x: cx, y: cy - unit * 0.35 });
-  return { seats, height: cy + r + 4, r };
+  raw.push({ seat: 0, x: 0, y: FRONT_RADIUS * 0.6 });
+  // Fit to the width: a seat's circle is a little under the seat step.
+  const rUnits = SEAT_STEP * 0.42;
+  const minX = Math.min(...raw.map((s) => s.x)) - rUnits;
+  const maxX = Math.max(...raw.map((s) => s.x)) + rUnits;
+  const minY = Math.min(...raw.map((s) => s.y)) - rUnits;
+  const maxY = Math.max(...raw.map((s) => s.y)) + rUnits;
+  const pad = 4;
+  const scale = (width - 2 * pad) / Math.max(maxX - minX, 2 * Math.max(maxX, -minX));
+  const cx = width / 2;
+  const seats = raw.map((s) => ({ seat: s.seat, x: cx + s.x * scale, y: pad + (maxY - s.y) * scale }));
+  return { seats, height: (maxY - minY) * scale + 2 * pad, r: rUnits * scale };
 }
 
 /** A council's block: `n` squares in rows of `columns`, in figure units. */

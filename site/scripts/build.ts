@@ -34,12 +34,12 @@ import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
-import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, levelOf } from '../src/levels.ts';
+import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
-import { COMMONS_IMAGES } from '../src/render/landing.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
 import {
   RESERVED_SEGMENTS,
+  redirectRules,
   aboutFile,
   levelFile,
   localeFile,
@@ -52,6 +52,10 @@ import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
+import { parliamentImage } from '../src/render/seat-figures.ts';
+
+/** The front page's Edustajat picture, written by the build from data/eduskunta-seating.json. */
+const LANDER_HALL = 'assets/lander/eduskunta.svg';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
 import { SEARCH_DIR, searchRecords, writeSearchIndex } from '../src/search.ts';
 import {
@@ -115,7 +119,10 @@ async function loadData(): Promise<SiteData> {
     const ballots = await listBallotsByMeeting(db);
     const regions = await listRegions(db);
     for (const r of regions) {
-      if (!/^[a-z0-9-]+$/.test(r.slug) || RESERVED_SEGMENTS.includes(r.slug)) {
+      // A region may share its own level's segment (Eduskunta): the level page is its page.
+      const ownLevel = levelOf(r.kind);
+      const levelPage = ownLevel !== null && LEVEL_SEGMENT[ownLevel] === r.slug;
+      if (!/^[a-z0-9-]+$/.test(r.slug) || (RESERVED_SEGMENTS.includes(r.slug) && !levelPage)) {
         throw new Error(`organisation slug "${r.slug}" cannot be a URL segment for its region page`);
       }
     }
@@ -191,23 +198,29 @@ export async function build(): Promise<void> {
   const ballotsOf = personBallots([...resolved.values()].flat(), voteById);
   const listed = parties.filter((p) => memberCount(p) > 0 || p.votes.length > 0);
   const interest = interestScores(data.votes, [...resolved.values()].flat());
-  const home = { ...data, interest };
 
-  // Seat figures on the Parties page: the files in data/ (scripts/figures-data.ts) and the people tables.
+  // Seat figures on the Parties page and the county pages: the files in data/
+  // (scripts/figures-data.ts) and the people tables.
   const figureData = loadFigureData(join(SITE, 'data'));
   const figures: SeatFigures = {
     parliament: figureData.seating && parliamentSeats(figureData.seating, data.people, book),
     councils: councilSeats(data.people, book),
     map: figureData.map,
+    pages: new Set(data.regions.filter(regionHasOwnPage).map((r) => r.slug)),
+  };
+  const home: HomeData = {
+    ...data,
+    interest,
+    counties: figures.map ? { map: figures.map, councils: figures.councils } : undefined,
+    parliament: figures.parliament,
   };
 
-  // Front page: local copies of the Commons images when static/lander/ has them.
-  const images = Object.fromEntries(
-    Object.entries(COMMONS_IMAGES).map(([key, img]) => [
-      key,
-      existsSync(join(SITE, 'static', 'lander', img.file)) ? `/assets/lander/${img.file}` : img.url,
-    ]),
-  );
+  // Front page: the Edustajat card's picture is our own Eduskunta figure, as a file.
+  let images: { seating?: string } = {};
+  if (figures.parliament && figures.parliament.length > 0) {
+    await write(LANDER_HALL, parliamentImage(figures.parliament));
+    images = { seating: `/${LANDER_HALL}` };
+  }
   // The search box's level menu: the levels that have votes.
   const kindOf = new Map(data.regions.map((r) => [r.slug, r.kind]));
   const votedLevels = new Set(data.votes.map((v) => levelOf(kindOf.get(v.organisation_slug) ?? '')));
@@ -284,7 +297,7 @@ export async function build(): Promise<void> {
       await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
       pages += 1;
     }
-    for (const region of data.regions) {
+    for (const region of data.regions.filter(regionHasOwnPage)) {
       await write(regionFile(locale, region.slug), renderHome(locale, home, { kind: 'region', region }));
       await writeRest(regionFile(locale, region.slug), renderVoteRest(locale, home, { kind: 'region', region }));
       pages += 1;
@@ -314,14 +327,8 @@ export async function build(): Promise<void> {
     }
   }
 
-  // The level pages' old English addresses (/wellbeing-counties/, ...) redirect to the new ones.
-  const redirects = LOCALES.flatMap((locale) => {
-    const prefix = locale === 'fi' ? '/' : `/${locale}/`;
-    return LEVELS.filter((l) => OLD_LEVEL_SEGMENT[l] !== LEVEL_SEGMENT[l]).flatMap((l) => [
-      `${prefix}${OLD_LEVEL_SEGMENT[l]} ${prefix}${LEVEL_SEGMENT[l]}/ 301`,
-      `${prefix}${OLD_LEVEL_SEGMENT[l]}/* ${prefix}${LEVEL_SEGMENT[l]}/ 301`,
-    ]);
-  });
+  // The old addresses (/meetings/12/, /party/, /parliament/, /wellbeing-counties/, ...) redirect to the new ones.
+  const redirects = redirectRules();
   await write('_redirects', `${redirects.join('\n')}\n`);
 
   const ms = Math.round(performance.now() - started);

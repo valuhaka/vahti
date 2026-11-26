@@ -36,14 +36,18 @@ export const fi = {
     empty: 'Tämän tason tietoja ei ole vielä kerätty. Ne lisätään myöhemmin.',
     parliament: {
       name: 'Eduskunta',
+      one: 'Eduskunta',
       all: 'Koko eduskunta',
     },
     county: {
       name: 'Hyvinvointialueet',
+      one: 'Hyvinvointialue',
       all: 'Kaikki hyvinvointialueet',
+      choose: 'Valitse hyvinvointialue',
     },
     municipality: {
       name: 'Kunnat',
+      one: 'Kunta',
       all: 'Kaikki kunnat',
     },
   },
@@ -51,7 +55,7 @@ export const fi = {
     title: 'Miten päättäjäsi äänestävät?',
   },
   landing: {
-    peopleImage: 'Eduskunnan istumajärjestys 2023',
+    peopleImage: 'Eduskunnan paikat puolueittain',
   },
   about: {
     title: 'Tietoa Vahdista',
@@ -292,6 +296,9 @@ export const fi = {
     noParty: 'Ei puoluetta',
   },
   party: {
+    level: 'Taso',
+    region: 'Alue',
+    withMajority: 'Puolueen enemmistön kanssa',
     indexTitle: 'Puolueet',
     indexEmpty: 'Puolueita ei ole vielä tuotu.',
     name: 'Puolue',
@@ -309,8 +316,6 @@ export const fi = {
     votesEmpty: 'Puolueen äänestyksiä ei ole vielä kerätty.',
     split: 'Vain äänestykset, joissa puolue jakautui',
     majority: 'Puolueen enemmistö',
-    groupsTitle: 'Muut eduskuntaryhmät',
-    groupsIntro: 'Yhden tai muutaman kansanedustajan ryhmät, jotka eivät ole puolueita. Eduskunta kirjaa jokaisen äänen ryhmälle, johon edustaja kuului sinä päivänä, joten ryhmän äänet ovat tässä erikseen.',
     groupNote: 'Eduskuntaryhmä, ei puolue. Tässä ovat äänet, jotka eduskunta on kirjannut tälle ryhmälle; jäsenten puolue näkyy heidän omalla sivullaan.',
     logo: 'Puolueen logo',
   },
@@ -320,6 +325,8 @@ export const fi = {
     countyEmpty: 'Harmailta alueilta ei ole vielä tuotu valtuutettuja.',
     seat: 'paikka',
     councillors: 'valtuutettua',
+    council: 'Aluevaltuusto',
+    councilEmpty: 'Tämän alueen valtuutettuja ei ole vielä tuotu.',
     noParty: 'Puolue ei tiedossa',
     sources: 'Lähteet: Eduskunnan avoin data (istumajärjestys), Tilastokeskus (aluerajat, CC BY 4.0) ja oikeusministeriö (aluevaalit 2025).',
   },

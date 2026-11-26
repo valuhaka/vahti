@@ -5,8 +5,6 @@
  *
  *   make site images
  *
- * - static/lander/: the front page's Wikimedia Commons images
- *   (src/render/landing.ts COMMONS_IMAGES).
  * - static/party-logos/<slug>.svg (or .png): each party's logo, the one its
  *   Wikidata item names (P154), from Wikimedia Commons. The item is found by
  *   the party's Finnish name (pipeline/config/parties.yaml); a party already
@@ -21,7 +19,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { COMMONS_IMAGES } from '../src/render/landing.ts';
 import { AUTHOR_PHOTO, AUTHOR_THUMBNAIL } from '../src/render/about.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
@@ -33,16 +30,6 @@ async function get(url: string): Promise<Buffer> {
   const res = await fetch(url, { headers: HEADERS });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
-}
-
-async function lander(): Promise<void> {
-  const dir = join(STATIC, 'lander');
-  await mkdir(dir, { recursive: true });
-  for (const { file, url } of Object.values(COMMONS_IMAGES)) {
-    const body = await get(url);
-    await writeFile(join(dir, file), body);
-    console.log(`lander/${file}: ${Math.round(body.length / 1024)} kB`);
-  }
 }
 
 interface Claim {
@@ -119,6 +106,5 @@ async function authorThumbnail(): Promise<void> {
   if (run.status !== 0) throw new Error('thumbnail.py failed');
 }
 
-await lander();
 await partyLogos();
 await authorThumbnail();

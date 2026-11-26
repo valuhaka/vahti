@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { redirectOf, redirectRules } from '../src/render/layout.ts';
 import { describe, it } from 'node:test';
 import type { MeetingSummary } from '../src/db/index.ts';
 import type { MeetingData } from '../src/render/meeting.ts';
@@ -67,13 +68,13 @@ function shardsOf(writer: ShardWriter): Record<string, string> {
 
 describe('pages rendered on request', () => {
   it('reads meeting and person addresses in every language', () => {
-    assert.deepEqual(routeOf('/meetings/17/'), { kind: 'meeting', locale: 'fi', id: 17, slash: true });
-    assert.deepEqual(routeOf('/sv/meetings/17'), { kind: 'meeting', locale: 'sv', id: 17, slash: false });
-    assert.deepEqual(routeOf('/en/person/anna-virtanen/'), { kind: 'person', locale: 'en', slug: 'anna-virtanen', slash: true });
-    assert.equal(routeOf('/meetings/'), null);
-    assert.equal(routeOf('/meetings/abc/'), null);
-    assert.equal(routeOf('/de/meetings/17/'), null);
-    assert.equal(routeOf('/meetings/17/extra'), null);
+    assert.deepEqual(routeOf('/kokoukset/17/'), { kind: 'meeting', locale: 'fi', id: 17, slash: true });
+    assert.deepEqual(routeOf('/sv/kokoukset/17'), { kind: 'meeting', locale: 'sv', id: 17, slash: false });
+    assert.deepEqual(routeOf('/en/edustajat/anna-virtanen/'), { kind: 'person', locale: 'en', slug: 'anna-virtanen', slash: true });
+    assert.equal(routeOf('/kokoukset/'), null);
+    assert.equal(routeOf('/kokoukset/abc/'), null);
+    assert.equal(routeOf('/de/kokoukset/17/'), null);
+    assert.equal(routeOf('/kokoukset/17/extra'), null);
     assert.equal(routeOf('/pirha/'), null);
   });
 
@@ -97,7 +98,7 @@ describe('pages rendered on request', () => {
     writer.addMeeting(input);
     assert.equal(writer.pageCount, 1);
     const env = { ASSETS: assets(shardsOf(writer)) };
-    const res = await handle(new Request('https://havain.org/sv/meetings/17/'), env);
+    const res = await handle(new Request('https://havain.org/sv/kokoukset/17/'), env);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') ?? '', /text\/html/);
     const page = await res.text();
@@ -109,9 +110,9 @@ describe('pages rendered on request', () => {
   it('adds the trailing slash like the static pages', async () => {
     const writer = new ShardWriter();
     writer.addMeeting(input);
-    const res = await handle(new Request('https://havain.org/meetings/17?x=1'), { ASSETS: assets(shardsOf(writer)) });
+    const res = await handle(new Request('https://havain.org/kokoukset/17?x=1'), { ASSETS: assets(shardsOf(writer)) });
     assert.equal(res.status, 307);
-    assert.equal(res.headers.get('location'), 'https://havain.org/meetings/17/?x=1');
+    assert.equal(res.headers.get('location'), 'https://havain.org/kokoukset/17/?x=1');
   });
 
   it('leaves unknown pages to the static files', async () => {
@@ -119,9 +120,28 @@ describe('pages rendered on request', () => {
     writer.addMeeting(input);
     const files = { ...shardsOf(writer) };
     assert.ok(files[meetingShardFile(Math.floor(17 / MEETINGS_PER_SHARD))]);
-    for (const path of ['/meetings/18/', '/person/nobody/', '/nothing/']) {
+    for (const path of ['/kokoukset/18/', '/edustajat/nobody/', '/nothing/']) {
       const res = await handle(new Request(`https://havain.org${path}`), { ASSETS: assets(files) });
       assert.equal(res.status, 404, path);
     }
+  });
+
+  it('sends the old English addresses to the Finnish ones, keeping the rest of the path', async () => {
+    const res = await handle(new Request('https://havain.org/meetings/2869/?x=1'), { ASSETS: assets({}) });
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.get('location'), 'https://havain.org/kokoukset/2869/?x=1');
+    assert.equal(redirectOf('/sv/person/anna-virtanen/'), '/sv/edustajat/anna-virtanen/');
+    assert.equal(redirectOf('/en/party/kok/'), '/en/puolueet/kok/');
+    assert.equal(redirectOf('/about/'), '/tietoa/');
+    assert.equal(redirectOf('/parliament/'), '/eduskunta/');
+    assert.equal(redirectOf('/sv/wellbeing-counties/'), '/sv/hyvinvointialueet/');
+    assert.equal(redirectOf('/meetings'), '/kokoukset/');
+    for (const path of ['/kokoukset/12/', '/pirha/', '/eduskunta/', '/', '/sv/']) assert.equal(redirectOf(path), null, path);
+    const rules = redirectRules();
+    assert.ok(rules.includes('/meetings/* /kokoukset/:splat 301'));
+    assert.ok(rules.includes('/sv/party/* /sv/puolueet/:splat 301'));
+    assert.ok(rules.includes('/en/parliament/* /en/eduskunta/ 301'));
+    // Cloudflare takes at most 100 rules with a splat.
+    assert.ok(rules.filter((r) => r.includes('*')).length <= 100);
   });
 });

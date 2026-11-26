@@ -6,7 +6,8 @@
  * whose input the build put in a shard (src/pages.ts), it reads the shard
  * from the site's own files and renders the page with the same functions
  * the build uses. Anything else goes back to the static files, which answer
- * with the right language's 404 page.
+ * with the right language's 404 page. An old address (src/render/layout.ts
+ * redirectOf) is sent to its new one.
  *
  * The same handler serves `npm run serve` and `npm run dev` locally
  * (scripts/serve.ts), with dist/ standing in for the ASSETS binding.
@@ -14,6 +15,7 @@
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
 import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
+import { redirectOf } from './render/layout.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
@@ -51,6 +53,9 @@ function renderRoute(route: PageRoute, input: unknown): string {
 
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  // Old addresses (/meetings/12/, /party/kok/), should one get past dist/_redirects.
+  const moved = redirectOf(url.pathname);
+  if (moved) return Response.redirect(`${url.origin}${moved}${url.search}`, 301);
   const route = request.method === 'GET' || request.method === 'HEAD' ? routeOf(url.pathname) : null;
   if (route) {
     const shard = await loadShard(env, url.origin, shardFileOf(route));

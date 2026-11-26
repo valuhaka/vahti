@@ -45,7 +45,7 @@ const eduskunta: Region = { slug: 'eduskunta', name_fi: 'Eduskunta', name_sv: 'R
 describe('search records', () => {
   it('index the text a reader would search for, and link to the vote', () => {
     const r = searchRecord(vote, pirha);
-    assert.equal(r.url, '/meetings/12/#v34');
+    assert.equal(r.url, '/kokoukset/12/#v34');
     assert.equal(r.language, 'fi');
     for (const text of ['Talousarvio 2026', 'Kouluverkon muutosesitys', 'Virtasen ehdotus', 'Aluevaltuusto', 'Pirkanmaan hyvinvointialue', 'Birkalands']) {
       assert.ok(r.content.includes(text), text);

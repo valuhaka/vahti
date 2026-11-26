@@ -97,6 +97,8 @@ h4 {
   margin: 0 0 16px 0;
   font-weight: 400;
   line-height: 1.25;
+  /* Wrap headings evenly, between words. */
+  text-wrap: balance;
 }
 
 h1 {
@@ -548,8 +550,15 @@ select {
   /* Smaller on mid-width screens, so "Hyvinvointialueet" fits whole. */
   font-size: clamp(19px, 2.5vw, 24px);
   overflow-wrap: normal;
-  hyphens: auto;
+  /* Break between words, never inside one ("Wellbeing services counties"),
+     except on the very narrowest screens below. */
+  hyphens: manual;
+  text-wrap: balance;
   font-weight: 400;
+}
+
+@media (max-width: 360px) {
+  .landing-card-title { hyphens: auto; }
 }
 
 .landing-card:hover .landing-card-title {
@@ -2108,7 +2117,6 @@ h2 .count {
 .parties-table thead th { white-space: normal; }
 /* The party name wraps, so the three seat counts stay in view on a phone. */
 .parties-table td.party-name { white-space: normal; }
-.parties-tables section h2 { margin-top: 32px; }
 .seat-figures { margin-bottom: 32px; }
 .seat-figures h2 { margin-top: 0; }
 .seat-sources { font-size: 0.85rem; }
@@ -2128,6 +2136,54 @@ h2 .count {
 .seat-figure .council rect:not(.block-bg) { stroke: var(--page); stroke-width: 0.4; }
 .seat-figure .leader { stroke: var(--muted); stroke-width: 0.7; }
 .seat-figure .leader-dot { fill: var(--muted); }
+/* The Parties page's hall links to the Eduskunta page as a whole. */
+.seat-figure.hall.linked a { display: block; }
+.seat-figure.hall.linked a:hover .seat,
+.seat-figure.hall.linked a:focus .seat { stroke: var(--page); stroke-width: 0.8; opacity: 0.85; }
+/* A county with a page links to it from its area and its block. */
+.seat-figure a:hover .county.has-page,
+.seat-figure a:focus .county.has-page { fill: var(--rule-strong); }
+.seat-figure .county.selected,
+.seat-figure a:hover .county.selected { fill: var(--link); stroke: var(--page); }
+/* --- Hyvinvointialueet: the map alone, then a county's map and council --- */
+/* The Hyvinvointialueet page: heading and drop-down on the left, the map top right, sized to fit the window. */
+.county-map-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 24px 48px;
+  align-items: start;
+}
+.county-map-head .region-select { max-width: 340px; margin-top: 8px; }
+.county-map-head .seat-figure.counties svg {
+  width: auto;
+  max-width: 100%;
+  height: min(calc(100vh - 140px), 820px);
+  margin: 0 0 0 auto;
+}
+@media (max-width: 720px) {
+  .county-map-head { grid-template-columns: minmax(0, 1fr); }
+  .county-map-head .seat-figure.counties svg { width: 100%; height: auto; margin: 0 auto; }
+}
+/* Eduskunta's page: the hall beside the heading, the colour key under it. */
+.parliament-head { align-items: flex-start; }
+.parliament-head .hall-figure { flex: 0 1 420px; min-width: 260px; }
+.parliament-head .hall-figure .seat-legend { font-size: 0.85rem; }
+.county-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 24px 48px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.county-overview h2 { margin-top: 0; }
+.seat-figure.council-seats svg { max-width: 420px; }
+.seat-figure.council-seats .seat { stroke: none; }
+.seat-figure.council-seats a:hover .seat,
+.seat-figure.council-seats a:focus .seat { stroke: var(--text); stroke-width: 2; }
+@media (max-width: 640px) {
+  .county-overview { grid-template-columns: minmax(0, 1fr); }
+  .county-overview .county-map { max-width: 220px; }
+}
 .seat-legend {
   list-style: none;
   margin: 12px 0 0;
@@ -2156,6 +2212,8 @@ h2 .count {
   .parties-table thead th { font-size: 14px; }
   .parties-table th:not(:last-child),
   .parties-table td:not(:last-child) { padding-right: 8px; }
+}
+@media (max-width: 360px) {
   .parties-table td.party-name { hyphens: auto; }
 }
 

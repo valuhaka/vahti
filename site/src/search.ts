@@ -28,6 +28,7 @@ import type { Region, VoteSummary } from './db/index.ts';
 import { LOCALES, localisedName } from './i18n/index.ts';
 import { levelOf } from './levels.ts';
 import { voteLabel } from './render/vote.ts';
+import { meetingPath } from './render/layout.ts';
 
 /** Where the index goes, relative to dist/; also its URL path. */
 export const SEARCH_DIR = 'pagefind';
@@ -90,7 +91,7 @@ export function searchRecord(vote: VoteSummary, region: Region | undefined): Sea
   const filters: Record<string, string[]> = level ? { level: [level] } : {};
 
   return {
-    url: `/meetings/${vote.meeting_id}/#v${vote.id}`,
+    url: `${meetingPath('fi', vote.meeting_id)}#v${vote.id}`,
     content,
     language: SEARCH_LANGUAGE,
     meta,

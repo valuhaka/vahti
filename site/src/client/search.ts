@@ -83,7 +83,7 @@ if (box && form && resultsBox && status && list && more && stringsEl) {
   /** Bumped on every search, so a slow answer to an older query is dropped. */
   let generation = 0;
 
-  /** "/meetings/12/#v34" in the reader's language: "/sv/meetings/12/#v34". */
+  /** "/kokoukset/12/#v34" in the reader's language: "/sv/kokoukset/12/#v34". */
   const localUrl = (url: string) => `${s.prefix}${url.replace(/^\//, '')}`;
 
   const card = (data: PagefindResultData): HTMLLIElement => {

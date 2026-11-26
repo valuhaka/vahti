@@ -7,20 +7,6 @@ import { searchBox } from './search.ts';
 import type { Level } from '../levels.ts';
 
 /**
- * Images from Wikimedia Commons. The build uses a local copy in
- * static/lander/ when there is one (`make site images` downloads them), so
- * visitors' browsers need not ask Wikimedia; until then the page links to
- * Commons directly.
- */
-export const COMMONS_IMAGES = {
-  /** Eduskunta's seating plan after the 2023 election. */
-  seating: {
-    file: 'eduskunta-istumajarjestys-2023.svg',
-    url: 'https://upload.wikimedia.org/wikipedia/commons/2/22/Eduskunta_istumaj%C3%A4rjestys_2023.svg',
-  },
-} as const;
-
-/**
  * Parties in Eduskunta, in their seating order from left to right as seen
  * from the speaker's chair (the 2023 seating plan). Slugs are
  * pipeline/config/parties.yaml's.
@@ -46,8 +32,8 @@ const LIGHT_COLOURS = new Set(['r', 'ps', 'vihr']);
  * All optional, so the page renders on its own (tests, no database).
  */
 export interface LandingData {
-  /** URL of each Commons image: the local copy, or Commons itself. */
-  images?: Partial<Record<keyof typeof COMMONS_IMAGES, string>>;
+  /** The Edustajat card's picture: Eduskunta's seats as our own figure draws them (scripts/build.ts). */
+  images?: { seating?: string };
   /** Party rows by slug, for names and abbreviations in the collage. */
   parties?: ReadonlyMap<string, Party>;
   /** URL of a party's logo when static/party-logos/ has one. */
@@ -83,6 +69,13 @@ const MUNICIPALITY_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" ari
 <path d="M13 7v.01M17 7v.01M17 11v.01M17 15v.01" stroke="var(--link)" stroke-width="2"/>
 </svg>`);
 
+/** Edustajat without the seating figure (no seating file): Lucide's users (ISC licence). */
+const PEOPLE_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+<circle cx="9" cy="7" r="4"/>
+<path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--link)"/>
+</svg>`);
+
 /** The parties in Eduskunta side by side in seating order: logos where the site has them, else coloured tiles. */
 function partyCollage(locale: Locale, data: LandingData): SafeHtml {
   return html`<span class="party-collage" aria-hidden="true">${SEATING_ORDER.map((slug) => {
@@ -113,7 +106,6 @@ interface Card {
 export function renderLanding(locale: Locale, data: LandingData = {}): string {
   const t = getDictionary(locale);
   const l = t.landing;
-  const image = (key: keyof typeof COMMONS_IMAGES) => data.images?.[key] ?? COMMONS_IMAGES[key].url;
   const cards: Card[] = [
     { href: levelPath(locale, 'parliament'), title: t.levels.parliament.name, image: PARLIAMENT_ICON },
     { href: levelPath(locale, 'county'), title: t.levels.county.name, image: COUNTY_ICON },
@@ -122,7 +114,9 @@ export function renderLanding(locale: Locale, data: LandingData = {}): string {
     {
       href: peoplePath(locale),
       title: t.nav.people,
-      image: html`<img class="landing-img seating" src="${image('seating')}" alt="${l.peopleImage}">`,
+      image: data.images?.seating
+        ? html`<img class="landing-img seating" src="${data.images.seating}" alt="${l.peopleImage}">`
+        : PEOPLE_ICON,
     },
   ];
   const body = html`<section class="page-head home-head" aria-labelledby="hero-heading">

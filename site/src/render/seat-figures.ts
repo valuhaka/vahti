@@ -47,8 +47,14 @@ function seatTitle(s: FigureSeat, locale: Locale): string {
 const linked = (s: FigureSeat, locale: Locale, inner: SafeHtml): SafeHtml =>
   s.slug ? html`<a href="${personPath(locale, s.slug)}">${inner}</a>` : inner;
 
-/** Eduskunta's plenary hall, one circle per seat in seat-number order. */
-export function parliamentFigure(seats: readonly FigureSeat[], locale: Locale): SafeHtml {
+/**
+ * Eduskunta's plenary hall, one circle per seat in seat-number order, in
+ * Wikipedia's layout of four sectors (src/seat-figures.ts hallLayout). With
+ * `href` the whole figure is one link (the Parties page links it to the
+ * Eduskunta page); without, each seat links to its member's page. Every
+ * seat has its member as a tooltip either way.
+ */
+export function parliamentFigure(seats: readonly FigureSeat[], locale: Locale, href: string | null = null): SafeHtml {
   const t = getDictionary(locale).seats;
   const width = 600;
   const { seats: places, height, r } = hallLayout(width);
@@ -57,33 +63,64 @@ export function parliamentFigure(seats: readonly FigureSeat[], locale: Locale): 
     const s = bySeat.get(p.seat);
     if (!s) return html`<circle class="seat empty" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(r)}"></circle>`;
     const circle = html`<circle class="seat" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></circle>`;
-    return linked(s, locale, circle);
+    return href ? circle : linked(s, locale, circle);
   });
-  return html`<figure class="seat-figure hall">
-<svg viewBox="0 0 ${width} ${Math.ceil(height)}" role="img" aria-labelledby="hall-title">
+  const svg = html`<svg viewBox="0 0 ${width} ${Math.ceil(height)}" role="img" aria-labelledby="hall-title">
 <title id="hall-title">${t.parliamentTitle}</title>
 ${circles}
-</svg>
+</svg>`;
+  return html`<figure class="seat-figure hall${href ? ' linked' : ''}">
+${href ? html`<a href="${href}" aria-label="${t.parliamentTitle}">${svg}</a>` : svg}
 </figure>`;
+}
+
+/** How the county map is drawn: with each council's block, or the map alone with one county picked out. */
+export interface CountyFigureOptions {
+  /** Draw each council's block of councillors over its county (the default). */
+  blocks?: boolean;
+  /** The county to pick out, by organisation slug. */
+  selected?: string | null;
+  /** Counties with a page of their own; these link to it, the rest do not. */
+  pages?: ReadonlySet<string>;
 }
 
 /**
  * Finland's wellbeing services counties, each council's councillors as a
  * block of squares over its county. `councils` is keyed by organisation
  * slug; counties with no councillors yet are drawn grey and get no block.
+ * A county with a page links to it from anywhere on it: its area, its block
+ * and the block's squares.
  */
-export function countyFigure(map: CountyMapFile, councils: ReadonlyMap<string, readonly FigureSeat[]>, locale: Locale): SafeHtml {
+export function countyFigure(
+  map: CountyMapFile,
+  councils: ReadonlyMap<string, readonly FigureSeat[]>,
+  locale: Locale,
+  options: CountyFigureOptions = {},
+): SafeHtml {
   const t = getDictionary(locale).seats;
+  const { blocks: drawBlocks = true, selected = null, pages } = options;
+  const hasPage = (slug: string | null): slug is string => slug !== null && (pages ? pages.has(slug) : true);
   const withSeats = map.regions.filter((r) => r.slug && (councils.get(r.slug)?.length ?? 0) > 0);
-  const placed = placeBlocks(
-    withSeats.map((r) => ({ slug: r.slug!, n: councils.get(r.slug!)!.length, anchor: r.anchor })),
-    map.width,
-    map.height,
-  );
+  const placed = drawBlocks
+    ? placeBlocks(
+        withSeats.map((r) => ({ slug: r.slug!, n: councils.get(r.slug!)!.length, anchor: r.anchor })),
+        map.width,
+        map.height,
+      )
+    : [];
   const shapes = map.regions.map((r) => {
     const has = r.slug !== null && withSeats.includes(r);
     const name = localisedName({ name_fi: r.name_fi, name_sv: r.name_sv }, locale);
-    return html`<path class="${has ? 'county' : r.slug ? 'county no-data' : 'county outside'}" d="${r.path}"><title>${name}</title></path>`;
+    const cls = [
+      'county',
+      has || (!drawBlocks && hasPage(r.slug)) ? '' : r.slug ? 'no-data' : 'outside',
+      r.slug !== null && r.slug === selected ? 'selected' : '',
+      hasPage(r.slug) ? 'has-page' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const shape = html`<path class="${cls}" d="${r.path}"><title>${name}</title></path>`;
+    return hasPage(r.slug) ? html`<a href="${regionPath(locale, r.slug)}" data-region="${r.slug}">${shape}</a>` : shape;
   });
   const blocks = placed.map((b) => {
     const region = withSeats.find((r) => r.slug === b.slug)!;
@@ -99,26 +136,67 @@ export function countyFigure(map: CountyMapFile, councils: ReadonlyMap<string, r
     const squares = seats.map((s, i) => {
       const x = b.x + (i % BLOCK.columns) * (BLOCK.cell + BLOCK.gap);
       const y = b.y + Math.floor(i / BLOCK.columns) * (BLOCK.cell + BLOCK.gap);
-      return linked(
-        s,
-        locale,
-        html`<rect x="${fix(x)}" y="${fix(y)}" width="${BLOCK.cell}" height="${BLOCK.cell}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></rect>`,
-      );
+      return html`<rect x="${fix(x)}" y="${fix(y)}" width="${BLOCK.cell}" height="${BLOCK.cell}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></rect>`;
     });
     const summary = partyTally(seats)
       .map(({ party, seats: n }) => `${partyLabel(party, locale)} ${n}`)
       .join(', ');
+    const inner = html`<rect class="block-bg" x="${fix(b.x - 1.5)}" y="${fix(b.y - 1.5)}" width="${fix(b.w + 3)}" height="${fix(b.h + 3)}"><title>${name}: ${formatNumber(seats.length, locale)} ${t.councillors}. ${summary}</title></rect>
+${squares}`;
     return html`<g class="council">
 ${leader}
-<a href="${regionPath(locale, b.slug)}" class="council-frame"><rect class="block-bg" x="${fix(b.x - 1.5)}" y="${fix(b.y - 1.5)}" width="${fix(b.w + 3)}" height="${fix(b.h + 3)}"><title>${name}: ${formatNumber(seats.length, locale)} ${t.councillors}. ${summary}</title></rect></a>
-${squares}
+${hasPage(b.slug) ? html`<a href="${regionPath(locale, b.slug)}" class="council-frame" data-region="${b.slug}">${inner}</a>` : inner}
 </g>`;
   });
-  return html`<figure class="seat-figure counties">
+  return html`<figure class="seat-figure counties${drawBlocks ? '' : ' plain'}">
 <svg viewBox="0 0 ${map.width} ${map.height}" role="img" aria-labelledby="county-title">
 <title id="county-title">${t.countyTitle}</title>
 <g class="map">${shapes}</g>
 ${blocks}
 </svg>
 </figure>`;
+}
+
+/**
+ * One council, larger: a square per councillor in party order, rows of
+ * COUNCIL_COLUMNS, each square linking to the councillor's page.
+ */
+const COUNCIL_COLUMNS = 12;
+export function councilFigure(seats: readonly FigureSeat[], locale: Locale, title: string): SafeHtml {
+  const cell = 20;
+  const gap = 3;
+  const cols = Math.min(seats.length, COUNCIL_COLUMNS);
+  const rows = Math.ceil(seats.length / COUNCIL_COLUMNS);
+  const width = cols * cell + (cols - 1) * gap;
+  const height = rows * cell + (rows - 1) * gap;
+  const squares = seats.map((s, i) =>
+    linked(
+      s,
+      locale,
+      html`<rect class="seat" x="${(i % COUNCIL_COLUMNS) * (cell + gap)}" y="${Math.floor(i / COUNCIL_COLUMNS) * (cell + gap)}" width="${cell}" height="${cell}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></rect>`,
+    ),
+  );
+  return html`<figure class="seat-figure council-seats">
+<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
+${squares}
+</svg>
+</figure>`;
+}
+
+/**
+ * Eduskunta's hall as a standalone SVG file, for the front page's
+ * Edustajat card: the same layout and colours as parliamentFigure, without
+ * links or tooltips, so it works as an <img>.
+ */
+export function parliamentImage(seats: readonly FigureSeat[]): string {
+  const width = 600;
+  const { seats: places, height, r } = hallLayout(width);
+  const bySeat = new Map(seats.map((s) => [s.seat, s]));
+  const circles = places
+    .map((p) => {
+      const s = bySeat.get(p.seat);
+      return `<circle cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s?.party ?? null)}"/>`;
+    })
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${Math.ceil(height)}">${circles}</svg>\n`;
 }

@@ -23,17 +23,17 @@ with plain template functions, and writes:
 ```
 dist/
   index.html          Finnish
-  about/              how the data is fetched, and the county sources table
+  tietoa/             About: how the data is fetched, and the county sources table
   sv/index.html       Swedish
   en/index.html       English
-  parliament/, hyvinvointialueet/, kunnat/
+  eduskunta/, hyvinvointialueet/, kunnat/
                       each with votes-rest.html: the votes past the page's top 200, fetched when its table's card opens
-  _redirects          the levels' old addresses (/wellbeing-counties/, /municipalities/) to the new
+  _redirects          the old English addresses (/meetings/12/, /party/, /parliament/, ...) to the Finnish ones
                       one page per level (and under sv/, en/)
   {region}/           one page per region, e.g. pirha/ (and under sv/, en/)
-  meetings/{id}/      one page per meeting (and under sv/, en/)
-  person/             representatives index, and person/{slug}/ per person
-  party/              parties index, and party/{slug}/ per party
+  kokoukset/{id}/     one page per meeting (and under sv/, en/)
+  edustajat/          representatives index, and edustajat/{slug}/ per person
+  puolueet/           parties index, and puolueet/{slug}/ per party
   pagefind/           the search index of every vote (src/search.ts), searched in the browser
   assets/style.css    copied from static/
   assets/*.js         compiled from src/client/ by tsc
@@ -70,6 +70,17 @@ Build-time code runs straight under Node, so it may only use TypeScript
 syntax that can be erased (no enums, namespaces or constructor parameter
 properties); `tsc` enforces this with `erasableSyntaxOnly`. Imports use the
 `.ts` extension.
+
+## Addresses
+
+Every address is Finnish and the same in every language: `/puolueet/kok/`,
+`/sv/puolueet/kok/`, `/en/puolueet/kok/` (segments in `SEGMENT` in
+`src/render/layout.ts` and `LEVEL_SEGMENT` in `src/levels.ts`). The English
+addresses the site had before (`/meetings/`, `/person/`, `/party/`,
+`/about/`, `/parliament/`) are shared, so they redirect with 301 to the new
+ones, keeping the rest of the path (and the browser keeps a `#v34`): through
+`dist/_redirects`, and in the Worker for any that get past it
+(`redirectOf`).
 
 ## Languages
 
@@ -116,13 +127,13 @@ created yet are skipped, so the site builds at every stage.
 
 | Path (fi; sv and en under `/sv/`, `/en/`) | Content |
 |---|---|
-| `/` | The front page: the question and five cards, no data, in the middle of the window. Eduskunta, Hyvinvointialueet and Kunnat on the first row, Puolueet and Edustajat on the second (`src/render/landing.ts`). Each card is its title over a picture: Lucide's landmark and hospital icons and Tabler's building-community (ISC and MIT licences) for the three levels, Eduskunta's 2023 seating plan from Wikimedia Commons (a local copy in `static/lander/` once `make site images` has fetched it, else linked from Commons), and the parties in Eduskunta in seating order (logos from `static/party-logos/<slug>.svg`, else a tile in the party's colour) |
-| `/about/` | Three parts with a contents box top left: the author, the data (how it is fetched and checked, then a table of the wellbeing counties' sources (county, system, link, since, meetings stored, whether it is collected). The table is read from `../pipeline/config/sources.yaml` at build time (`src/sources.ts`), so it follows the config; a disabled source shows robots.txt or "not supported yet" from its note and whether `pipeline/adapters/<platform>.py` exists. The deploy workflow also runs when that file changes), and the ranking (how interestingness is worked out) |
-| `/parliament/`, `/hyvinvointialueet/`, `/kunnat/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): a heading with its meeting and vote counts on one line and a region drop-down, then its votes (the 200 most interesting, by interestingness) and every meeting, each table showing its top and fading out, with "Näytä kaikki" under it (`src/client/peek.ts`). A level with no regions yet says its data is coming |
+| `/` | The front page: the question and five cards, no data, in the middle of the window. Eduskunta, Hyvinvointialueet and Kunnat on the first row, Puolueet and Edustajat on the second (`src/render/landing.ts`). Each card is its title over a picture: Lucide's landmark and hospital icons and Tabler's building-community (ISC and MIT licences) for the three levels, Eduskunta's seats by party, the Parties page's hall figure written by the build as `assets/lander/eduskunta.svg`, and the parties in Eduskunta in seating order (logos from `static/party-logos/<slug>.svg`, else a tile in the party's colour) |
+| `/tietoa/` | Three parts with a contents box top left: the author, the data (how it is fetched and checked, then a table of the wellbeing counties' sources (county, system, link, since, meetings stored, whether it is collected). The table is read from `../pipeline/config/sources.yaml` at build time (`src/sources.ts`), so it follows the config; a disabled source shows robots.txt or "not supported yet" from its note and whether `pipeline/adapters/<platform>.py` exists. The deploy workflow also runs when that file changes), and the ranking (how interestingness is worked out) |
+| `/eduskunta/`, `/hyvinvointialueet/`, `/kunnat/` | One level (Eduskunta, Hyvinvointialueet, Kunnat): a heading with its meeting and vote counts on one line and a region drop-down, then its votes (the 200 most interesting, by interestingness) and every meeting, each table showing its top and fading out, with "Näytä kaikki" under it (`src/client/peek.ts`). A level with no regions yet says its data is coming. `/eduskunta/` is also the Eduskunta organisation's region page, with the hall figure beside its heading. `/hyvinvointialueet/` is only the county map (the Parties page's figure, top right and sized to the window, each county linking to its page) and the drop-down under the heading; a county's page adds, under its heading, the map with the county picked out and its council, a square per councillor |
 | `/{region}/` | The same page for one region (organisation), e.g. `/pirha/` |
-| `/person/`, `/person/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
-| `/party/`, `/party/{slug}/` | Parties. The index is one sortable table: party, and how many representatives it has in Eduskunta, in the hyvinvointialue councils and in the municipal councils (current seats; councillors' parties from the 2025 county election import). A party's page has its name and abbreviation, those three counts, its votes and cohesion (share of present ballots that went with the party's majority), its people in Eduskunta and each council (one table per organisation), then its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"). Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
-| `/meetings/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, a table of how each party voted, and every named ballot in a sortable table of member, party, vote and "against party"; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
+| `/edustajat/`, `/edustajat/{slug}/` | Representatives. For now a mock-up: one sample profile (Petteri Orpo) from `src/sample/people.ts`, with party, contact links, roles, figures (votes, attendance, agreement with the party majority) and a filterable votes list that is empty until votes are loaded. The data it needs is listed in docs/plan.md, "Representative page" |
+| `/puolueet/`, `/puolueet/{slug}/` | Parties. The index is one sortable table (parties and Eduskunta's one-MP groups together, no headings), beside Eduskunta's hall (four sectors, as Wikipedia draws it; the whole figure links to `/eduskunta/`) and the county council map (each county links to its page): party, and how many representatives it has in Eduskunta, in the hyvinvointialue councils and in the municipal councils (current seats; councillors' parties from the 2025 county election import). A party's page has its name and abbreviation, those three counts, its votes and cohesion (share of present ballots that went with the party's majority), its people in one table (name, level, body, how many votes they took part in, attendance, and how often they voted with the party majority; Eduskunta first, then each council), then its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"). Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
+| `/kokoukset/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, a table of how each party voted, and every named ballot in a sortable table of member, party, vote and "against party"; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
 The meeting pages come from build step 2 (`make process` in the repo root).
 Before that has run, the meetings are listed with zero items. Possible votes
@@ -166,7 +177,7 @@ entry in the drop-down, so a new municipality or county appears once the
 pipeline has collected it, with no site change. The drop-down
 opens the chosen page with a few lines of `src/client/region-select.ts`;
 without JavaScript the same choices are shown as links. The build stops if
-a slug clashes with another path (`meetings`, `assets`, `sv`, `en`, `fi`).
+a slug clashes with another path (`kokoukset`, `assets`, `sv`, `en`, `fi`, the old English segments), except a region whose slug is its own level's segment (`eduskunta`), whose page is the level page.
 
 ## Levels
 
