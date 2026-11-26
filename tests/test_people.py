@@ -440,7 +440,8 @@ def test_roster_names_are_finnish_with_translations(tmp_path):
         ("sin", None, "Blue Reform Parliamentary Group"),
         ("kok", None, "Parliamentary Group of the National Coalition Party"),
     ]
-    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == 14  # only parties.yaml
+    # Only the parties of parties.yaml: none made up from the group names.
+    assert db.execute("SELECT COUNT(*) FROM party").fetchone()[0] == len(book.known_slugs)
 
 
 def test_group_names_never_become_parties(tmp_path):
