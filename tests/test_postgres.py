@@ -302,3 +302,101 @@ def test_people_on_postgres(pg_url, tmp_path):
     n = db.execute("SELECT COUNT(*) FROM membership WHERE person_id = ?", (aino,)).fetchone()[0]
     assert n >= 4
     db.close()
+
+
+def _new_db():
+    from urllib.parse import urlsplit, urlunsplit
+
+    import psycopg
+
+    name = f"vahti_test_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(ADMIN, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+    return name, urlunsplit(urlsplit(ADMIN)._replace(path=f"/{name}"))
+
+
+def _drop_db(name):
+    import psycopg
+
+    with psycopg.connect(ADMIN, autocommit=True) as admin:
+        admin.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+
+
+@needs_pg
+def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch, capsys):  # noqa: F811
+    """`make db push replace`: the local Postgres replaces production only when
+    production has nothing the local one lacks; LLM replies are kept."""
+    tmp_path, index = store
+    index.close()
+    src = dbmod.connect_postgres(pg_url)
+    import_sqlite(tmp_path / "vahti.sqlite", src)
+    src.close()
+
+    name, target_url = _new_db()
+    try:
+        target = dbmod.connect_postgres(target_url)
+        import_sqlite(tmp_path / "vahti.sqlite", target)
+        # Production has a meeting the local copy lacks, and an LLM reply.
+        body_id = target.execute("SELECT id FROM body LIMIT 1").fetchone()[0]
+        target.execute(
+            "INSERT INTO meeting (body_id, held_on, source_url)"
+            " VALUES (?, '2025-12-01', 'https://example.org/only-in-prod')",
+            (body_id,),
+        )
+        target.execute(
+            "INSERT INTO llm_cache (key, backend, prompt_version, prompt_sha256, response,"
+            " created_at) VALUES ('k1', 'codex', 'v1', 'sha', '{}', '2026-11-26')"
+        )
+        target.commit()
+        target.close()
+
+        monkeypatch.setenv("VAHTI_DATABASE_URL", target_url)
+        assert db_main(["import", "--check", pg_url]) == 0
+        out = capsys.readouterr().out
+        assert "only-in-prod" in out and "llm_cache" in out
+
+        with pytest.raises(SystemExit, match="--force"):
+            db_main(["import", "--replace", pg_url])
+        target = dbmod.connect_postgres(target_url)
+        assert target.execute(
+            "SELECT 1 FROM meeting WHERE source_url = 'https://example.org/only-in-prod'"
+        ).fetchone()  # nothing changed
+
+        # Without the extra meeting it goes through, and the reply stays.
+        target.execute("DELETE FROM meeting WHERE source_url = 'https://example.org/only-in-prod'")
+        target.commit()
+        target.close()
+        assert db_main(["import", "--replace", pg_url]) == 0
+        target = dbmod.connect_postgres(target_url)
+        assert target.execute("SELECT key FROM llm_cache").fetchall() == [("k1",)]
+        target.close()
+
+        # --force replaces even when production has more.
+        assert db_main(["import", "--replace", "--force", pg_url]) == 0
+    finally:
+        _drop_db(name)
+
+
+@needs_pg
+def test_backup_creates_a_copy(store, pg_url, monkeypatch):  # noqa: F811
+    """`make prod db backup`: production copied into a new local database."""
+    tmp_path, index = store
+    index.close()
+    src = dbmod.connect_postgres(pg_url)
+    import_sqlite(tmp_path / "vahti.sqlite", src)
+    expected = src.execute("SELECT count(*) FROM document").fetchone()[0]
+    src.close()
+
+    from urllib.parse import urlsplit, urlunsplit
+
+    name = f"vahti_test_{uuid.uuid4().hex[:10]}"
+    dest = urlunsplit(urlsplit(ADMIN)._replace(path=f"/{name}"))
+    monkeypatch.setenv("VAHTI_DATABASE_URL", pg_url)
+    try:
+        assert db_main(["backup", dest]) == 0
+        assert db_main(["backup", dest]) == 0  # again: replaces the old copy
+        copy = dbmod.connect_postgres(dest)
+        assert copy.execute("SELECT count(*) FROM document").fetchone()[0] == expected
+        copy.close()
+    finally:
+        _drop_db(name)
