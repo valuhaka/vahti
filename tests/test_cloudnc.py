@@ -194,6 +194,35 @@ def test_backfill_stores_and_is_idempotent(tmp_path, source):
     assert not any("/download/" in r for r in site.requests)  # PDF already held
 
 
+def test_earlier_since_collects_only_the_older_meetings(tmp_path, source, caplog):
+    """Moving ``since`` back fetches the meetings it brings into range, once,
+    and the log says they are collected for the first time, not again."""
+    site = FakeSite()
+    for slug in ("Kokous_1242025", "Kokous_17122024"):
+        page = f"<html><body><h1>Aluevaltuusto</h1><p>{slug}</p></body></html>"
+        site.pages[f"/fi-FI/Toimielimet/Aluevaltuusto/{slug}"] = (page.encode(), "text/html")
+    store = LocalRawStore(tmp_path)
+    index = Index(tmp_path / "vahti.sqlite")
+    with make_client(site) as client:
+        backfill_source("pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index)
+
+    older = replace(source, since=dt.date(2024, 1, 1))
+    caplog.set_level("INFO", logger="vahti.backfill")
+    with make_client(site) as client:
+        stats = backfill_source("pirha-aluevaltuusto", older, CloudNCAdapter(client), store, index)
+    assert stats["skipped"] == 3
+    assert stats["meetings"] == 3  # 1.4.2025 and 17.12.2024, plus the unchecked one
+    lines = [r.getMessage() for r in caplog.records if "(" in r.getMessage()]
+    assert any("2025-04-01" in m and "not collected before" in m for m in lines)
+    assert any("2024-12-17" in m and "not collected before" in m for m in lines)
+    assert any("again: was minutes_unchecked" in m for m in lines)
+
+    caplog.clear()
+    with make_client(site) as client:
+        stats = backfill_source("pirha-aluevaltuusto", older, CloudNCAdapter(client), store, index)
+    assert stats["skipped"] == 5 and stats["meetings"] == 1
+
+
 def test_approved_minutes_replace_unchecked(tmp_path, source):
     site = FakeSite()
     store = LocalRawStore(tmp_path)

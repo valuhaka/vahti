@@ -14,6 +14,9 @@ approved minutes appear. A file the site answers 404 for (an attachment that
 was withdrawn or is not published yet) is skipped with a warning and the rest
 of the meeting kept; the meeting is fetched again on later runs until the file
 appears or the meeting is RETRY_MISSING_DAYS old.
+
+Each fetched meeting is logged with the reason: "not collected before" (new,
+or just brought into range by an earlier ``since``), or "again: ..." with why.
 """
 
 from __future__ import annotations
@@ -73,6 +76,19 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
     return out
 
 
+def _why(row, refresh: bool) -> str:
+    """Why a meeting is fetched this run, for the log line: a meeting never
+    collected before (new, or just brought into range by an earlier ``since``)
+    reads differently from one fetched again."""
+    if refresh:
+        return "refresh"
+    if row["collected_at"] is None:
+        return "not collected before"
+    if row["collected_status"] is None:
+        return "again: files were missing"
+    return f"again: was {row['collected_status']}"
+
+
 def backfill_source(
     source_id: str,
     source: Source,
@@ -111,7 +127,9 @@ def backfill_source(
                 stats["skipped"] += 1
                 continue
             stats["meetings"] += 1
-            log.info("%s %s (%s)", source_id, meeting.held_on, meeting.status)
+            log.info(
+                "%s %s (%s, %s)", source_id, meeting.held_on, meeting.status, _why(row, refresh)
+            )
             try:
                 # Skip files we already hold for this meeting, unless the
                 # meeting's status changed (e.g. unchecked -> approved minutes),
