@@ -4,7 +4,8 @@ How do your representatives vote? Vahti collects the votes of Eduskunta, the
 wellbeing-county councils and (later) the municipal councils, and publishes
 them at **[havain.org](https://havain.org)** in Finnish, Swedish and English:
 every vote with its counts and named ballots, linked to the source minutes,
-with pages per representative and per party.
+with pages per representative and per party, and a keyword search over
+every vote.
 
 <a href="https://havain.org/parliament/">
   <picture>

@@ -114,6 +114,11 @@ a shard of 8 county meetings (1.2 MB) about 1.5 ms. The model now builds
 1,507 files instead of 2,599. At the goal: about 8,400 files, growing by
 about 750 a year, so the free plan's 20,000 lasts until well past 2035.
 
+The keyword search index (`site/src/search.ts`, `dist/pagefind/`) adds at
+most about 2,100 files: Pagefind bundles its per-vote fragments into shared
+files past 2,000 (`maxFragments`). 30,000 synthetic votes built to 2,058
+files and 3.7 MB, so the goal comes to about 10,500 files.
+
 A stress test: the storage model at 8 times production's old counts (6,640
 meetings, 196,000 agenda items, 6.1 million ballots: more ballots and
 Eduskunta sessions than the goal, fewer items) built in 6 minutes with a
