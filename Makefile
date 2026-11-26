@@ -314,8 +314,8 @@ db-import-replace: ## As db import, but empties the target's Vahti tables first
 db-push: ## One-off: copy the local Postgres (make db up) into VAHTI_DATABASE_URL (must be empty)
 	$(DBCLI) import $(LOCAL_DB_URL) $(ARGS)
 
-db-push-check: ## List what VAHTI_DATABASE_URL has that the local Postgres lacks; changes nothing
-	$(DBCLI) import --check $(LOCAL_DB_URL)
+db-push-check: ## List what VAHTI_DATABASE_URL has that the local Postgres lacks (ARGS="--examples 50")
+	$(DBCLI) import --check $(LOCAL_DB_URL) $(ARGS)
 
 db-push-replace: ## As db push, but replaces what is there; stops if that would lose rows (ARGS=--force)
 	$(DBCLI) import --replace $(LOCAL_DB_URL) $(ARGS)

@@ -167,17 +167,53 @@ def target_only(src: dbmod.Connection, target: dbmod.Connection) -> dict[str, li
     return out
 
 
-def compare_report(gone: dict[str, list[tuple]], *, examples: int = 3) -> str:
-    """``target_only`` as text: a count per table and a few of the keys."""
+# For rows the source lacks, whether the source has the same thing in
+# another form: another version of a document (same URL, new hash), or a
+# vote on an item the source extracted too (with a different result).
+SIMILAR = {
+    "document": ("SELECT source_url FROM document", "another version in the source"),
+    "vote": (
+        "SELECT m.source_url, a.section_no FROM vote_extraction x"
+        " JOIN agenda_item a ON a.id = x.agenda_item_id JOIN meeting m ON m.id = a.meeting_id",
+        "on items the source extracted differently",
+    ),
+}
+
+
+def similar_in_source(src: dbmod.Connection, gone: dict[str, list[tuple]]) -> dict[str, set]:
+    """Per SIMILAR table, the keys in ``gone`` the source has a near match for."""
+    out = {}
+    for table, (sql, _) in SIMILAR.items():
+        if table in gone:
+            prefixes = {tuple(r) for r in src.execute(sql)}
+            n = len(next(iter(prefixes), ()))
+            out[table] = {k for k in gone[table] if n and k[:n] in prefixes}
+    return out
+
+
+def compare_report(
+    gone: dict[str, list[tuple]], similar: dict[str, set] | None = None, *, examples: int = 3
+) -> str:
+    """``target_only`` as text: a count per table and a few of the keys,
+    those without a near match in the source (``similar_in_source``) first."""
     if not gone:
         return "The target has nothing the source lacks."
+    similar = similar or {}
     lines = ["The target has rows the source lacks (matched by URL, uuid, slug, ...):"]
     for table, keys in gone.items():
-        note = "  (kept: added back after the copy)" if table in KEPT else ""
+        near = similar.get(table, set())
+        if table in KEPT:
+            note = "  (kept: added back after the copy)"
+        elif table in similar:
+            note = f"  ({len(near)} {SIMILAR[table][1]}, {len(keys) - len(near)} not at all)"
+        else:
+            note = ""
         lines.append(f"  {table:<18} {len(keys):>6}{note}")
         if table not in KEPT:
+            keys = sorted(keys, key=lambda k: k in near)  # stable: missing ones first
             for key in keys[:examples]:
-                lines.append("      " + " · ".join("-" if v is None else str(v) for v in key))
+                tag = "  (other version)" if key in near and table == "document" else ""
+                lines.append("      " + " · ".join("-" if v is None else str(v) for v in key) + tag)
             if len(keys) > examples:
                 lines.append(f"      ... and {len(keys) - examples} more")
     return "\n".join(lines)
@@ -199,7 +235,8 @@ def copy_tables(
             lost = {t: k for t, k in gone.items() if t not in KEPT}
             if lost and not force:
                 raise SystemExit(
-                    compare_report(gone) + "\nNothing was changed. Replacing the target would"
+                    compare_report(gone, similar_in_source(src, gone))
+                    + "\nNothing was changed. Replacing the target would"
                     " lose the rows above; pass --force to replace it anyway."
                 )
             for table in KEPT:
@@ -454,6 +491,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="only list what the target has and the source lacks; change nothing",
     )
+    p_imp.add_argument(
+        "--examples", type=int, default=3, help="with --check: keys to show per table"
+    )
     p_bak = sub.add_parser(
         "backup", help="copy VAHTI_DATABASE_URL into another Postgres database (replacing it)"
     )
@@ -533,7 +573,8 @@ def main(argv: list[str] | None = None) -> int:
             src = open_source(args.source)
             try:
                 print(f"Into {where}:")
-                print(compare_report(target_only(src, target)))
+                gone = target_only(src, target)
+                print(compare_report(gone, similar_in_source(src, gone), examples=args.examples))
             finally:
                 src.close()
             return 0
