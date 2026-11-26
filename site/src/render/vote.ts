@@ -244,7 +244,7 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
  * in the warning colour when it went against the party's majority. The
  * table sorts by party, and the members within each party.
  */
-function groupedTable(groups: readonly PartyBallot[][], locale: Locale): SafeHtml {
+function groupedTable(groups: readonly PartyBallot[][], locale: Locale, { members = true } = {}): SafeHtml {
   const t = getDictionary(locale).votes;
   return html`<div class="scroll">
 <table class="sortable grouped ballot-groups">
@@ -260,7 +260,10 @@ ${groups.map((list, i) => {
   const name = first.party_row ? partyName(first.party_row, locale) : (first.party ?? t.noParty);
   const id = `g${first.vote_id}-${i}`;
   return html`<tr class="group-head" data-group="${id}">
-<th scope="row" data-sort="${name}"><button type="button" class="group-toggle" hidden aria-expanded="false" aria-label="${t.partyMembers}: ${name}" title="${t.partyMembers}">${CHEVRON}</button>${
+<th scope="row" data-sort="${name}">${
+    members &&
+    html`<button type="button" class="group-toggle" hidden aria-expanded="false" aria-label="${t.partyMembers}: ${name}" title="${t.partyMembers}">${CHEVRON}</button>`
+  }${
     first.party_row
       ? html`<a href="${partyPath(locale, first.party_row.slug)}"><span class="party-full">${name}</span><abbr class="party-short" title="${name}">${partyAbbreviation(first.party_row, locale)}</abbr></a>`
       : known
@@ -272,7 +275,7 @@ ${CHOICES.map((c) => {
   return html`<td class="num" data-sort="${n}">${majority === c ? html`<strong>${formatNumber(n, locale)}</strong>` : formatNumber(n, locale)}</td>`;
 })}
 </tr>
-${inChoiceOrder(list, locale).map((b) => {
+${(members ? inChoiceOrder(list, locale) : []).map((b) => {
   const against = dissents(b);
   return html`<tr class="group-member${against ? ' dissent' : ''}" data-group="${id}">
 <td data-sort="${b.name}">${memberName(b, locale)}${against && html` <span class="against">${t.againstMark}</span>`}</td>
@@ -331,8 +334,12 @@ ${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dis
  * and opens in a card, src/render/card-table.ts). With fewer than two known
  * parties only the list shows. Without JavaScript both show, the parties
  * open.
+ *
+ * `compact` leaves the members out of the parties' table, so each member is
+ * written once instead of twice. A meeting page that would be too big
+ * otherwise is built that way (scripts/build.ts, COMPACT_PAGE_BYTES).
  */
-function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string): SafeHtml {
+function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string, compact = false): SafeHtml {
   const t = getDictionary(locale).votes;
   const groups = partyGroups(ballots);
   if (!groups) return ballotTable(ballots, locale, title);
@@ -342,7 +349,7 @@ function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: 
 <button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="${t.allMembers}" data-grouped="${t.groupByParty}">${t.allMembers}</button>
 </div>
 <div class="ballots-view" data-view="parties">
-${groupedTable(groups, locale)}
+${groupedTable(groups, locale, { members: !compact })}
 </div>
 <div class="ballots-view" data-view="members">
 ${ballotTable(ballots, locale, title)}
@@ -350,7 +357,12 @@ ${ballotTable(ballots, locale, title)}
 </div>`;
 }
 
-export function voteBlock(vote: VoteSummary, ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
+export function voteBlock(
+  vote: VoteSummary,
+  ballots: readonly PartyBallot[],
+  locale: Locale,
+  { compact = false }: { compact?: boolean } = {},
+): SafeHtml {
   const dict = getDictionary(locale);
   const t = dict.votes;
   const outcome = outcomeText(vote, locale);
@@ -375,7 +387,7 @@ ${
 ${vote.source_quote && html`<blockquote><span class="muted">${t.quote}:</span> ${vote.source_quote}</blockquote>`}
 ${
   ballots.length > 0
-    ? ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${t.ballots}`)
+    ? ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${t.ballots}`, compact)
     : html`<p class="muted">${t.ballotsMissing}</p>`
 }
 <p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}.</p>

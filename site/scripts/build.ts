@@ -53,7 +53,14 @@ import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
-import { STATIC_ROWS, ShardWriter, meetingRows, personRows } from '../src/pages.ts';
+import {
+  COMPACT_PAGE_BYTES,
+  MAX_ASSET_BYTES,
+  STATIC_ROWS,
+  ShardWriter,
+  meetingRows,
+  personRows,
+} from '../src/pages.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -143,6 +150,13 @@ async function writeRest(pageFile: string, rows: string | null): Promise<void> {
 }
 
 async function write(relative: string, content: string): Promise<void> {
+  // Fail here, with the page named, rather than at the deploy's upload.
+  const bytes = Buffer.byteLength(content);
+  if (bytes > MAX_ASSET_BYTES) {
+    throw new Error(
+      `${relative} is ${(bytes / 2 ** 20).toFixed(1)} MiB; Cloudflare takes files of up to ${MAX_ASSET_BYTES / 2 ** 20} MiB`,
+    );
+  }
   const file = join(DIST, relative);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, content);
@@ -247,6 +261,7 @@ export async function build(): Promise<void> {
   }
 
   let pages = 0;
+  const compactMeetings: number[] = [];
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
@@ -277,7 +292,12 @@ export async function build(): Promise<void> {
       pages += 1;
     }
     for (const input of staticMeetings) {
-      await write(meetingFile(locale, input.meeting.id), renderMeeting(locale, input));
+      let page = renderMeeting(locale, input);
+      if (Buffer.byteLength(page) > COMPACT_PAGE_BYTES) {
+        page = renderMeeting(locale, input, { compact: true });
+        if (locale === 'fi') compactMeetings.push(input.meeting.id);
+      }
+      await write(meetingFile(locale, input.meeting.id), page);
       pages += 1;
     }
   }
@@ -303,6 +323,9 @@ export async function build(): Promise<void> {
   console.log(
     `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files; ${files} files in all`,
   );
+  if (compactMeetings.length > 0) {
+    console.log(`[vahti] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
+  }
   if (files > FREE_PLAN_FILES) {
     console.warn(
       `::warning::dist/ has ${files} files; Cloudflare's free plan deploys at most ${FREE_PLAN_FILES} (docs/storage.md)`,
