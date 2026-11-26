@@ -347,6 +347,12 @@ def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch,
             "INSERT INTO llm_cache (key, backend, prompt_version, prompt_sha256, response,"
             " created_at) VALUES ('k1', 'codex', 'v1', 'sha', '{}', '2026-11-26')"
         )
+        # ...and an older version of a page the local copy has re-fetched.
+        cols = sorted(dbmod.columns(target, "document") - {"id", "sha256"})
+        target.execute(
+            f"INSERT INTO document ({', '.join(cols)}, sha256)"
+            f" SELECT {', '.join(cols)}, 'old' FROM document ORDER BY id LIMIT 1"
+        )
         target.commit()
         target.close()
 
@@ -354,6 +360,8 @@ def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch,
         assert db_main(["import", "--check", pg_url]) == 0
         out = capsys.readouterr().out
         assert "only-in-prod" in out and "llm_cache" in out
+        assert "1 another version in the source, 0 not at all" in out
+        assert "old  (other version)" in out
 
         with pytest.raises(SystemExit, match="--force"):
             db_main(["import", "--replace", pg_url])
@@ -364,6 +372,7 @@ def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch,
 
         # Without the extra meeting it goes through, and the reply stays.
         target.execute("DELETE FROM meeting WHERE source_url = 'https://example.org/only-in-prod'")
+        target.execute("DELETE FROM document WHERE sha256 = 'old'")
         target.commit()
         target.close()
         assert db_main(["import", "--replace", pg_url]) == 0
