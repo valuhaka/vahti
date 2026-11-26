@@ -68,6 +68,13 @@ async function logoFile(name: string): Promise<string | null> {
   return null;
 }
 
+/**
+ * Slugs that are not a party and so have no logo. Searching Wikidata for
+ * 'Sitoutumaton' (independents) finds Åland's Obunden Samling, whose Finnish
+ * name is Sitoutumaton kokoomus, and its flag ended up on every independent.
+ */
+const NO_LOGO = new Set(['sit']);
+
 async function partyLogos(): Promise<void> {
   const dir = join(STATIC, 'party-logos');
   await mkdir(dir, { recursive: true });
@@ -75,6 +82,7 @@ async function partyLogos(): Promise<void> {
     parties: { slug: string; name_fi: string }[];
   };
   for (const { slug, name_fi } of config.parties) {
+    if (NO_LOGO.has(slug)) continue;
     if (['svg', 'png', 'webp'].some((ext) => existsSync(join(dir, `${slug}.${ext}`)))) {
       console.log(`party-logos/${slug}: kept`);
       continue;
