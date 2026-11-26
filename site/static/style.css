@@ -2153,7 +2153,34 @@ h2 .count {
   gap: 24px 48px;
   align-items: start;
 }
-.county-map-head .region-select { max-width: 340px; margin-top: 8px; }
+.region-buttons ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.region-button {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  color: var(--link);
+  text-decoration: none;
+  line-height: 1.4;
+}
+.region-button:hover,
+.region-button:focus-visible,
+.region-button.hover {
+  text-decoration: none;
+  border-color: var(--link);
+  background: var(--link);
+  color: var(--page);
+}
+/* The county a button points at, picked out on the map. */
+.seat-figure a.hover .county.has-page { fill: var(--link); stroke: var(--page); }
+.seat-figure a.council-frame.hover .block-bg { stroke: var(--link); stroke-width: 1.6; }
 .county-map-head .seat-figure.counties svg {
   width: auto;
   max-width: 100%;

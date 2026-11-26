@@ -133,19 +133,24 @@ export function countyFigure(
     const leader =
       moved &&
       html`<line class="leader" x1="${b.anchor[0]}" y1="${b.anchor[1]}" x2="${fix(Math.max(b.x, Math.min(b.x + b.w, b.anchor[0])))}" y2="${fix(Math.max(b.y, Math.min(b.y + b.h, b.anchor[1])))}"></line><circle class="leader-dot" cx="${b.anchor[0]}" cy="${b.anchor[1]}" r="1.6"></circle>`;
+    // A block that links to its county shows the county as its tooltip, not each councillor.
+    const linksCounty = hasPage(b.slug);
     const squares = seats.map((s, i) => {
       const x = b.x + (i % BLOCK.columns) * (BLOCK.cell + BLOCK.gap);
       const y = b.y + Math.floor(i / BLOCK.columns) * (BLOCK.cell + BLOCK.gap);
-      return html`<rect x="${fix(x)}" y="${fix(y)}" width="${BLOCK.cell}" height="${BLOCK.cell}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></rect>`;
+      return html`<rect x="${fix(x)}" y="${fix(y)}" width="${BLOCK.cell}" height="${BLOCK.cell}" fill="${partyColour(s.party)}">${
+        !linksCounty && html`<title>${seatTitle(s, locale)}</title>`
+      }</rect>`;
     });
     const summary = partyTally(seats)
       .map(({ party, seats: n }) => `${partyLabel(party, locale)} ${n}`)
       .join(', ');
-    const inner = html`<rect class="block-bg" x="${fix(b.x - 1.5)}" y="${fix(b.y - 1.5)}" width="${fix(b.w + 3)}" height="${fix(b.h + 3)}"><title>${name}: ${formatNumber(seats.length, locale)} ${t.councillors}. ${summary}</title></rect>
+    const tip = html`<title>${name}: ${formatNumber(seats.length, locale)} ${t.councillors}. ${summary}</title>`;
+    const inner = html`<rect class="block-bg" x="${fix(b.x - 1.5)}" y="${fix(b.y - 1.5)}" width="${fix(b.w + 3)}" height="${fix(b.h + 3)}">${!linksCounty && tip}</rect>
 ${squares}`;
     return html`<g class="council">
 ${leader}
-${hasPage(b.slug) ? html`<a href="${regionPath(locale, b.slug)}" class="council-frame" data-region="${b.slug}">${inner}</a>` : inner}
+${linksCounty ? html`<a href="${regionPath(locale, b.slug)}" class="council-frame" data-region="${b.slug}">${tip}${inner}</a>` : inner}
 </g>`;
   });
   return html`<figure class="seat-figure counties${drawBlocks ? '' : ' plain'}">

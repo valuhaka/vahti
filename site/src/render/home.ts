@@ -195,6 +195,26 @@ ${seatLegend(seats, locale)}`
 </section>`;
 }
 
+/**
+ * The counties as a list of buttons, in name order, each linking to the
+ * county's page. Hovering one picks out its county on the map
+ * (src/client/county-map.ts), and hovering a county its button.
+ */
+function regionButtons(regions: readonly Region[], locale: Locale, label: string): SafeHtml {
+  const collator = new Intl.Collator(locale);
+  const sorted = [...regions]
+    .map((r) => {
+      const name = localisedName(r, locale).trim();
+      // The heading already says hyvinvointialueet, so the buttons leave the word out: "Pirkanmaan".
+      return { slug: r.slug, name, short: name.replace(/\s+(hyvinvointialue|välfärdsområde)$/iu, '') };
+    })
+    .sort((a, b) => collator.compare(a.short, b.short));
+  return html`<nav class="region-buttons" aria-label="${label}">
+<ul>
+${sorted.map((r) => html`<li><a class="region-button" href="${regionPath(locale, r.slug)}" data-region="${r.slug}" title="${r.name}">${r.short}</a></li>\n`)}</ul>
+</nav>`;
+}
+
 /** The Hyvinvointialueet page with the map: its heading, the drop-down, and the map of the councils. */
 function renderCountyMapPage(locale: Locale, data: HomeData): string {
   const t = getDictionary(locale);
@@ -205,7 +225,7 @@ function renderCountyMapPage(locale: Locale, data: HomeData): string {
   const body = html`<section class="county-map-head" aria-labelledby="hero-heading">
 <div class="page-head-text">
 <h1 id="hero-heading">${title}</h1>
-${regions.length > 0 ? regionSelect(data.regions, 'county', null, locale, t.levels.county.choose) : html`<p class="notice">${t.levels.empty}</p>`}
+${regions.length > 0 ? regionButtons(regions, locale, t.levels.county.choose) : html`<p class="notice">${t.levels.empty}</p>`}
 </div>
 <div class="county-map-page">
 ${countyFigure(map, councils, locale, { pages })}
@@ -215,7 +235,7 @@ ${countyFigure(map, councils, locale, { pages })}
     locale,
     title,
     body,
-    scripts: regions.length > 0 ? ['region-select'] : [],
+    scripts: regions.length > 0 ? ['county-map'] : [],
     section: 'county',
     pathFor: (l) => levelPath(l, 'county'),
   });

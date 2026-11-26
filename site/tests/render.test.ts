@@ -467,10 +467,14 @@ describe('levels', () => {
     const councils = new Map([['luvn', [{ name: 'Aino Esimerkki', slug: 'aino-esimerkki', party: kokParty, seat: null }]]]);
     const counties = { ...data, counties: { map, councils } };
     const level = renderHome('fi', counties, { kind: 'level', level: 'county' });
-    assert.match(level, /<option value="\/hyvinvointialueet\/" selected>Valitse hyvinvointialue<\/option>/);
-    // No label over the drop-down; its first option says what to choose.
-    assert.doesNotMatch(level, /<label for="region">/);
-    assert.match(level, /<select id="region" data-region-select aria-label="Valitse alue"/);
+    // The counties as buttons, by name, instead of a drop-down.
+    assert.doesNotMatch(level, /data-region-select/);
+    assert.match(level, /<nav class="region-buttons" aria-label="Valitse hyvinvointialue">/);
+    assert.match(level, /<li><a class="region-button" href="\/luvn\/" data-region="luvn" title="Länsi-Uudenmaan hyvinvointialue">Länsi-Uudenmaan<\/a><\/li>\n<li><a class="region-button" href="\/pirha\/"/);
+    assert.match(level, /src="\/assets\/county-map\.js"/);
+    // A block that links to its county has the county as its tooltip, not its councillors.
+    assert.match(level, /class="council-frame" data-region="luvn"><title>Länsi-Uudenmaan hyvinvointialue: 1 valtuutettua\. KOK 1<\/title>/);
+    assert.doesNotMatch(level, /<title>Aino Esimerkki/);
     assert.match(level, /<a href="\/luvn\/" data-region="luvn"><path class="county has-page"/);
     assert.match(level, /<a href="\/luvn\/" class="council-frame" data-region="luvn">/);
     // A county with no page is drawn but not linked.
