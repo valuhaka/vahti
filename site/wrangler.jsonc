@@ -11,6 +11,12 @@
 {
   "name": "vahti",
   "compatibility_date": "2026-11-01",
+  // Since 2025-04-01 a browser navigation (Sec-Fetch-Mode: navigate) to an
+  // address with no file skips the Worker and gets the 404 page straight
+  // away, so every meeting and person page rendered from a shard 404'd when
+  // opened from a link, while curl and fetch() got the page. This flag turns
+  // that off, so navigations reach the Worker like any other request.
+  "compatibility_flags": ["assets_navigation_has_no_effect"],
   "main": "src/worker.ts",
   "assets": {
     "directory": "./dist",
