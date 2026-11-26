@@ -1595,6 +1595,31 @@ main > .hero {
   gap: 8px;
 }
 
+/* The search page (src/render/search.ts, src/client/search.ts). */
+.search-form input[type='search'] {
+  flex: 1 1 100%;
+  max-width: 560px;
+  min-height: 44px;
+  font-size: 18px;
+}
+
+.search-status {
+  text-align: center;
+  font-size: 16px;
+}
+
+.search-results .peek-toggle {
+  margin-top: 16px;
+}
+
+@media (max-width: 720px) {
+  /* Two menus a row on a phone, under the full-width search box. */
+  .search-form select {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+}
+
 details.more > summary {
   font-size: 18px;
 }

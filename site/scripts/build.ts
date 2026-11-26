@@ -47,12 +47,15 @@ import {
   partyFile,
   personFile,
   regionFile,
+  searchFile,
 } from '../src/render/layout.ts';
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
+import { renderSearch } from '../src/render/search.ts';
+import { SEARCH_DIR, searchRecords, writeSearchIndex } from '../src/search.ts';
 import { STATIC_ROWS, ShardWriter, meetingRows, personRows } from '../src/pages.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
@@ -246,12 +249,25 @@ export async function build(): Promise<void> {
     shardFiles += 1;
   }
 
+  // Keyword search: a Pagefind index of every vote (src/search.ts), and its page.
+  // Only with a database, like the dumps; the page then says search is unavailable.
+  let searchFiles = 0;
+  if (data.overview) {
+    await writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions, interest));
+    searchFiles = await countFiles(join(DIST, SEARCH_DIR));
+  }
+  const search = {
+    regions: data.regions,
+    years: [...new Set(data.votes.map((v) => v.held_on.slice(0, 4)))].sort().reverse(),
+  };
+
   let pages = 0;
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
-    pages += 2;
+    await write(searchFile(locale), renderSearch(locale, search));
+    pages += 3;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
       await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
@@ -301,7 +317,7 @@ export async function build(): Promise<void> {
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
   const files = await countFiles(DIST);
   console.log(
-    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files; ${files} files in all`,
+    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files; ${files} files in all`,
   );
   if (files > FREE_PLAN_FILES) {
     console.warn(

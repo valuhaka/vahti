@@ -82,6 +82,16 @@ export function aboutFile(locale: Locale): string {
   return `${locale === 'fi' ? '' : `${locale}/`}about/index.html`;
 }
 
+/** URL path of the search page, e.g. /sv/search/. */
+export function searchPath(locale: Locale): string {
+  return `${localePath(locale)}search/`;
+}
+
+/** Where the search page goes, relative to dist/. */
+export function searchFile(locale: Locale): string {
+  return `${locale === 'fi' ? '' : `${locale}/`}search/index.html`;
+}
+
 /** Path segments other pages use; a region slug must not be one of these. */
 export const RESERVED_SEGMENTS: readonly string[] = [
   'about',
@@ -90,6 +100,8 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   'meetings',
   'person',
   'party',
+  'pagefind',
+  'search',
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
   ...Object.values(OLD_LEVEL_SEGMENT),
@@ -198,6 +210,11 @@ const THEME_ICONS = raw(
 );
 
 /** The menu button's icon (Lucide's menu, ISC): three lines. */
+/** A magnifying glass, for the link to the search page. */
+const SEARCH_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></g></svg>',
+);
+
 const MENU_ICON = raw(
   '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>',
 );
@@ -277,6 +294,9 @@ ${LOCALES.map(
 )}</ul>
 </nav>
 <div class="header-tools">
+<a class="icon-btn" href="${searchPath(locale)}" aria-label="${t.nav.search}" title="${t.nav.search}"${
+    pathFor(locale) === searchPath(locale) ? raw(' aria-current="page"') : ''
+  }>${SEARCH_ICON}</a>
 <button type="button" id="theme-toggle" class="icon-btn" hidden aria-label="${t.theme.toDark}" title="${t.theme.toDark}" data-to-dark="${t.theme.toDark}" data-to-light="${
     t.theme.toLight
   }">${THEME_ICONS}</button>
