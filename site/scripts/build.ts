@@ -212,6 +212,7 @@ export async function build(): Promise<void> {
     ...data,
     interest,
     counties: figures.map ? { map: figures.map, councils: figures.councils } : undefined,
+    parliament: figures.parliament,
   };
 
   // Front page: the Edustajat card's picture is our own Eduskunta figure, as a file.

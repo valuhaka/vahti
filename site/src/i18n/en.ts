@@ -33,15 +33,18 @@ export const en: Dictionary = {
     empty: 'Data for this level has not been collected yet. It will be added later.',
     parliament: {
       name: 'Parliament',
+      one: 'Parliament',
       all: 'All of Parliament',
     },
     county: {
       name: 'Wellbeing services counties',
+      one: 'Wellbeing services county',
       all: 'All wellbeing services counties',
       choose: 'Choose a wellbeing services county',
     },
     municipality: {
       name: 'Municipalities',
+      one: 'Municipality',
       all: 'All municipalities',
     },
   },
@@ -290,6 +293,9 @@ export const en: Dictionary = {
     noParty: 'No party',
   },
   party: {
+    level: 'Level',
+    region: 'Body',
+    withMajority: 'With party majority',
     indexTitle: 'Parties',
     indexEmpty: 'No parties have been imported yet.',
     name: 'Party',

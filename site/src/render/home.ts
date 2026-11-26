@@ -7,7 +7,7 @@ import { voteRows as voteRows_, voteTable } from './vote.ts';
 import { peek } from './card-table.ts';
 import type { Interest } from '../interest.ts';
 import type { CountyMapFile, FigureSeat } from '../seat-figures.ts';
-import { councilFigure, countyFigure, seatLegend } from './seat-figures.ts';
+import { councilFigure, countyFigure, parliamentFigure, seatLegend } from './seat-figures.ts';
 
 /** How many votes a level or region page lists: the most interesting ones. */
 export const MAX_VOTES = 200;
@@ -27,6 +27,8 @@ export interface HomeData {
    * map with the county picked out and its council.
    */
   counties?: { map: CountyMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]> };
+  /** Eduskunta's seats in seat-number order, for the hall figure on its page. */
+  parliament?: readonly FigureSeat[] | null;
 }
 
 function statusLabel(status: string | null, locale: Locale): string {
@@ -76,9 +78,9 @@ function regionSelect(
   if (inLevel.length > 1) {
     choices.unshift({ href: levelPath(locale, level), label: allLabel, selected: current === null });
   }
+  // No visible label: the first option says what to choose (e.g. "Valitse hyvinvointialue").
   return html`<div class="region-select">
-<label for="region">${t.region.label}</label>
-<select id="region" data-region-select>
+<select id="region" data-region-select aria-label="${t.region.label}" title="${t.region.label}">
 ${choices.map((c) => html`<option value="${c.href}"${c.selected ? raw(' selected') : ''}>${c.label}</option>\n`)}</select>
 <noscript><ul class="region-links">${choices.map((c) => html`<li><a href="${c.href}">${c.label}</a></li>`)}</ul></noscript>
 </div>`;
@@ -200,15 +202,14 @@ function renderCountyMapPage(locale: Locale, data: HomeData): string {
   const regions = data.regions.filter((r) => levelOf(r.kind) === 'county');
   const pages = new Set(regions.map((r) => r.slug));
   const title = t.levels.county.name;
-  const body = html`<section class="page-head" aria-labelledby="hero-heading">
+  const body = html`<section class="county-map-head" aria-labelledby="hero-heading">
 <div class="page-head-text">
 <h1 id="hero-heading">${title}</h1>
+${regions.length > 0 ? regionSelect(data.regions, 'county', null, locale, t.levels.county.choose) : html`<p class="notice">${t.levels.empty}</p>`}
 </div>
-${regions.length > 0 && regionSelect(data.regions, 'county', null, locale, t.levels.county.choose)}
-</section>
-${regions.length === 0 && html`<p class="notice">${t.levels.empty}</p>`}
-<section class="county-map-page" aria-label="${t.seats.countyTitle}">
+<div class="county-map-page">
 ${countyFigure(map, councils, locale, { pages })}
+</div>
 </section>`;
   return layout({
     locale,
@@ -258,13 +259,23 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
       level === 'county' && data.counties ? t.levels.county.choose : t.levels[level].all,
     );
   const overview = scope.kind === 'region' && level === 'county' && data.counties && countyOverview(data, scope.region, locale);
+  // Eduskunta's page: its hall, seat by seat, beside the heading.
+  const hall =
+    level === 'parliament' &&
+    data.parliament &&
+    data.parliament.length > 0 &&
+    html`<div class="hall-figure">
+${parliamentFigure(data.parliament, locale)}
+${seatLegend(data.parliament, locale)}
+</div>`;
 
-  const body = html`<section class="page-head" aria-labelledby="hero-heading">
+  const body = html`<section class="page-head${hall ? ' parliament-head' : ''}" aria-labelledby="hero-heading">
 <div class="page-head-text">
 <h1 id="hero-heading">${title}</h1>
 ${emptyLevel && html`<p class="notice">${t.levels.empty}</p>\n`}${data.overview && !emptyLevel && figures(meetingRows.length, voteRows.length, locale)}
 </div>
 ${picker}
+${hall}
 </section>
 ${overview}
 ${

@@ -6,7 +6,7 @@
 import type { Choice } from '../db/index.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { cohesion, isParliamentaryGroup, seatCount, type PartyData, type PartyGroup } from '../parties.ts';
-import { LEVELS } from '../levels.ts';
+import { LEVELS, levelOf } from '../levels.ts';
 import { html, type SafeHtml } from './html.ts';
 import { peek } from './card-table.ts';
 import { layout, levelPath, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
@@ -27,40 +27,63 @@ function choiceText(choice: Choice | null, locale: Locale): string {
   return choice === null ? '–' : getDictionary(locale).votes[choice];
 }
 
-/** One organisation's members: a heading and a sortable table. */
-function groupSection(group: PartyGroup, index: number, locale: Locale): SafeHtml {
+/** 'Anna Maria Virtanen' as 'Virtanen Anna Maria', for sorting by family name. */
+function familyFirst(name: string): string {
+  const words = name.trim().split(/\s+/);
+  return `${words.at(-1) ?? ''} ${words.slice(0, -1).join(' ')}`;
+}
+
+/** a / b as a whole percentage, or a dash with nothing to divide. */
+function shareText(a: number, b: number, locale: Locale): string {
+  return b === 0 ? '–' : `${formatNumber(Math.round((100 * a) / b), locale)} %`;
+}
+
+/**
+ * The party's people in one sortable table, Eduskunta first, then each
+ * council: name, level, body (the county or municipality), how many votes
+ * they took part in, their attendance, and how often they voted with the
+ * party's majority. Folded like the votes table when long.
+ */
+function membersSection(data: PartyData, locale: Locale): SafeHtml {
   const t = getDictionary(locale);
   const p = t.person;
-  const name = localisedName({ name_fi: group.organisation_fi, name_sv: group.organisation_sv }, locale);
-  const districts = group.members.some((m) => m.constituency_fi);
-  const roles = group.members.some((m) => m.roles.length > 0);
-  const roleNames: Record<string, string> = p.roles;
-  const id = `group-${index}`;
-  return html`<section aria-labelledby="${id}">
-<h2 id="${id}">${group.organisation_slug ? html`<a href="${regionPath(locale, group.organisation_slug)}">${name}</a>` : name} <span class="muted count">${formatNumber(group.members.length, locale)}</span></h2>
-${
-  !districts && !roles
-    ? html`<ul class="name-columns">
-${group.members.map((m) => html`<li>${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}</li>\n`)}</ul>`
-    : html`<div class="scroll">
+  const q = t.party;
+  const total = data.groups.reduce((n, g) => n + g.members.length, 0);
+  if (total === 0) return html`<section><p class="muted">${q.membersEmpty}</p></section>`;
+  const rows = data.groups.flatMap((g) => {
+    const level = levelOf(g.kind);
+    const levelName = level ? t.levels[level].one : '';
+    const org = localisedName({ name_fi: g.organisation_fi, name_sv: g.organisation_sv }, locale);
+    return g.members.map((m) => {
+      const b = m.ballots;
+      return html`<tr>
+<td data-sort="${familyFirst(m.name)}">${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}</td>
+<td data-sort="${level ? LEVELS.indexOf(level) : 9}">${levelName}</td>
+<td>${g.organisation_slug ? html`<a href="${regionPath(locale, g.organisation_slug)}">${org}</a>` : org}</td>
+<td class="num" data-sort="${b?.votes ?? 0}">${b ? formatNumber(b.votes, locale) : '–'}</td>
+<td class="num" data-sort="${b && b.votes > 0 ? b.present / b.votes : -1}">${b ? shareText(b.present, b.votes, locale) : '–'}</td>
+<td class="num" data-sort="${b && b.withMajorityOf > 0 ? b.withMajority / b.withMajorityOf : -1}">${b ? shareText(b.withMajority, b.withMajorityOf, locale) : '–'}</td>
+</tr>
+`;
+    });
+  });
+  const table = html`<div class="scroll">
 <table class="sortable party-members">
 <thead><tr>
 <th scope="col" data-type="text">${p.name}</th>
-${districts && html`<th scope="col" data-type="text">${p.constituency}</th>`}
-${roles && html`<th scope="col" data-type="text">${p.role}</th>`}
+<th scope="col" data-type="number">${q.level}</th>
+<th scope="col" data-type="text">${q.region}</th>
+<th scope="col" class="num" data-type="number">${q.votes}</th>
+<th scope="col" class="num" data-type="number">${p.attendance}</th>
+<th scope="col" class="num" data-type="number">${q.withMajority}</th>
 </tr></thead>
 <tbody>
-${group.members.map(
-  (m) => html`<tr>
-<td>${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}</td>
-${districts && html`<td>${m.constituency_fi ? localisedName({ name_fi: m.constituency_fi, name_sv: m.constituency_sv }, locale) : ''}</td>`}
-${roles && html`<td>${m.roles.map((r) => roleNames[r] ?? r).join(', ')}</td>`}
-</tr>
-`,
-)}</tbody>
+${rows}</tbody>
 </table>
-</div>`
-}
+</div>`;
+  return html`<section id="members" aria-labelledby="members-heading">
+<h2 id="members-heading">${q.members} <span class="muted count">${formatNumber(total, locale)}</span></h2>
+${peek(table, locale, { title: `${partyName(data.party, locale)}: ${q.members}` })}
 </section>
 `;
 }
@@ -185,11 +208,7 @@ ${logo && html`<img class="party-logo" src="${logo}" alt="${q.logo}: ${name}">`}
 <dl class="hero-figures" aria-label="${q.figures}">
 ${figures.map(([label, value]) => html`<div><dt>${label}</dt><dd>${value}</dd></div>\n`)}</dl>
 </section>
-${
-  data.groups.length === 0
-    ? html`<section><p class="muted">${q.membersEmpty}</p></section>`
-    : data.groups.map((g, i) => groupSection(g, i, locale))
-}
+${membersSection(data, locale)}
 ${formerSection(data, locale)}
 ${votesSection(data, locale)}`;
 
@@ -197,7 +216,7 @@ ${votesSection(data, locale)}`;
     locale,
     title: name,
     body,
-    scripts: ['table-sort', ...(data.votes.length > 0 ? ['person-filter', 'peek'] : [])],
+    scripts: ['table-sort', 'peek', ...(data.votes.length > 0 ? ['person-filter'] : [])],
     breadcrumbs: [
       { href: partiesPath(locale), label: q.indexTitle },
       { href: '', label: name },

@@ -97,6 +97,8 @@ h4 {
   margin: 0 0 16px 0;
   font-weight: 400;
   line-height: 1.25;
+  /* Wrap headings evenly, between words. */
+  text-wrap: balance;
 }
 
 h1 {
@@ -548,8 +550,15 @@ select {
   /* Smaller on mid-width screens, so "Hyvinvointialueet" fits whole. */
   font-size: clamp(19px, 2.5vw, 24px);
   overflow-wrap: normal;
-  hyphens: auto;
+  /* Break between words, never inside one ("Wellbeing services counties"),
+     except on the very narrowest screens below. */
+  hyphens: manual;
+  text-wrap: balance;
   font-weight: 400;
+}
+
+@media (max-width: 360px) {
+  .landing-card-title { hyphens: auto; }
 }
 
 .landing-card:hover .landing-card-title {
@@ -2137,7 +2146,28 @@ h2 .count {
 .seat-figure .county.selected,
 .seat-figure a:hover .county.selected { fill: var(--link); stroke: var(--page); }
 /* --- Hyvinvointialueet: the map alone, then a county's map and council --- */
-.county-map-page .seat-figure.counties svg { max-width: 560px; }
+/* The Hyvinvointialueet page: heading and drop-down on the left, the map top right, sized to fit the window. */
+.county-map-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 24px 48px;
+  align-items: start;
+}
+.county-map-head .region-select { max-width: 340px; margin-top: 8px; }
+.county-map-head .seat-figure.counties svg {
+  width: auto;
+  max-width: 100%;
+  height: min(calc(100vh - 140px), 820px);
+  margin: 0 0 0 auto;
+}
+@media (max-width: 720px) {
+  .county-map-head { grid-template-columns: minmax(0, 1fr); }
+  .county-map-head .seat-figure.counties svg { width: 100%; height: auto; margin: 0 auto; }
+}
+/* Eduskunta's page: the hall beside the heading, the colour key under it. */
+.parliament-head { align-items: flex-start; }
+.parliament-head .hall-figure { flex: 0 1 420px; min-width: 260px; }
+.parliament-head .hall-figure .seat-legend { font-size: 0.85rem; }
 .county-overview {
   display: grid;
   grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
@@ -2182,6 +2212,8 @@ h2 .count {
   .parties-table thead th { font-size: 14px; }
   .parties-table th:not(:last-child),
   .parties-table td:not(:last-child) { padding-right: 8px; }
+}
+@media (max-width: 360px) {
   .parties-table td.party-name { hyphens: auto; }
 }
 

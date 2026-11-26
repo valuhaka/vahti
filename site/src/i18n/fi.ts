@@ -36,15 +36,18 @@ export const fi = {
     empty: 'Tämän tason tietoja ei ole vielä kerätty. Ne lisätään myöhemmin.',
     parliament: {
       name: 'Eduskunta',
+      one: 'Eduskunta',
       all: 'Koko eduskunta',
     },
     county: {
       name: 'Hyvinvointialueet',
+      one: 'Hyvinvointialue',
       all: 'Kaikki hyvinvointialueet',
       choose: 'Valitse hyvinvointialue',
     },
     municipality: {
       name: 'Kunnat',
+      one: 'Kunta',
       all: 'Kaikki kunnat',
     },
   },
@@ -293,6 +296,9 @@ export const fi = {
     noParty: 'Ei puoluetta',
   },
   party: {
+    level: 'Taso',
+    region: 'Alue',
+    withMajority: 'Puolueen enemmistön kanssa',
     indexTitle: 'Puolueet',
     indexEmpty: 'Puolueita ei ole vielä tuotu.',
     name: 'Puolue',

@@ -32,15 +32,18 @@ export const sv: Dictionary = {
     empty: 'Uppgifter för den här nivån har inte samlats in ännu. De läggs till senare.',
     parliament: {
       name: 'Riksdagen',
+      one: 'Riksdagen',
       all: 'Hela riksdagen',
     },
     county: {
       name: 'Välfärdsområden',
+      one: 'Välfärdsområde',
       all: 'Alla välfärdsområden',
       choose: 'Välj välfärdsområde',
     },
     municipality: {
       name: 'Kommuner',
+      one: 'Kommun',
       all: 'Alla kommuner',
     },
   },
@@ -289,6 +292,9 @@ export const sv: Dictionary = {
     noParty: 'Inget parti',
   },
   party: {
+    level: 'Nivå',
+    region: 'Område',
+    withMajority: 'Med partiets majoritet',
     indexTitle: 'Partier',
     indexEmpty: 'Inga partier har importerats ännu.',
     name: 'Parti',

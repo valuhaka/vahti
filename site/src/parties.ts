@@ -182,6 +182,17 @@ export interface PartyMember {
   roles: string[];
   constituency_fi: string | null;
   constituency_sv: string | null;
+  /** Their ballots for the party in this organisation: all, present, and present where the party had a majority, with it. */
+  ballots?: MemberBallots;
+}
+
+/** A member's ballots for the party in one organisation. */
+export interface MemberBallots {
+  votes: number;
+  present: number;
+  /** Present ballots in votes where the party had a majority, and how many went with it. */
+  withMajorityOf: number;
+  withMajority: number;
 }
 
 /** The party's people in one organisation (Eduskunta, a county council, ...). */
@@ -362,6 +373,33 @@ export function partyPages(
     });
     if (g.members.some((m) => (b.person_slug !== null && m.slug === b.person_slug) || m.name === b.name)) continue;
     g.members.push({ name: b.name, slug: b.person_slug, roles: [], constituency_fi: null, constituency_sv: null });
+  }
+
+  // Each member's ballots for the party in the organisation: by person when linked, else by name as printed.
+  const tally = new Map<string, MemberBallots>();
+  const memberKey = (org: string, party: string, who: string) => `${org}\u0000${party}\u0000${who}`;
+  for (const b of ballots) {
+    if (!b.party_row) continue;
+    const vote = voteById.get(b.vote_id);
+    if (!vote) continue;
+    const key = memberKey(vote.organisation_slug, b.party_row.slug, b.person_slug ?? b.name);
+    let t = tally.get(key);
+    if (!t) tally.set(key, (t = { votes: 0, present: 0, withMajorityOf: 0, withMajority: 0 }));
+    t.votes += 1;
+    if (b.choice === 'absent') continue;
+    t.present += 1;
+    if (b.majority === null) continue;
+    t.withMajorityOf += 1;
+    if (b.choice === b.majority) t.withMajority += 1;
+  }
+  for (const p of pages.values()) {
+    for (const g of p.groups) {
+      if (!g.organisation_slug) continue;
+      for (const m of g.members) {
+        const t = tally.get(memberKey(g.organisation_slug, p.party.slug, m.slug ?? m.name)) ?? tally.get(memberKey(g.organisation_slug, p.party.slug, m.name));
+        if (t) m.ballots = t;
+      }
+    }
   }
 
   const collator = new Intl.Collator('fi');
