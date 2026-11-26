@@ -113,7 +113,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make votes` / `make votes review` | List extracted votes / only those that failed a check |
 | `make gym` / `make gym stored` / `list` / `check` / `export N=20` | Score vote extraction against human-read cases / score what the database holds / list the cases / check the case files / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
 | `make db up` / `make db up native` / `make db down` | Local Postgres in Docker / from Homebrew / stop it |
-| `make db migrate` / `make db import` / `make db import replace` / `make db push` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `make db migrate` / `make db import` / `make db import replace` / `make db push` / `make db push check` / `make db push replace` / `make db backup` / `make db restore` / `make db psql` / `make db site role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
 | `make db size` / `make db repack` | How storage splits across tables / move page text out and compress item text, once (see [docs/storage.md](docs/storage.md)) |
 | `make prod <command>` | Run one command against Supabase with `.env.supabase`: `make prod db migrate`, `make prod pipeline`, `make prod db size` |
 | `make site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |

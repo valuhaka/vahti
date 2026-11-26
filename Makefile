@@ -105,6 +105,8 @@ DEFAULT_SOURCE := pirha-aluevaltuusto
 DB_CONTAINER ?= vahti-db
 DB_IMAGE     ?= postgres:17
 LOCAL_DB_URL := postgresql://postgres:postgres@localhost:54322/postgres
+# `make prod db backup` copies production here, on the same local server.
+BACKUP_DB_URL := postgresql://postgres:postgres@localhost:54322/vahti_backup
 LOCAL_DB = DB_CONTAINER=$(DB_CONTAINER) DB_IMAGE=$(DB_IMAGE) \
   NATIVE_DIR=$(DATA_DIR)/postgres bash scripts/local-db.sh
 
@@ -120,7 +122,8 @@ SITE_DB = VAHTI_DATABASE_URL="$${VAHTI_DATABASE_URL:-$(abspath $(DATA_DIR))/vaht
         votes votes-candidates votes-extract votes-dry votes-review votes-check votes-explain \
         people people-update people-eduskunta people-eduskunta-all people-aluevaalit people-show \
         gym gym-run gym-stored gym-list gym-check gym-export gym-label \
-        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push db-psql db-site-role db-size db-repack prod \
+        db db-up db-up-native db-down db-migrate db-import db-import-replace db-push \
+        db-push-check db-push-replace db-backup db-restore db-psql db-site-role db-size db-repack prod \
         site site-setup site-dev site-build site-preview site-check site-deploy site-publish \
         setup test lint format check clean clean-data \
         _contact _db-ready _where \
@@ -310,6 +313,20 @@ db-import-replace: ## As db import, but empties the target's Vahti tables first
 
 db-push: ## One-off: copy the local Postgres (make db up) into VAHTI_DATABASE_URL (must be empty)
 	$(DBCLI) import $(LOCAL_DB_URL) $(ARGS)
+
+db-push-check: ## List what VAHTI_DATABASE_URL has that the local Postgres lacks; changes nothing
+	$(DBCLI) import --check $(LOCAL_DB_URL)
+
+db-push-replace: ## As db push, but replaces what is there; stops if that would lose rows (ARGS=--force)
+	$(DBCLI) import --replace $(LOCAL_DB_URL) $(ARGS)
+
+db-backup: ## Copy VAHTI_DATABASE_URL into the local database vahti_backup (make prod db backup)
+	$(DBCLI) backup $(BACKUP_DB_URL)
+
+db-restore: ## Copy vahti_backup back into VAHTI_DATABASE_URL, replacing it (make prod db restore)
+	@case "$$VAHTI_DATABASE_URL" in *@localhost[:/]* | *@127.*) \
+	  echo "make db restore replaces production; run it as: make prod db restore"; exit 1;; esac
+	$(DBCLI) import --replace --force $(BACKUP_DB_URL)
 
 db-psql: ## Open psql on VAHTI_DATABASE_URL
 	psql "$$VAHTI_DATABASE_URL"
