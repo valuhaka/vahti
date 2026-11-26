@@ -90,6 +90,7 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   'meetings',
   'person',
   'party',
+  'pagefind',
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
   ...Object.values(OLD_LEVEL_SEGMENT),

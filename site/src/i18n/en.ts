@@ -320,6 +320,16 @@ export const en: Dictionary = {
     noParty: 'Party unknown',
     sources: 'Sources: Eduskunta open data (seating), Statistics Finland (boundaries, CC BY 4.0) and the Ministry of Justice (2025 county elections).',
   },
+  search: {
+    label: 'Search votes',
+    placeholder: 'Search votes (in Finnish)',
+    level: 'Level',
+    allLevels: 'All levels',
+    examples: 'Search for example:',
+    none: 'No matches.',
+    more: 'Show more',
+    unavailable: 'Search is not available right now.',
+  },
   footer: {
     openData: 'We use open data.',
     readMore: 'Read more.',

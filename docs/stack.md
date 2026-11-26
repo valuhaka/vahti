@@ -41,7 +41,7 @@ Collection never depends on the home machine. If it is off, documents queue up a
 | Escalation LLM | Frontier model via API (Claude or GPT) | Sees only votes that fail validation, plus eval-set labelling |
 | OCR | Local, GPU or tesseract | For scanned vote-list attachments |
 | Site | Plain HTML, CSS and TypeScript, managed with npm | A TypeScript build script (run by Node directly) reads the database and writes static HTML per language; browser code is vanilla TypeScript compiled with `tsc`, no framework or bundler; `package-lock.json` committed; hosted on Cloudflare Pages |
-| Search | Postgres full-text, `finnish` and `swedish` configs | Exposed through one read-only API route |
+| Search | Pagefind index built with the site, Finnish stemming | One record per vote, searched in the browser from static files (`site/src/search.ts`); no API route, so the database stays off the request path. Chosen over Postgres full-text in November 2026 |
 | Monitoring | Run log table + email on failure | Alert when a source returns zero new meetings for 30 days |
 
 ## 3. Scraper rules

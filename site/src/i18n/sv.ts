@@ -319,6 +319,16 @@ export const sv: Dictionary = {
     noParty: 'Parti okänt',
     sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdesgränser, CC BY 4.0) och justitieministeriet (välfärdsområdesvalet 2025).',
   },
+  search: {
+    label: 'Sök omröstningar',
+    placeholder: 'Sök omröstningar (på finska)',
+    level: 'Nivå',
+    allLevels: 'Alla nivåer',
+    examples: 'Sök till exempel:',
+    none: 'Inga träffar.',
+    more: 'Visa fler',
+    unavailable: 'Sökningen är inte tillgänglig just nu.',
+  },
   footer: {
     openData: 'Vi använder öppna data.',
     readMore: 'Läs mer.',

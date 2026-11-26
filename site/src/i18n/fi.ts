@@ -323,6 +323,16 @@ export const fi = {
     noParty: 'Puolue ei tiedossa',
     sources: 'Lähteet: Eduskunnan avoin data (istumajärjestys), Tilastokeskus (aluerajat, CC BY 4.0) ja oikeusministeriö (aluevaalit 2025).',
   },
+  search: {
+    label: 'Hae äänestyksiä',
+    placeholder: 'Hae äänestyksiä',
+    level: 'Taso',
+    allLevels: 'Kaikki tasot',
+    examples: 'Hae esimerkiksi:',
+    none: 'Ei osumia.',
+    more: 'Näytä lisää',
+    unavailable: 'Haku ei ole juuri nyt käytettävissä.',
+  },
   footer: {
     openData: 'Käytämme avointa dataa.',
     readMore: 'Lue lisää.',
