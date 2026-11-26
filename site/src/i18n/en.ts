@@ -325,7 +325,7 @@ export const en: Dictionary = {
     placeholder: 'Search votes (in Finnish)',
     level: 'Level',
     allLevels: 'All levels',
-    examples: 'Example searches',
+    examples: 'Search for example:',
     none: 'No matches.',
     more: 'Show more',
     unavailable: 'Search is not available right now.',

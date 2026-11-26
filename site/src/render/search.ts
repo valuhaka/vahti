@@ -60,8 +60,9 @@ ${
 ${levels.map((level) => html`<option value="${level}">${t.levels[level].name}</option>\n`)}</select>`
 }
 </form>
-<ul class="search-examples" aria-label="${s.examples}">
-${SEARCH_EXAMPLES.map((q) => html`<li><a href="${searchHref(locale, q)}" data-search-example="${q}">${q}</a></li>\n`)}</ul>
+<p class="search-examples">${s.examples} ${SEARCH_EXAMPLES.map(
+    (q, i) => html`${i > 0 && ', '}<a href="${searchHref(locale, q)}" data-search-example="${q}"><em>${q}</em></a>`,
+  )}</p>
 <div class="search-results" hidden data-search-results-box>
 <p class="muted search-status" aria-live="polite" data-search-status></p>
 <ul class="vote-list" data-search-results></ul>

@@ -328,7 +328,7 @@ export const fi = {
     placeholder: 'Hae äänestyksiä',
     level: 'Taso',
     allLevels: 'Kaikki tasot',
-    examples: 'Esimerkkihakuja',
+    examples: 'Hae esimerkiksi:',
     none: 'Ei osumia.',
     more: 'Näytä lisää',
     unavailable: 'Haku ei ole juuri nyt käytettävissä.',

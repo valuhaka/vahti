@@ -324,7 +324,7 @@ export const sv: Dictionary = {
     placeholder: 'Sök omröstningar (på finska)',
     level: 'Nivå',
     allLevels: 'Alla nivåer',
-    examples: 'Exempel på sökningar',
+    examples: 'Sök till exempel:',
     none: 'Inga träffar.',
     more: 'Visa fler',
     unavailable: 'Sökningen är inte tillgänglig just nu.',

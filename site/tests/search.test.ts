@@ -110,7 +110,7 @@ describe('search box on the front page', () => {
       // Level is the only filter.
       assert.equal(page.match(/<select /g)?.length, 1);
       for (const q of SEARCH_EXAMPLES) {
-        assert.ok(page.includes(`href="${searchHref(locale, q)}" data-search-example="${q}">${q}</a>`), q);
+        assert.ok(page.includes(`href="${searchHref(locale, q)}" data-search-example="${q}"><em>${q}</em></a>`), q);
       }
       assert.match(page, /<script type="module" src="\/assets\/search.js">/);
       const json = page.match(/<script type="application\/json" id="search-strings">(.*?)<\/script>/s);
@@ -121,6 +121,11 @@ describe('search box on the front page', () => {
       assert.equal(strings.prefix, locale === 'fi' ? '/' : `/${locale}/`);
     });
   }
+
+  it('reads "Hae esimerkiksi: alijäämä, ukraina, maahanmuutto", the words in italics', () => {
+    const text = renderLanding('fi').match(/<p class="search-examples">(.*?)<\/p>/s)?.[1]?.replace(/<[^>]+>/g, '');
+    assert.equal(text, 'Hae esimerkiksi: alijäämä, ukraina, maahanmuutto');
+  });
 
   it('links the examples to a search on the front page of the same language', () => {
     assert.equal(searchHref('fi', 'alijäämä'), '/?q=alij%C3%A4%C3%A4m%C3%A4');
