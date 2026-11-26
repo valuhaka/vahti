@@ -77,6 +77,23 @@ make site publish ─────────┘            │                 
    first (`make db up`). Both copy every Vahti table with its ids and
    refuse a target that already has rows; `ARGS=--replace` empties it
    first.
+
+   To replace a production database that already has data with your local
+   one (say after a long backfill run locally):
+
+   ```sh
+   make prod db backup         # production -> local database vahti_backup
+   make prod db push check     # what production has that local lacks
+   make prod db push replace   # replace production with the local database
+   make prod status
+   ```
+
+   `push replace` matches rows by what they are (a meeting by its URL, a
+   document by URL and hash, a person by uuid) and stops, changing
+   nothing, if production has any the local database lacks;
+   `ARGS=--force` replaces anyway. LLM replies only production has are
+   kept. It runs in one transaction. `make prod db restore` copies
+   `vahti_backup` back.
 4. Create the site's read-only login:
 
    ```sh
