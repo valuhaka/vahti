@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { blockSize, byParty, hallLayout, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
+import { HALL_ROWS, HALL_SECTORS, blockSize, byParty, hallLayout, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
 
 const DATA = fileURLToPath(new URL('../data', import.meta.url));
 
@@ -12,6 +12,23 @@ test('the hall has a place for every seat, the Speaker in front', () => {
   assert.deepEqual([...new Set(seats.map((s) => s.seat))].sort((a, b) => a - b), [...Array(200).keys()]);
   const speaker = seats.find((s) => s.seat === 0)!;
   assert.ok(Math.abs(speaker.x - 300) < 1e-9);
+});
+
+test('the hall is four sectors, mirrored, with an aisle between them', () => {
+  // Each row's sectors add up to the row.
+  HALL_SECTORS.forEach((sectors, i) => {
+    const n = (HALL_ROWS[i + 1] ?? 200) - HALL_ROWS[i]!;
+    assert.equal(sectors.reduce((a, b) => a + b, 0), n, `row ${i + 1}`);
+  });
+  const { seats, r } = hallLayout(600);
+  const at = new Map(seats.map((s) => [s.seat, s]));
+  // Front row: seats 5 and 6 sit either side of the left aisle, 8 and 9 of the middle one.
+  const gap = (a: number, b: number) => Math.hypot(at.get(a)!.x - at.get(b)!.x, at.get(a)!.y - at.get(b)!.y);
+  assert.ok(gap(5, 6) > gap(4, 5) * 1.5);
+  assert.ok(gap(8, 9) > gap(7, 8) * 1.5);
+  assert.ok(at.get(8)!.x < 300 && at.get(9)!.x > 300);
+  // No two seats overlap.
+  for (const a of seats) for (const b of seats) if (a.seat < b.seat) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 2 * r, `${a.seat} ${b.seat}`);
 });
 
 test('the seating file holds every seat', () => {

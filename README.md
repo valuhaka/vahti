@@ -7,7 +7,7 @@ every vote with its counts and named ballots, linked to the source minutes,
 with pages per representative and per party, and a keyword search over
 every vote.
 
-<a href="https://havain.org/parliament/">
+<a href="https://havain.org/eduskunta/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/parliament-dark.png">
     <img alt="havain.org: the Eduskunta page, with the most interesting of its votes" src="docs/images/parliament.png">
@@ -118,7 +118,7 @@ also a target with dashes (`make site-dev`), and the older names
 | `make db size` / `make db repack` | How storage splits across tables / move page text out and compress item text, once (see [docs/storage.md](docs/storage.md)) |
 | `make prod <command>` | Run one command against Supabase with `.env.supabase`: `make prod db migrate`, `make prod pipeline`, `make prod db size` |
 | `make site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |
-| `make site images` | Download the front page's Wikimedia Commons images into `site/static/lander/` |
+| `make site images` | Download the party logos and the About photo thumbnail into `site/static/` |
 | `make site deploy` / `make site publish` | Deploy the site from this machine / rebuild and deploy it in GitHub Actions |
 | `make setup` / `make test` / `make lint` / `make format` / `make check` | uv sync; offline tests; ruff; ruff fixes; lint and test as CI does |
 | `make clean` / `make clean-data` | Remove caches (keeps data) / delete `DATA_DIR` after asking |

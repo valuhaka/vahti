@@ -38,6 +38,7 @@ export const en: Dictionary = {
     county: {
       name: 'Wellbeing services counties',
       all: 'All wellbeing services counties',
+      choose: 'Choose a wellbeing services county',
     },
     municipality: {
       name: 'Municipalities',
@@ -48,7 +49,7 @@ export const en: Dictionary = {
     title: 'How do your representatives vote?',
   },
   landing: {
-    peopleImage: 'Seating plan of Parliament, 2023',
+    peopleImage: 'Parliament’s seats by party',
   },
   about: {
     title: 'About Vahti',
@@ -306,8 +307,6 @@ export const en: Dictionary = {
     votesEmpty: 'No votes have been collected for the party yet.',
     split: 'Only votes where the party split',
     majority: 'Party majority',
-    groupsTitle: 'Other parliamentary groups',
-    groupsIntro: 'Groups of one or a few MPs that are not parties. Eduskunta records each vote under the group the MP belonged to that day, so these groups’ votes are shown separately.',
     groupNote: 'A parliamentary group, not a party. These are the votes Eduskunta recorded under this group; its members’ party is shown on their own pages.',
     logo: 'Party logo',
   },
@@ -317,6 +316,8 @@ export const en: Dictionary = {
     countyEmpty: 'No councillors have been imported yet for the counties in grey.',
     seat: 'seat',
     councillors: 'councillors',
+    council: 'County council',
+    councilEmpty: 'This county’s councillors have not been imported yet.',
     noParty: 'Party unknown',
     sources: 'Sources: Eduskunta open data (seating), Statistics Finland (boundaries, CC BY 4.0) and the Ministry of Justice (2025 county elections).',
   },

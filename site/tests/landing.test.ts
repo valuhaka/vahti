@@ -12,23 +12,23 @@ describe('front page', () => {
   it('is five cards in order, with no data', () => {
     const page = renderLanding('fi');
     const hrefs = [...page.matchAll(/<a class="landing-card" href="([^"]+)">/g)].map((m) => m[1]);
-    assert.deepEqual(hrefs, ['/parliament/', '/hyvinvointialueet/', '/kunnat/', '/party/', '/person/']);
+    assert.deepEqual(hrefs, ['/eduskunta/', '/hyvinvointialueet/', '/kunnat/', '/puolueet/', '/edustajat/']);
     assert.doesNotMatch(page, /id="votes"|<select|<table/);
   });
 
   it('links within its language', () => {
     const page = renderLanding('sv');
-    assert.match(page, /href="\/sv\/party\/"/);
+    assert.match(page, /href="\/sv\/puolueet\/"/);
     assert.match(page, /Riksdagen/);
   });
 });
 
 describe('footer', () => {
   it('links to the About page and the repository in every language', () => {
-    assert.match(renderLanding('fi'), /<p>Käytämme avointa dataa\. <a href="\/about\/">Lue lisää\.<\/a><\/p>/);
-    assert.match(renderLanding('sv'), /<p>Vi använder öppna data\. <a href="\/sv\/about\/">Läs mer\.<\/a><\/p>/);
+    assert.match(renderLanding('fi'), /<p>Käytämme avointa dataa\. <a href="\/tietoa\/">Lue lisää\.<\/a><\/p>/);
+    assert.match(renderLanding('sv'), /<p>Vi använder öppna data\. <a href="\/sv\/tietoa\/">Läs mer\.<\/a><\/p>/);
     const en = renderLanding('en');
-    assert.match(en, /<p>We use open data\. <a href="\/en\/about\/">Read more\.<\/a><\/p>/);
+    assert.match(en, /<p>We use open data\. <a href="\/en\/tietoa\/">Read more\.<\/a><\/p>/);
     assert.match(en, /<a class="repo-link" href="https:\/\/github\.com\/valuhaka\/vahti"[^>]*>valuhaka\/vahti <svg class="github-mark"/);
   });
 });

@@ -37,6 +37,7 @@ export const sv: Dictionary = {
     county: {
       name: 'Välfärdsområden',
       all: 'Alla välfärdsområden',
+      choose: 'Välj välfärdsområde',
     },
     municipality: {
       name: 'Kommuner',
@@ -47,7 +48,7 @@ export const sv: Dictionary = {
     title: 'Hur röstar dina beslutsfattare?',
   },
   landing: {
-    peopleImage: 'Riksdagens sittordning 2023',
+    peopleImage: 'Riksdagens platser efter parti',
   },
   about: {
     title: 'Om Vahti',
@@ -305,8 +306,6 @@ export const sv: Dictionary = {
     votesEmpty: 'Inga omröstningar för partiet har samlats in ännu.',
     split: 'Endast omröstningar där partiet var splittrat',
     majority: 'Partiets majoritet',
-    groupsTitle: 'Övriga riksdagsgrupper',
-    groupsIntro: 'Grupper med en eller några få riksdagsledamöter som inte är partier. Riksdagen bokför varje röst på den grupp ledamoten hörde till den dagen, så gruppernas röster visas här för sig.',
     groupNote: 'En riksdagsgrupp, inte ett parti. Här visas rösterna som riksdagen har bokfört på gruppen; ledamöternas parti syns på deras egna sidor.',
     logo: 'Partiets logotyp',
   },
@@ -316,6 +315,8 @@ export const sv: Dictionary = {
     countyEmpty: 'Från de grå områdena har inga ledamöter förts in ännu.',
     seat: 'plats',
     councillors: 'ledamöter',
+    council: 'Välfärdsområdesfullmäktige',
+    councilEmpty: 'Ledamöterna i det här området har inte förts in ännu.',
     noParty: 'Parti okänt',
     sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdesgränser, CC BY 4.0) och justitieministeriet (välfärdsområdesvalet 2025).',
   },

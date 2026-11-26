@@ -21,6 +21,7 @@
  * slug (PERSON_SHARDS files). No index file is needed.
  */
 import { LOCALES, type Locale } from './i18n/index.ts';
+import { SEGMENT } from './render/layout.ts';
 import type { MeetingData } from './render/meeting.ts';
 import type { PersonData } from './render/person.ts';
 
@@ -85,7 +86,7 @@ export type PageRoute =
   | { kind: 'meeting'; locale: Locale; id: number; slash: boolean }
   | { kind: 'person'; locale: Locale; slug: string; slash: boolean };
 
-const ROUTE = /^\/(?:(sv|en)\/)?(meetings|person)\/([a-z0-9-]+)(\/?)$/;
+const ROUTE = new RegExp(`^/(?:(sv|en)/)?(${SEGMENT.meetings}|${SEGMENT.people})/([a-z0-9-]+)(/?)$`);
 
 /** The meeting or person page an address names, or null for any other address. */
 export function routeOf(pathname: string): PageRoute | null {
@@ -94,7 +95,7 @@ export function routeOf(pathname: string): PageRoute | null {
   const locale = (m[1] ?? 'fi') as Locale;
   if (!LOCALES.includes(locale)) return null;
   const slash = m[4] === '/';
-  if (m[2] === 'meetings') {
+  if (m[2] === SEGMENT.meetings) {
     if (!/^[0-9]{1,9}$/.test(m[3]!)) return null;
     return { kind: 'meeting', locale, id: Number(m[3]), slash };
   }

@@ -1,5 +1,28 @@
 import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, type Level } from '../levels.ts';
+
+/**
+ * URL segments of the pages other than the levels and regions, in Finnish and
+ * the same in every language (/kokoukset/12/, /sv/kokoukset/12/), like the
+ * level segments in src/levels.ts.
+ */
+export const SEGMENT = {
+  meetings: 'kokoukset',
+  people: 'edustajat',
+  parties: 'puolueet',
+  about: 'tietoa',
+} as const;
+
+/**
+ * The English segments these pages had before. Links to them are shared, so
+ * scripts/build.ts redirects them (dist/_redirects) and so does the Worker.
+ */
+export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
+  meetings: 'meetings',
+  people: 'person',
+  parties: 'party',
+  about: 'about',
+};
 import { html, raw, type SafeHtml } from './html.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
@@ -12,14 +35,14 @@ export function localeFile(locale: Locale): string {
   return locale === 'fi' ? 'index.html' : `${locale}/index.html`;
 }
 
-/** URL path of a meeting page in a locale, e.g. /sv/meetings/12/. */
+/** URL path of a meeting page in a locale, e.g. /sv/kokoukset/12/. */
 export function meetingPath(locale: Locale, id: number): string {
-  return `${localePath(locale)}meetings/${id}/`;
+  return `${localePath(locale)}${SEGMENT.meetings}/${id}/`;
 }
 
 /** Where a meeting page goes, relative to dist/. */
 export function meetingFile(locale: Locale, id: number): string {
-  return `${locale === 'fi' ? '' : `${locale}/`}meetings/${id}/index.html`;
+  return `${locale === 'fi' ? '' : `${locale}/`}${SEGMENT.meetings}/${id}/index.html`;
 }
 
 /** URL path of a region page, e.g. /pirha/ or /sv/pirha/. */
@@ -42,55 +65,91 @@ export function levelFile(locale: Locale, level: Level): string {
   return `${locale === 'fi' ? '' : `${locale}/`}${LEVEL_SEGMENT[level]}/index.html`;
 }
 
-/** URL path of the representatives index, e.g. /sv/person/. */
+/** URL path of the representatives index, e.g. /sv/edustajat/. */
 export function peoplePath(locale: Locale): string {
-  return `${localePath(locale)}person/`;
+  return `${localePath(locale)}${SEGMENT.people}/`;
 }
 
-/** URL path of a representative's page, e.g. /person/petteri-orpo/. */
+/** URL path of a representative's page, e.g. /edustajat/petteri-orpo/. */
 export function personPath(locale: Locale, slug: string): string {
   return `${peoplePath(locale)}${slug}/`;
 }
 
 /** Where the representatives index (slug null) or a representative's page goes, relative to dist/. */
 export function personFile(locale: Locale, slug: string | null): string {
-  return `${locale === 'fi' ? '' : `${locale}/`}person/${slug === null ? '' : `${slug}/`}index.html`;
+  return `${locale === 'fi' ? '' : `${locale}/`}${SEGMENT.people}/${slug === null ? '' : `${slug}/`}index.html`;
 }
 
-/** URL path of the parties index, e.g. /sv/party/. */
+/** URL path of the parties index, e.g. /sv/puolueet/. */
 export function partiesPath(locale: Locale): string {
-  return `${localePath(locale)}party/`;
+  return `${localePath(locale)}${SEGMENT.parties}/`;
 }
 
-/** URL path of a party's page, e.g. /party/kok/. */
+/** URL path of a party's page, e.g. /puolueet/kok/. */
 export function partyPath(locale: Locale, slug: string): string {
   return `${partiesPath(locale)}${slug}/`;
 }
 
 /** Where the parties index (slug null) or a party's page goes, relative to dist/. */
 export function partyFile(locale: Locale, slug: string | null): string {
-  return `${locale === 'fi' ? '' : `${locale}/`}party/${slug === null ? '' : `${slug}/`}index.html`;
+  return `${locale === 'fi' ? '' : `${locale}/`}${SEGMENT.parties}/${slug === null ? '' : `${slug}/`}index.html`;
 }
 
-/** URL path of the About page, e.g. /sv/about/. */
+/** URL path of the About page, e.g. /sv/tietoa/. */
 export function aboutPath(locale: Locale): string {
-  return `${localePath(locale)}about/`;
+  return `${localePath(locale)}${SEGMENT.about}/`;
 }
 
 /** Where the About page goes, relative to dist/. */
 export function aboutFile(locale: Locale): string {
-  return `${locale === 'fi' ? '' : `${locale}/`}about/index.html`;
+  return `${locale === 'fi' ? '' : `${locale}/`}${SEGMENT.about}/index.html`;
+}
+
+/**
+ * The old addresses' redirects, as dist/_redirects lines: each old level
+ * segment to its level page, and each old page segment to the same address
+ * under the new segment (/meetings/12/ to /kokoukset/12/; the browser keeps
+ * a #fragment such as #v34 across the redirect). In every language.
+ */
+export function redirectRules(): string[] {
+  return LOCALES.flatMap((locale) => {
+    const p = localePath(locale);
+    const levels = LEVELS.filter((l) => OLD_LEVEL_SEGMENT[l] !== LEVEL_SEGMENT[l]).flatMap((l) => [
+      `${p}${OLD_LEVEL_SEGMENT[l]} ${p}${LEVEL_SEGMENT[l]}/ 301`,
+      `${p}${OLD_LEVEL_SEGMENT[l]}/* ${p}${LEVEL_SEGMENT[l]}/ 301`,
+    ]);
+    const pages = (Object.keys(SEGMENT) as (keyof typeof SEGMENT)[]).flatMap((k) => [
+      `${p}${OLD_SEGMENT[k]} ${p}${SEGMENT[k]}/ 301`,
+      `${p}${OLD_SEGMENT[k]}/* ${p}${SEGMENT[k]}/:splat 301`,
+    ]);
+    return [...levels, ...pages];
+  });
+}
+
+/**
+ * Where an old address now lives, by the same rules as redirectRules, or
+ * null for any other address. The Worker uses it for addresses that reach
+ * it without a redirect, and `npm run serve` through the Worker.
+ */
+export function redirectOf(pathname: string): string | null {
+  const m = /^\/(?:(sv|en)\/)?([a-z-]+)(?:\/(.*))?$/.exec(pathname);
+  if (!m) return null;
+  const locale = (m[1] ?? 'fi') as Locale;
+  const p = localePath(locale);
+  const level = LEVELS.find((l) => OLD_LEVEL_SEGMENT[l] !== LEVEL_SEGMENT[l] && OLD_LEVEL_SEGMENT[l] === m[2]);
+  if (level) return `${p}${LEVEL_SEGMENT[level]}/`;
+  const page = (Object.keys(SEGMENT) as (keyof typeof SEGMENT)[]).find((k) => OLD_SEGMENT[k] === m[2]);
+  if (page) return `${p}${SEGMENT[page]}/${m[3] ?? ''}`;
+  return null;
 }
 
 /** Path segments other pages use; a region slug must not be one of these. */
 export const RESERVED_SEGMENTS: readonly string[] = [
-  'about',
   'assets',
   'data',
-  'meetings',
-  'person',
-  'party',
   'pagefind',
+  ...Object.values(SEGMENT),
+  ...Object.values(OLD_SEGMENT),
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
   ...Object.values(OLD_LEVEL_SEGMENT),

@@ -204,7 +204,7 @@ What to check on the first real run:
 ### Site view of step 2
 
 The site lists every meeting with its agenda-item and possible-vote counts,
-and has one page per meeting (`/meetings/{id}/`, also under `/sv/` and
+and has one page per meeting (`/kokoukset/{id}/`, also under `/sv/` and
 `/en/`) with each § linked to its source page and minutes PDF page. Possible
 votes are labelled as unchecked keyword matches. Run `make process` then
 `make site dev` to see real data.
@@ -428,7 +428,7 @@ aliases, ids and links.
 
 Seats and party history come from the Eduskunta roster (`MemberOfParliament`
 XML) when fetched; otherwise they are derived from ballots (first and last
-vote seen, party as printed). The site's browser (`/person/`) searches all
+vote seen, party as printed). The site's browser (`/edustajat/`) searches all
 spellings, filters by party, area and constituency, hides former members by
 default and reads `?q=`, `?party=`, `?area=`, `?district=` from the URL.
 

@@ -234,7 +234,7 @@ database until you run `make votes extract`.
 
 ## Before sharing the link
 
-- The representative pages (`/person/`) are still the hand-written
+- The representative pages (`/edustajat/`) are still the hand-written
   mock-up of one MP with placeholder links (`site/src/sample/people.ts`).
   Decide whether to publish them before step 5 or hide them.
 - Look over the live site once in all three languages, and try a wrong

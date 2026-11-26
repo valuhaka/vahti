@@ -2108,7 +2108,6 @@ h2 .count {
 .parties-table thead th { white-space: normal; }
 /* The party name wraps, so the three seat counts stay in view on a phone. */
 .parties-table td.party-name { white-space: normal; }
-.parties-tables section h2 { margin-top: 32px; }
 .seat-figures { margin-bottom: 32px; }
 .seat-figures h2 { margin-top: 0; }
 .seat-sources { font-size: 0.85rem; }
@@ -2128,6 +2127,33 @@ h2 .count {
 .seat-figure .council rect:not(.block-bg) { stroke: var(--page); stroke-width: 0.4; }
 .seat-figure .leader { stroke: var(--muted); stroke-width: 0.7; }
 .seat-figure .leader-dot { fill: var(--muted); }
+/* The Parties page's hall links to the Eduskunta page as a whole. */
+.seat-figure.hall.linked a { display: block; }
+.seat-figure.hall.linked a:hover .seat,
+.seat-figure.hall.linked a:focus .seat { stroke: var(--page); stroke-width: 0.8; opacity: 0.85; }
+/* A county with a page links to it from its area and its block. */
+.seat-figure a:hover .county.has-page,
+.seat-figure a:focus .county.has-page { fill: var(--rule-strong); }
+.seat-figure .county.selected,
+.seat-figure a:hover .county.selected { fill: var(--link); stroke: var(--page); }
+/* --- Hyvinvointialueet: the map alone, then a county's map and council --- */
+.county-map-page .seat-figure.counties svg { max-width: 560px; }
+.county-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: 24px 48px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.county-overview h2 { margin-top: 0; }
+.seat-figure.council-seats svg { max-width: 420px; }
+.seat-figure.council-seats .seat { stroke: none; }
+.seat-figure.council-seats a:hover .seat,
+.seat-figure.council-seats a:focus .seat { stroke: var(--text); stroke-width: 2; }
+@media (max-width: 640px) {
+  .county-overview { grid-template-columns: minmax(0, 1fr); }
+  .county-overview .county-map { max-width: 220px; }
+}
 .seat-legend {
   list-style: none;
   margin: 12px 0 0;

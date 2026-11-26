@@ -6,6 +6,8 @@ import { layout, levelPath, meetingPath, regionPath } from './layout.ts';
 import { voteRows as voteRows_, voteTable } from './vote.ts';
 import { peek } from './card-table.ts';
 import type { Interest } from '../interest.ts';
+import type { CountyMapFile, FigureSeat } from '../seat-figures.ts';
+import { councilFigure, countyFigure, seatLegend } from './seat-figures.ts';
 
 /** How many votes a level or region page lists: the most interesting ones. */
 export const MAX_VOTES = 200;
@@ -18,6 +20,13 @@ export interface HomeData {
   regions: readonly Region[];
   /** Each vote's interestingness by vote id (src/interest.ts); missing scores count as 0. */
   interest?: ReadonlyMap<number, Interest>;
+  /**
+   * The county map and each county council's councillors by organisation
+   * slug (src/seat-figures.ts). With the map, the Hyvinvointialueet page is
+   * the map and the region drop-down only, and a county's page shows the
+   * map with the county picked out and its council.
+   */
+  counties?: { map: CountyMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]> };
 }
 
 function statusLabel(status: string | null, locale: Locale): string {
@@ -50,7 +59,13 @@ interface Choice {
  * option's value is a page URL, and src/client/region-select.ts goes there
  * on change. Without JavaScript the same choices are listed as plain links.
  */
-function regionSelect(regions: readonly Region[], level: Level, current: string | null, locale: Locale): SafeHtml {
+function regionSelect(
+  regions: readonly Region[],
+  level: Level,
+  current: string | null,
+  locale: Locale,
+  allLabel: string = getDictionary(locale).levels[level].all,
+): SafeHtml {
   const t = getDictionary(locale);
   const inLevel = regions.filter((r) => levelOf(r.kind) === level);
   const choices: Choice[] = inLevel.map((r) => ({
@@ -59,7 +74,7 @@ function regionSelect(regions: readonly Region[], level: Level, current: string 
     selected: current === r.slug || (current === null && inLevel.length === 1),
   }));
   if (inLevel.length > 1) {
-    choices.unshift({ href: levelPath(locale, level), label: t.levels[level].all, selected: current === null });
+    choices.unshift({ href: levelPath(locale, level), label: allLabel, selected: current === null });
   }
   return html`<div class="region-select">
 <label for="region">${t.region.label}</label>
@@ -145,11 +160,68 @@ export const REST_FILE = 'votes-rest.html';
  */
 export function renderVoteRest(locale: Locale, data: HomeData, scope: Scope): string | null {
   const { ranked, voteRows, organisation } = pageRows(data, scope);
-  if (!data.overview || ranked.length <= MAX_VOTES) return null;
+  if (!data.overview || ranked.length <= MAX_VOTES || isMapPage(data, scope)) return null;
   return voteRows_(ranked.slice(MAX_VOTES), locale, { organisation, interest: data.interest ?? new Map(), all: voteRows }).__html;
 }
 
+/** The Hyvinvointialueet page when the county map is there: the map and the drop-down, nothing else. */
+function isMapPage(data: HomeData, scope: Scope): boolean {
+  return scope.kind === 'level' && scope.level === 'county' && data.counties !== undefined;
+}
+
+/**
+ * Under a county's heading: the map of the counties with this one picked
+ * out (each county linking to its page), and the county's council, a square
+ * per councillor, with its colour key.
+ */
+function countyOverview(data: HomeData, region: Region, locale: Locale): SafeHtml {
+  const t = getDictionary(locale).seats;
+  const { map, councils } = data.counties!;
+  const pages = new Set(data.regions.filter((r) => levelOf(r.kind) === 'county').map((r) => r.slug));
+  const seats = councils.get(region.slug) ?? [];
+  return html`<section class="county-overview" aria-labelledby="council-heading">
+<div class="county-map">${countyFigure(map, councils, locale, { blocks: false, selected: region.slug, pages })}</div>
+<div class="county-council">
+<h2 id="council-heading">${t.council} ${seats.length > 0 && html`<span class="muted count">${formatNumber(seats.length, locale)}</span>`}</h2>
+${
+  seats.length > 0
+    ? html`${councilFigure(seats, locale, `${t.council}: ${localisedName(region, locale)}`)}
+${seatLegend(seats, locale)}`
+    : html`<p class="muted">${t.councilEmpty}</p>`
+}
+</div>
+</section>`;
+}
+
+/** The Hyvinvointialueet page with the map: its heading, the drop-down, and the map of the councils. */
+function renderCountyMapPage(locale: Locale, data: HomeData): string {
+  const t = getDictionary(locale);
+  const { map, councils } = data.counties!;
+  const regions = data.regions.filter((r) => levelOf(r.kind) === 'county');
+  const pages = new Set(regions.map((r) => r.slug));
+  const title = t.levels.county.name;
+  const body = html`<section class="page-head" aria-labelledby="hero-heading">
+<div class="page-head-text">
+<h1 id="hero-heading">${title}</h1>
+</div>
+${regions.length > 0 && regionSelect(data.regions, 'county', null, locale, t.levels.county.choose)}
+</section>
+${regions.length === 0 && html`<p class="notice">${t.levels.empty}</p>`}
+<section class="county-map-page" aria-label="${t.seats.countyTitle}">
+${countyFigure(map, councils, locale, { pages })}
+</section>`;
+  return layout({
+    locale,
+    title,
+    body,
+    scripts: regions.length > 0 ? ['region-select'] : [],
+    section: 'county',
+    pathFor: (l) => levelPath(l, 'county'),
+  });
+}
+
 export function renderHome(locale: Locale, data: HomeData, scope: Scope): string {
+  if (isMapPage(data, scope)) return renderCountyMapPage(locale, data);
   const t = getDictionary(locale);
   const { level, levelRegions, meetingRows, voteRows, ranked, organisation } = pageRows(data, scope);
   const emptyLevel = scope.kind === 'level' && levelRegions.length === 0;
@@ -176,7 +248,16 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
   const levelName = level && t.levels[level].name;
   const title = scope.kind === 'region' ? localisedName(scope.region, locale) : (levelName ?? '');
   const picker =
-    hasPicker && level !== null && regionSelect(data.regions, level, scope.kind === 'region' ? scope.region.slug : null, locale);
+    hasPicker &&
+    level !== null &&
+    regionSelect(
+      data.regions,
+      level,
+      scope.kind === 'region' ? scope.region.slug : null,
+      locale,
+      level === 'county' && data.counties ? t.levels.county.choose : t.levels[level].all,
+    );
+  const overview = scope.kind === 'region' && level === 'county' && data.counties && countyOverview(data, scope.region, locale);
 
   const body = html`<section class="page-head" aria-labelledby="hero-heading">
 <div class="page-head-text">
@@ -185,6 +266,7 @@ ${emptyLevel && html`<p class="notice">${t.levels.empty}</p>\n`}${data.overview 
 </div>
 ${picker}
 </section>
+${overview}
 ${
   !emptyLevel &&
   html`<section id="votes" aria-labelledby="votes-heading">

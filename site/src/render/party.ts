@@ -5,11 +5,11 @@
  */
 import type { Choice } from '../db/index.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
-import { cohesion, isParliamentaryGroup, memberCount, seatCount, type PartyData, type PartyGroup } from '../parties.ts';
+import { cohesion, isParliamentaryGroup, seatCount, type PartyData, type PartyGroup } from '../parties.ts';
 import { LEVELS } from '../levels.ts';
 import { html, type SafeHtml } from './html.ts';
 import { peek } from './card-table.ts';
-import { layout, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
+import { layout, levelPath, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
 import { partyAbbreviationShown, partyName } from './person.ts';
 import { countyFigure, parliamentFigure, seatLegend } from './seat-figures.ts';
 import type { CountyMapFile, FigureSeat } from '../seat-figures.ts';
@@ -262,10 +262,6 @@ ${seats.map((n) => html`<td class="num" data-sort="${n}">${n === 0 ? html`<span 
 </div>`;
 }
 
-/**
- * Every party in one sortable table; Eduskunta groups that are not parties
- * (parties.ts PARLIAMENTARY_GROUPS) in a second one below it.
- */
 /** What the seat figures above the parties table are drawn from (src/seat-figures.ts). */
 export interface SeatFigures {
   /** Eduskunta's seats in seat-number order; null without the seating file. */
@@ -273,6 +269,8 @@ export interface SeatFigures {
   /** County councillors by organisation slug. */
   councils: ReadonlyMap<string, readonly FigureSeat[]>;
   map: CountyMapFile | null;
+  /** Organisation slugs that have a region page, for the map's links. */
+  pages?: ReadonlySet<string>;
 }
 
 /**
@@ -290,7 +288,7 @@ ${
   hall &&
   html`<section class="seat-figures" aria-labelledby="hall-heading">
 <h2 id="hall-heading">${t.parliamentTitle}</h2>
-${parliamentFigure(hall, locale)}
+${parliamentFigure(hall, locale, levelPath(locale, 'parliament'))}
 ${seatLegend(hall, locale)}
 </section>`
 }
@@ -298,7 +296,7 @@ ${
   councillors.length > 0 &&
   html`<section class="seat-figures counties" aria-labelledby="counties-heading">
 <h2 id="counties-heading">${t.countyTitle}</h2>
-${countyFigure(figures.map!, figures.councils, locale)}
+${countyFigure(figures.map!, figures.councils, locale, { pages: figures.pages })}
 ${seatLegend(councillors, locale)}
 ${missing && html`<p class="muted seat-sources">${t.countyEmpty}</p>`}
 </section>`
@@ -315,23 +313,15 @@ export function renderParties(
   logo: (slug: string) => string | null = () => null,
 ): string {
   const q = getDictionary(locale).party;
-  const parties = all.filter((p) => !isParliamentaryGroup(p.party));
-  const groups = all.filter((p) => isParliamentaryGroup(p.party) && (p.votes.length > 0 || memberCount(p) > 0));
+  // Parties and Eduskunta's other groups (parties.ts PARLIAMENTARY_GROUPS) in one table, ordered by seats.
+  const rows = all;
   // Figures first in the source, so a narrow screen shows them above the
-  // tables; a wide one puts them in the right-hand column (style.css).
+  // table; a wide one puts them in the right-hand column (style.css).
   const body = html`<h1>${q.indexTitle}</h1>
 <div class="parties-layout">
 ${figures && seatFigures(figures, locale)}
 <div class="parties-tables">
-${parties.length === 0 ? html`<p class="muted">${q.indexEmpty}</p>` : partiesTable(parties, locale, logo)}
-${
-  groups.length > 0 &&
-  html`<section aria-labelledby="groups-heading">
-<h2 id="groups-heading">${q.groupsTitle}</h2>
-<p class="muted">${q.groupsIntro}</p>
-${partiesTable(groups, locale, logo)}
-</section>`
-}
+${rows.length === 0 ? html`<p class="muted">${q.indexEmpty}</p>` : partiesTable(rows, locale, logo)}
 </div>
 </div>`;
   return layout({
