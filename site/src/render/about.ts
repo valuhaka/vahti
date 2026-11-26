@@ -122,6 +122,7 @@ export function renderAbout(locale: Locale, data: AboutData): string {
   const a = t.about;
   const fileLink = html`<a href="${REPOSITORY}/blob/master/${SOURCES_FILE}" rel="external"><code>${SOURCES_FILE}</code></a>`;
   const [before, after] = a.tableNote.split('{file}');
+  const [introBefore, introAfter] = a.intro.split('{link}');
   const entries: TocEntry[] = [
     { id: 'author', label: a.authorHeading },
     {
@@ -142,7 +143,7 @@ export function renderAbout(locale: Locale, data: AboutData): string {
 ${toc(entries, a.contents)}
 <article class="about-body">
 <h1>${a.title}</h1>
-<p class="lead">${a.intro}</p>
+<p class="lead">${introBefore}<a href="https://howtheyvote.eu" rel="external">HowTheyVote.eu</a>${introAfter ?? ''}</p>
 <section id="author" class="prose" aria-labelledby="author-heading">
 <h2 id="author-heading">${a.authorHeading}</h2>
 <div class="author">
