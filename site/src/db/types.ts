@@ -244,3 +244,16 @@ export interface PersonBallot {
   source_url: string;
   source_page: number | null;
 }
+
+/** How far back one body's meetings go: one row per organisation and body kind. */
+export interface CoverageSpan {
+  organisation_slug: string;
+  /** organisation.kind: 'parliament' | 'county' | 'municipality'. */
+  kind: string;
+  /** body.kind: 'council', 'plenary', 'board' (regional boards), ... */
+  body_kind: string;
+  /** First and last meeting, YYYY-MM-DD. */
+  first: string;
+  last: string;
+  meetings: number;
+}

@@ -15,11 +15,12 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgendaItem, Party, Person, VoteBallot, VoteSummary } from '../src/db/index.ts';
+import type { AgendaItem, CoverageSpan, Party, Person, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import {
   getOverview,
   listAgendaItemsByMeeting,
   listBallotsByMeeting,
+  listCoverage,
   listMeetings,
   listParties,
   listPeople,
@@ -34,6 +35,7 @@ import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
+import { computeCoverage } from '../src/coverage.ts';
 import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
@@ -79,6 +81,8 @@ interface SiteData extends HomeData {
   people: Person[];
   /** Party rows (pipeline/people.py). */
   parties: Party[];
+  /** First and last meeting per organisation and body kind, for the About page's timeline. */
+  coverage: CoverageSpan[];
 }
 
 /** VAHTI_REQUIRE_DATA=1 (or true): a build for publishing, which must have data. */
@@ -101,6 +105,7 @@ async function loadData(): Promise<SiteData> {
       ballots: new Map(),
       people: [],
       parties: [],
+      coverage: [],
     };
   }
   try {
@@ -135,7 +140,8 @@ async function loadData(): Promise<SiteData> {
     for (const p of parties) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`party slug "${p.slug}" cannot be a URL segment`);
     }
-    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties };
+    const coverage = await listCoverage(db);
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties, coverage };
   } finally {
     await db.close();
   }
@@ -242,8 +248,21 @@ export async function build(): Promise<void> {
   // The About page's sources table: the registry as it is in this checkout.
   const meetingCounts = new Map<string, number>();
   for (const m of data.meetings) meetingCounts.set(m.organisation_slug, (meetingCounts.get(m.organisation_slug) ?? 0) + 1);
+  const counties = loadCountySources(join(SITE, '..'));
+  // The coverage timeline: 21 wellbeing counties as listed in the registry, and
+  // a county whose every source is off has data only up to its last meeting.
+  const countyOrgs = new Set(counties?.map((c) => c.org) ?? []);
+  const collectedOrgs = new Set(counties?.filter((c) => c.status === 'collected').map((c) => c.org) ?? []);
+  const coverage = data.overview
+    ? computeCoverage(data.coverage, {
+        asOf: process.env.VAHTI_AS_OF ?? new Date().toISOString().slice(0, 10),
+        expected: { parliament: 1, ...(countyOrgs.size > 0 ? { county: countyOrgs.size } : {}) },
+        stopped: new Set([...countyOrgs].filter((org) => !collectedOrgs.has(org))),
+      })
+    : null;
   const about = {
-    counties: loadCountySources(join(SITE, '..')),
+    counties,
+    coverage,
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
     dumps,

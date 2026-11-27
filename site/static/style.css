@@ -761,6 +761,77 @@ main > .about-layout {
   font-size: 0.9em;
 }
 
+/* The About page's coverage timeline (src/render/coverage.ts): a wide and a narrow drawing. */
+.coverage {
+  margin: 16px 0 8px;
+}
+
+.coverage-chart {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.coverage-chart.cov-narrow {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .coverage-chart.cov-wide {
+    display: none;
+  }
+
+  .coverage-chart.cov-narrow {
+    display: block;
+  }
+}
+
+.cov-label,
+.cov-election text {
+  paint-order: stroke;
+  stroke: var(--page);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.cov-label {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.cov-count,
+.cov-axis,
+.cov-election text {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cov-bar {
+  stroke: var(--text);
+  stroke-width: 4;
+}
+
+.cov-bar.partial {
+  stroke-dasharray: 6 4;
+}
+
+.cov-year {
+  stroke: var(--rule);
+}
+
+.cov-axis-line {
+  stroke: var(--rule-strong);
+}
+
+.cov-election line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
 /* Meeting and vote counts under a heading, on one quiet line. */
 .figures {
   display: flex;
