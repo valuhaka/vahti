@@ -446,29 +446,54 @@ def reference_roster(db: Connection, body_id: int, held_on: str) -> list[RosterE
     deputies from the election results (pipeline/elections.py), and anyone
     seen voting in it before (seats derived from ballots), so step 3 can
     name the person behind each ballot instead of leaving it to name
-    matching. Sorted by family name. Empty when nobody is known yet."""
+    matching. Sorted by family name. Empty when nobody is known yet.
+
+    A board (aluehallitus) is elected by its council from among the
+    councillors and their deputies, so a board's roster also holds the
+    council's members on the day: the board's own seats are only known once
+    its ballots have been linked. A board seat outranks a council one."""
+    kind = db.execute("SELECT kind FROM body WHERE id = ?", (body_id,)).fetchone()
+    bodies = [body_id]
+    if kind and kind[0] == "board":
+        bodies += [
+            r[0]
+            for r in db.execute(
+                "SELECT c.id FROM body c JOIN body b ON b.organisation_id = c.organisation_id"
+                " WHERE b.id = ? AND c.kind = 'council'",
+                (body_id,),
+            )
+        ]
+    marks = ", ".join("?" for _ in bodies)
     rows = db.execute(
         "SELECT p.id, p.uuid, p.family_name, p.given_names, p.calling_name, p.display_name,"
-        " pa.abbreviation_fi, pa.slug, ms.role FROM membership ms"
+        " pa.abbreviation_fi, pa.slug, ms.role, b.id FROM membership ms"
         " JOIN body b ON b.organisation_id = ms.organisation_id AND b.name_fi = ms.body_fi"
         " JOIN person p ON p.id = ms.person_id"
         " LEFT JOIN party pa ON pa.id = COALESCE(ms.party_id, p.party_id)"
-        " WHERE b.id = ? AND (ms.starts_on IS NULL OR ms.starts_on <= ?)"
+        f" WHERE b.id IN ({marks}) AND (ms.starts_on IS NULL OR ms.starts_on <= ?)"
         " AND (ms.ends_on IS NULL OR ms.ends_on >= ?)"
         " ORDER BY p.sort_key, p.id",
-        (body_id, held_on, held_on),
+        (*bodies, held_on, held_on),
     ).fetchall()
     rank = {"chair": 0, "vice_chair": 1, "member": 2, "deputy": 3}
     best: dict[int, RosterEntry] = {}
-    for pid, uid, family, given, calling, display, abbr, slug, role in rows:
+    own: set[int] = set()  # people with a seat in the body itself
+    for pid, uid, family, given, calling, display, abbr, slug, role, seat_body in rows:
         first = given or (display[: -len(family)].strip() if display.endswith(family) else "")
         name = f"{family}, {first}".strip(", ") if first else family
         if calling and given and calling not in given.split():
             name += f" ({calling})"
         entry = RosterEntry(uid, pid, name, (abbr or slug or "").lower() or None, role)
         held = best.get(pid)
-        if held is None or rank.get(role, 2) < rank.get(held.role, 2):
+        mine = seat_body == body_id
+        if (
+            held is None
+            or (mine and pid not in own)
+            or ((mine or pid not in own) and rank.get(role, 2) < rank.get(held.role, 2))
+        ):
             best[pid] = entry
+        if mine:
+            own.add(pid)
     return list(best.values())
 
 

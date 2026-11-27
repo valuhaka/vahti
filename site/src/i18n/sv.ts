@@ -78,7 +78,7 @@ export const sv: Dictionary = {
     parliament:
       'Omröstningarna i riksdagens plenum hämtas som de är från riksdagens öppna data (avoindata.eduskunta.fi). Resultaten, de namngivna rösterna och uppgifterna om ledamöterna är publicerade av riksdagen.',
     councils:
-      'Välfärdsområdesfullmäktige publicerar sina föredragningslistor och protokoll i egna publiceringssystem, till exempel CloudNC, Dynasty och Tweb. Vahti hämtar nya möten och protokoll därifrån varje natt.',
+      'Välfärdsområdesfullmäktige och välfärdsområdesstyrelserna publicerar sina föredragningslistor och protokoll i egna publiceringssystem, till exempel CloudNC, Dynasty och Tweb. Vahti hämtar nya möten och protokoll därifrån varje natt. Fullmäktige drar upp de stora linjerna och sammanträder några gånger om året, styrelsen bereder och verkställer fullmäktiges beslut och sammanträder varannan vecka. Vid varje omröstning står det vilket organ som röstade.',
     elections:
       'Protokollen anger sällan en ledamots parti, så fullmäktigeledamöternas partier kommer från justitieministeriets resultat i välfärdsområdesvalet 2025.',
     extractionHeading: 'Hur omröstningarna plockas ut',
@@ -91,6 +91,7 @@ export const sv: Dictionary = {
       'Vahti följer webbplatsernas robots.txt och anger i varje begäran vem som hämtar och hur man når den som ansvarar. Om en webbplats förbjuder hämtning samlas dess uppgifter inte in.',
     countiesHeading: 'Välfärdsområdenas källor',
     county: 'Välfärdsområde',
+    body: 'Organ',
     platform: 'System',
     source: 'Källa',
     since: 'Från',

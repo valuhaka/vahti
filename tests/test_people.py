@@ -641,6 +641,44 @@ def test_mp_on_a_county_council_is_one_person(tmp_path):
     index.close()
 
 
+def test_board_roster_offers_the_councillors(tmp_path):
+    """A board's voters are councillors: before its own ballots are linked
+    the board's reference roster is the council's, and the board seat wins
+    once it is known."""
+    index = council_index(tmp_path, [("2025-10-20", [("Virtanen Matti", None, "yes")])])
+    db = index.db
+    _councillors(
+        index,
+        [
+            result_line("08", "R", "12", "Matti Juhani", "Virtanen", "KOK", "1"),
+            result_line("08", "R", "40", "Liisa", "Korhonen", "SDP", "1"),
+        ],
+    )
+    people.update(db)
+    board_src = load_sources()["pirha-aluehallitus"]
+    assert board_src.body_kind == "board"
+    board = index.body_id(board_src)
+    names = {r.name: r for r in people.reference_roster(db, board, "2025-11-03")}
+    assert set(names) == {"Korhonen, Liisa", "Virtanen, Matti Juhani"}
+    assert names["Korhonen, Liisa"].party == "sdp"
+
+    # Once Korhonen has voted in the board, her board seat is the one offered.
+    korhonen = names["Korhonen, Liisa"].person_id
+    db.execute(
+        "INSERT INTO membership (person_id, organisation_id, organisation_kind, organisation_fi,"
+        " body_fi, role, starts_on, source) SELECT ?, organisation_id, 'county', 'Pirha',"
+        " name_fi, 'chair', '2025-10-01', 'manual' FROM body WHERE id = ?",
+        (korhonen, board),
+    )
+    names = {r.name: r for r in people.reference_roster(db, board, "2025-11-03")}
+    assert names["Korhonen, Liisa"].role == "chair"
+    # The council's own roster is unchanged by the board.
+    council = db.execute("SELECT body_id FROM meeting LIMIT 1").fetchone()[0]
+    council_names = {r.name: r for r in people.reference_roster(db, council, "2025-11-03")}
+    assert council_names["Korhonen, Liisa"].role == "member"
+    index.close()
+
+
 def test_vote_extraction_names_the_person_from_the_members_list(tmp_path):
     import json
 

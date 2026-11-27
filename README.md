@@ -34,6 +34,7 @@ The sources:
 | `pirha-aluevaltuusto` | Pirkanmaan hyvinvointialue, aluevaltuusto | CloudNC documents, then step 2 |
 | `luvn-aluevaltuusto` | Länsi-Uudenmaan hyvinvointialue (LUVN), aluevaltuusto | Dynasty 10 documents, then step 2 |
 | `<county>-aluevaltuusto` | The other wellbeing-county councils (`make sources`) | CloudNC or Dynasty 10 documents; five on Tweb or M-Files sites are listed but not collected yet |
+| `<county>-aluehallitus` | Each wellbeing county's regional board, which meets every two to three weeks | The same site as the county's council |
 | `eduskunta-taysistunto` | Eduskunta, plenary sessions | Votes imported directly from the open data API |
 
 ## Quick start

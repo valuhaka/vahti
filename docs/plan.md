@@ -503,6 +503,45 @@ from a Finnish home or office network (`make smoke counties`).
 Next: run the Tweb councils from a local machine and save real pages into
 `tests/fixtures/tweb/`; M-Files adapter for Etelä-Karjala.
 
+### Regional boards (aluehallitus), 27 November 2026
+
+The councils meet about ten times a year; the regional board (aluehallitus)
+meets every two to three weeks and votes more often. Every county's board
+is now a row beside its council (`<county>-aluehallitus`, `body_kind:
+board`), on the same site and from the same date, and off where the council
+is off for the same reason (the five Tweb sites' robots.txt, and M-Files
+for Etelä-Karjala). No adapter changed: the board is one more body on the
+council's CloudNC or Dynasty site. Body ids were read from each site's
+list of bodies.
+
+Checked on the live sites (26 November 2026): about 930 board meetings are
+listed across the 15 sites, 20 to 30 a year per county (some sites keep
+only 2024 on). In the eight newest minutes of each board about 45% of the
+meetings had a vote, in the same wording the council minutes use (named
+ballots in most; Kainuu's electronic votes give only the counts, as its
+council's do). Estimated cost: about 130 MB in the database for the
+backfill and 45 MB a year after (free plan: 500 MB), about 150 more site
+files, and about 75,000 requests (5 hours with `--jobs 4`).
+
+- **People.** The board is elected from the council's members and
+  deputies, so `people.reference_roster` offers the council's members for
+  a board vote until the board's own seats are known from its ballots, and
+  names link within the county as before; a board member's party comes
+  from the 2025 election like a councillor's. Board seats are derived from
+  ballots (`source = 'ballots'`).
+- **Site.** Every list of votes or meetings names the body that voted
+  (Aluevaltuusto / Aluehallitus; Välfärdsområdesfullmäktige /
+  Välfärdsområdesstyrelsen; Regional council / Regional board); the party
+  page's votes add the county under the body; a councillor's seat line
+  reads "Pirkanmaan aluehallitus". A party's members and their figures
+  (votes, attendance, with the majority) stay those of the council, so
+  they compare like with like; a member who also sits on the board gets
+  "(aluehallitus)" after the name. The council figure on a county's page
+  leaves board seats out. The About page's sources table has a row per
+  body, and the open data's votes and meetings have `body_kind`.
+- **Committees (lautakunnat)** are not collected: 5 to 15 per county, few
+  votes, and many members who were not elected, so no party.
+
 ## Deployment: Cloudflare and Supabase (in review)
 
 The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).

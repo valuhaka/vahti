@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { renderAbout } from '../src/render/about.ts';
+import { renderAbout, sourceKey } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { loadCountySources, parseCountySources } from '../src/sources.ts';
@@ -82,17 +82,36 @@ describe('sources', () => {
     );
   });
 
-  it('reads all 21 counties from the repository', () => {
+  it('reads all 21 counties, council and board, from the repository', () => {
     const rows = loadCountySources(REPO);
     assert.ok(rows);
-    assert.equal(rows.length, 21);
+    assert.equal(rows.length, 42);
+    assert.equal(new Set(rows.map((r) => r.org)).size, 21);
+    assert.deepEqual([...new Set(rows.map((r) => r.body_fi))].sort(), ['Aluehallitus', 'Aluevaltuusto']);
     assert.ok(readFileSync(`${REPO}pipeline/config/sources.yaml`, 'utf8').includes(rows[0]!.id));
   });
 
   it('tabulates them on the About page', () => {
-    const counties = parseCountySources(yaml, (p) => p !== 'mfiles');
-    const page = renderAbout('fi', { counties, meetings: new Map([['a', 7]]), regions: new Set(['a']) });
-    assert.match(page, /<td><a href="\/a\/">A:n hyvinvointialue<\/a><\/td>/);
+    const board = `  - id: a-aluehallitus
+    org: a
+    org_name_fi: A:n hyvinvointialue
+    org_kind: county
+    platform: cloudnc
+    base_url: https://a.cloudnc.fi/
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_path: /fi-FI/Toimielimet/Aluehallitus
+`;
+    const counties = parseCountySources(yaml.replace('  - id: b-aluevaltuusto', `${board}  - id: b-aluevaltuusto`), (p) => p !== 'mfiles');
+    const meetings = new Map([
+      [sourceKey('a', 'Aluevaltuusto'), 7],
+      [sourceKey('a', 'Aluehallitus'), 23],
+    ]);
+    const page = renderAbout('fi', { counties, meetings, regions: new Set(['a']) });
+    assert.match(page, /<td><a href="\/a\/">A:n hyvinvointialue<\/a><\/td>\n<td>Aluevaltuusto<\/td>/);
+    assert.match(page, /<td><a href="\/a\/">A:n hyvinvointialue<\/a><\/td>\n<td>Aluehallitus<\/td>/);
+    assert.match(page, /<td class="num" data-sort="23">23<\/td>/);
+    assert.match(renderAbout('en', { counties, meetings, regions: new Set(['a']) }), /<td>Regional board<\/td>/);
     assert.match(page, /<a href="https:\/\/b\.tweb\.fi:8443" rel="external">b\.tweb\.fi:8443<\/a>/);
     assert.match(page, /<td class="num" data-sort="7">7<\/td>/);
     assert.match(page, /Sivusto kieltää haun \(robots\.txt\)/);

@@ -31,7 +31,7 @@ import { writeDumps, type Manifest } from '../src/dumps.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
-import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
+import { AUTHOR_THUMBNAIL, renderAbout, sourceKey } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
 import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.ts';
@@ -241,7 +241,10 @@ export async function build(): Promise<void> {
 
   // The About page's sources table: the registry as it is in this checkout.
   const meetingCounts = new Map<string, number>();
-  for (const m of data.meetings) meetingCounts.set(m.organisation_slug, (meetingCounts.get(m.organisation_slug) ?? 0) + 1);
+  for (const m of data.meetings) {
+    const key = sourceKey(m.organisation_slug, m.body_fi);
+    meetingCounts.set(key, (meetingCounts.get(key) ?? 0) + 1);
+  }
   const about = {
     counties: loadCountySources(join(SITE, '..')),
     meetings: data.overview ? meetingCounts : null,

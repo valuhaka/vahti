@@ -24,6 +24,7 @@ const meeting: MeetingSummary = {
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
   body_sv: 'Välfärdsområdesfullmäktige',
+  body_kind: 'council',
   source_url: 'https://example.org/meeting/17',
   listed_status: 'minutes',
   items: 1,

@@ -112,23 +112,32 @@ const COUNTY_PLACE_EN: Record<string, string> = {
   lapha: 'Lapland',
 };
 
+/** The county bodies councilName names, and how: Finnish ending, Swedish ending (after "välfärdsområde"), English. */
+const COUNTY_BODIES: Record<string, { fi: string; sv: string; en: string }> = {
+  Aluevaltuusto: { fi: 'aluevaltuusto', sv: 'sfullmäktige', en: 'County Council' },
+  Aluehallitus: { fi: 'aluehallitus', sv: 'sstyrelse', en: 'County Board' },
+};
+
 /**
- * A county council seat in a few words: "Satakunnan aluevaltuusto",
- * "Satakunta välfärdsområdesfullmäktige", "Satakunta County Council".
- * Null for any other seat, or when the names do not have the usual form.
+ * A county council or board seat in a few words: "Satakunnan aluevaltuusto",
+ * "Satakunta välfärdsområdesfullmäktige", "Satakunta County Council";
+ * "Satakunnan aluehallitus", "Satakunta välfärdsområdesstyrelse",
+ * "Satakunta County Board". Null for any other seat, or when the names do
+ * not have the usual form.
  */
 export function councilName(
   seat: Pick<PersonSeat, 'organisation_kind' | 'organisation_slug' | 'organisation_fi' | 'organisation_sv' | 'body_fi'>,
   locale: Locale,
 ): string | null {
-  if (seat.organisation_kind !== 'county' || seat.body_fi !== 'Aluevaltuusto') return null;
+  const body = COUNTY_BODIES[seat.body_fi];
+  if (seat.organisation_kind !== 'county' || !body) return null;
   const fi = seat.organisation_fi.endsWith(' hyvinvointialue')
-    ? `${seat.organisation_fi.slice(0, -' hyvinvointialue'.length)} aluevaltuusto`
+    ? `${seat.organisation_fi.slice(0, -' hyvinvointialue'.length)} ${body.fi}`
     : null;
-  if (locale === 'sv' && seat.organisation_sv?.endsWith(' välfärdsområde')) return `${seat.organisation_sv}sfullmäktige`;
+  if (locale === 'sv' && seat.organisation_sv?.endsWith(' välfärdsområde')) return `${seat.organisation_sv}${body.sv}`;
   if (locale === 'en') {
     const place = seat.organisation_slug ? COUNTY_PLACE_EN[seat.organisation_slug] : undefined;
-    if (place) return `${place} County Council`;
+    if (place) return `${place} ${body.en}`;
   }
   return fi;
 }

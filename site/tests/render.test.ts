@@ -26,6 +26,7 @@ const vote: VoteSummary = {
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
   body_sv: 'Välfärdsområdesfullmäktige',
+  body_kind: 'council',
   section_no: '104',
   item_title: 'Investoinnit',
   seq: 1,
@@ -127,6 +128,7 @@ const meeting: MeetingSummary = {
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
   body_sv: 'Välfärdsområdesfullmäktige',
+  body_kind: 'council',
   source_url: 'https://example.org/meeting/7',
   listed_status: 'minutes_unchecked',
   items: 2,
@@ -416,6 +418,7 @@ describe('levels', () => {
       organisation_sv: 'Riksdagen',
       body_fi: 'Täysistunto',
       body_sv: 'Plenum',
+      body_kind: 'plenary',
       section_no: '3.2',
       item_title: 'Pääluokka 26 Sisäministeriön hallinnonala',
       question: '26.01.50, mietintö / 5',
@@ -561,23 +564,23 @@ describe('representative page', () => {
     seats: [
       {
         organisation_slug: 'eduskunta', organisation_kind: 'parliament', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen',
-        body_fi: 'Eduskunta', body_sv: 'Riksdagen', role: 'member', title: null,
+        body_fi: 'Eduskunta', body_sv: 'Riksdagen', body_kind: null, role: 'member', title: null,
         constituency_fi: 'Pirkanmaan vaalipiiri', constituency_sv: 'Birkalands valkrets', party: kok,
         starts_on: '2019-04-17', ends_on: null, source: 'eduskunta',
       },
       {
         organisation_slug: 'eduskunta', organisation_kind: 'parliament', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen',
-        body_fi: 'Valtiovarainvaliokunta', body_sv: null, role: 'vice_chair', title: 'varapuheenjohtaja',
+        body_fi: 'Valtiovarainvaliokunta', body_sv: null, body_kind: null, role: 'vice_chair', title: 'varapuheenjohtaja',
         constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2023-05-05', ends_on: null, source: 'eduskunta',
       },
       {
         organisation_slug: null, organisation_kind: 'government', organisation_fi: 'Valtioneuvosto', organisation_sv: 'Statsrådet',
-        body_fi: 'Liikenne- ja viestintäministeri', body_sv: null, role: 'minister', title: 'Esimerkin hallitus',
+        body_fi: 'Liikenne- ja viestintäministeri', body_sv: null, body_kind: null, role: 'minister', title: 'Esimerkin hallitus',
         constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2020-01-01', ends_on: '2020-12-31', source: 'eduskunta',
       },
       {
         organisation_slug: 'pirha', organisation_kind: 'county', organisation_fi: 'Pirkanmaan hyvinvointialue', organisation_sv: null,
-        body_fi: 'Aluevaltuusto', body_sv: null, role: 'member', title: null,
+        body_fi: 'Aluevaltuusto', body_sv: null, body_kind: 'council', role: 'member', title: null,
         constituency_fi: null, constituency_sv: null, party: kok, starts_on: '2025-06-10', ends_on: null, source: 'ballots',
       },
     ],
@@ -617,6 +620,7 @@ describe('representative page', () => {
     organisation_slug: 'eduskunta',
     body_fi: 'Täysistunto',
     body_sv: 'Plenum',
+    body_kind: 'plenary',
     section_no: '4',
     question: 'Talousarvio <2026>',
     yes_means: 'Valiokunnan mietintö',
@@ -735,7 +739,7 @@ describe('representative page', () => {
 
   describe('party pages', () => {
     const sd: Party = { ...kok, slug: 'sd', name_fi: 'Suomen Sosialidemokraattinen Puolue', name_sv: 'Finlands Socialdemokratiska Parti', name_en: 'Social Democratic Party', abbreviation_fi: 'SDP', abbreviation_sv: 'SDP' };
-    const eduskuntaVote: VoteSummary = { ...vote, id: 2, meeting_id: 5, organisation_slug: 'eduskunta', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen', body_fi: 'Täysistunto', body_sv: 'Plenum', held_on: '2025-11-04' };
+    const eduskuntaVote: VoteSummary = { ...vote, id: 2, meeting_id: 5, organisation_slug: 'eduskunta', organisation_fi: 'Eduskunta', organisation_sv: 'Riksdagen', body_fi: 'Täysistunto', body_sv: 'Plenum', body_kind: 'plenary', held_on: '2025-11-04' };
     const councilVote: VoteSummary = { ...vote, id: 3, agenda_item_id: 2, held_on: '2025-11-03' };
     const votes = [eduskuntaVote, councilVote];
     const raw: VoteBallot[] = [

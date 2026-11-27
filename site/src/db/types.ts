@@ -31,6 +31,8 @@ export interface VoteSummary {
   organisation_sv: string | null;
   body_fi: string;
   body_sv: string | null;
+  /** body.kind: 'council' | 'board' | 'committee' | 'plenary'. */
+  body_kind: string;
   section_no: string | null;
   item_title: string | null;
   /** Order of the vote within its item, from 1. */
@@ -83,6 +85,8 @@ export interface MeetingSummary {
   organisation_sv: string | null;
   body_fi: string;
   body_sv: string | null;
+  /** body.kind: 'council' | 'board' | 'committee' | 'plenary'. */
+  body_kind: string;
   source_url: string;
   /** 'minutes' | 'minutes_unchecked' | 'agenda' as listed on the publisher's site. */
   listed_status: string | null;
@@ -160,6 +164,8 @@ export interface PersonSeat {
   organisation_sv: string | null;
   body_fi: string;
   body_sv: string | null;
+  /** body.kind when Vahti collects the body ('council', 'board', ...), else null. */
+  body_kind: string | null;
   role: string;
   /** The role as the source names it, e.g. a minister's portfolio or a government's name. */
   title: string | null;
@@ -229,6 +235,7 @@ export interface PersonBallot {
   organisation_slug: string;
   body_fi: string;
   body_sv: string | null;
+  body_kind: string;
   section_no: string | null;
   question: string;
   yes_means: string | null;
