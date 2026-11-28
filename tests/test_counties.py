@@ -46,7 +46,27 @@ def test_registry_has_every_county_council():
         assert s.org_name_sv, org
         assert s.since is not None and s.since.isoformat() == "2022-03-01", org
     ids = list(sources)
-    assert all(sid.endswith("-aluevaltuusto") for sid in ids if sources[sid].org in COUNTIES)
+    assert all(
+        sid.endswith(("-aluevaltuusto", "-aluehallitus"))
+        for sid in ids
+        if sources[sid].org in COUNTIES
+    )
+
+
+def test_registry_has_every_county_board_beside_its_council():
+    """Each county's board (aluehallitus) is on the council's site, collected
+    from the same date, and off where the council is off, for the same reason."""
+    sources = load_sources()
+    for org in COUNTIES:
+        council, board = sources[f"{org}-aluevaltuusto"], sources[f"{org}-aluehallitus"]
+        assert board.body_kind == "board" and board.body_name_fi == "Aluehallitus", org
+        assert board.body_name_sv == "Välfärdsområdesstyrelsen", org
+        for field in ("org_name_fi", "org_name_sv", "org_kind", "platform", "base_url", "since"):
+            assert getattr(board, field) == getattr(council, field), (org, field)
+        assert board.enabled == council.enabled, org
+        assert board.note == council.note, org
+        if board.enabled:
+            assert board.body_path and board.body_path != council.body_path, org
 
 
 def test_disabled_sources_are_not_collected(capsys):
@@ -55,12 +75,9 @@ def test_disabled_sources_are_not_collected(capsys):
     sources = load_sources()
     disabled = [sid for sid, s in sources.items() if not s.enabled]
     assert set(disabled) == {
-        "eksote-aluevaltuusto",
-        "varha-aluevaltuusto",
-        "paijatha-aluevaltuusto",
-        "kymenhva-aluevaltuusto",
-        "hyvaep-aluevaltuusto",
-        "lapha-aluevaltuusto",
+        f"{org}-{body}"
+        for org in ("eksote", "varha", "paijatha", "kymenhva", "hyvaep", "lapha")
+        for body in ("aluevaltuusto", "aluehallitus")
     }
     with pytest.raises(SystemExit):
         backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])
@@ -162,7 +179,7 @@ def test_smoke_selects_counties_by_default():
     sources = load_sources()
     ids = smoke.select(sources, [], "county")
     assert "eduskunta-taysistunto" not in ids
-    assert len(ids) == len(COUNTIES)
+    assert len(ids) == 2 * len(COUNTIES)  # each county's council and board
 
 
 def test_smoke_main_exit_status(capsys):

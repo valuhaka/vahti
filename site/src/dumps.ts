@@ -151,6 +151,7 @@ export function dumpTables(data: DumpData): Table[] {
         ['held_on', 'text', 'meeting date, YYYY-MM-DD'],
         ['organisation', 'text', 'organisations.slug'],
         ['body_fi', 'text', 'the body that voted, in Finnish'],
+        ['body_kind', 'text', 'council (valtuusto), board (hallitus), committee or plenary'],
         ['section_no', 'text', 'agenda item (§) number'],
         ['item_title', 'text', 'agenda item title'],
         ['seq', 'integer', 'order of the vote within its item, from 1'],
@@ -175,7 +176,7 @@ export function dumpTables(data: DumpData): Table[] {
       ],
       rows: data.votes.map((v) => [
         v.id, v.meeting_id, v.agenda_item_id, v.held_on, v.organisation_slug, v.body_fi,
-        v.section_no, v.item_title, v.seq, v.question, v.yes_means, v.no_means, v.stated_yes,
+        v.body_kind, v.section_no, v.item_title, v.seq, v.question, v.yes_means, v.no_means, v.stated_yes,
         v.stated_no, v.stated_blank, v.stated_absent, v.ballots, v.tally.yes, v.tally.no,
         v.tally.blank, v.tally.absent, v.outcome, v.status, v.problems.join('; '), v.extracted_by,
         v.source_url, v.source_page,
@@ -190,11 +191,12 @@ export function dumpTables(data: DumpData): Table[] {
         ['organisation', 'text', 'organisations.slug'],
         ['body_fi', 'text', 'the body, in Finnish'],
         ['body_sv', 'text', 'the body, in Swedish'],
+        ['body_kind', 'text', 'council (valtuusto), board (hallitus), committee or plenary'],
         ['listed_status', 'text', 'minutes, minutes_unchecked or agenda, as the publisher lists it'],
         ['source_url', 'text', 'the meeting on the publisher\'s site'],
       ],
       rows: data.meetings.map((m) => [
-        m.id, m.held_on, m.organisation_slug, m.body_fi, m.body_sv, m.listed_status, m.source_url,
+        m.id, m.held_on, m.organisation_slug, m.body_fi, m.body_sv, m.body_kind, m.listed_status, m.source_url,
       ]), // prettier-ignore
     },
     {

@@ -16,8 +16,11 @@ export interface CountySource {
   org: string;
   name_fi: string;
   name_sv: string | null;
+  /** The body: 'Aluevaltuusto' (council) or 'Aluehallitus' (board). */
+  body_fi: string;
+  body_sv: string | null;
   platform: string;
-  /** The council's page on its publishing system. */
+  /** The body's page on its publishing system. */
   url: string;
   /** Earliest meeting date collected, YYYY-MM-DD. */
   since: string | null;
@@ -42,6 +45,8 @@ interface RawSource {
   org_name_fi?: unknown;
   org_name_sv?: unknown;
   org_kind?: unknown;
+  body_name_fi?: unknown;
+  body_name_sv?: unknown;
   platform?: unknown;
   base_url?: unknown;
   body_path?: unknown;
@@ -92,6 +97,8 @@ export function parseCountySources(yamlText: string, hasAdapter: (platform: stri
       org,
       name_fi: name,
       name_sv: text(raw.org_name_sv),
+      body_fi: text(raw.body_name_fi) ?? 'Aluevaltuusto',
+      body_sv: text(raw.body_name_sv),
       platform: text(raw.platform) ?? '',
       url: base.replace(/\/+$/, '') + (path.startsWith('/') ? path : path ? `/${path}` : ''),
       since: day(raw.since),

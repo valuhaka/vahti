@@ -82,7 +82,7 @@ export const fi = {
     parliament:
       'Eduskunnan täysistuntojen äänestykset tuodaan eduskunnan avoimen datan rajapinnasta (avoindata.eduskunta.fi) sellaisinaan. Tulokset, nimetyt äänet ja kansanedustajien tiedot ovat eduskunnan julkaisemia.',
     councils:
-      'Aluevaltuustot julkaisevat esityslistansa ja pöytäkirjansa omissa julkaisujärjestelmissään, kuten CloudNC:ssä, Dynastyssa ja Twebissä. Vahti hakee niistä uudet kokoukset ja pöytäkirjat joka yö.',
+      'Aluevaltuustot ja aluehallitukset julkaisevat esityslistansa ja pöytäkirjansa omissa julkaisujärjestelmissään, kuten CloudNC:ssä, Dynastyssa ja Twebissä. Vahti hakee niistä uudet kokoukset ja pöytäkirjat joka yö. Aluevaltuusto päättää suurista linjoista ja kokoontuu muutaman kerran vuodessa, aluehallitus valmistelee ja panee täytäntöön valtuuston päätökset ja kokoontuu parin viikon välein. Jokaisessa äänestyksessä näkyy, kumpi toimielin äänesti.',
     elections:
       'Pöytäkirjoissa valtuutetun puoluetta ei yleensä mainita, joten aluevaltuutettujen puolueet tulevat oikeusministeriön julkaisemista vuoden 2025 aluevaalien tuloksista.',
     extractionHeading: 'Miten äänestykset poimitaan',
@@ -107,6 +107,7 @@ export const fi = {
     },
     countiesHeading: 'Hyvinvointialueiden lähteet',
     county: 'Hyvinvointialue',
+    body: 'Toimielin',
     platform: 'Järjestelmä',
     source: 'Lähde',
     since: 'Alkaen',

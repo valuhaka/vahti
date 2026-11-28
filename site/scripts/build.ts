@@ -32,7 +32,7 @@ import { writeDumps, type Manifest } from '../src/dumps.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
-import { AUTHOR_THUMBNAIL, renderAbout } from '../src/render/about.ts';
+import { AUTHOR_THUMBNAIL, renderAbout, sourceKey } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
 import { computeCoverage } from '../src/coverage.ts';

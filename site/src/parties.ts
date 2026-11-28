@@ -143,6 +143,7 @@ export function personBallots(
       organisation_slug: v.organisation_slug,
       body_fi: v.body_fi,
       body_sv: v.body_sv,
+      body_kind: v.body_kind,
       section_no: v.section_no,
       question: v.question,
       yes_means: v.yes_means,
@@ -182,8 +183,10 @@ export interface PartyMember {
   roles: string[];
   constituency_fi: string | null;
   constituency_sv: string | null;
-  /** Their ballots for the party in this organisation: all, present, and present where the party had a majority, with it. */
+  /** Their ballots for the party in this organisation's council (or Eduskunta): all, present, and present where the party had a majority, with it. */
   ballots?: MemberBallots;
+  /** The other bodies they sit on in this organisation, e.g. the regional board (aluehallitus). */
+  bodies?: { name_fi: string; name_sv: string | null }[];
 }
 
 /** A member's ballots for the party in one organisation. */
@@ -256,10 +259,20 @@ export function formerParties(person: Pick<Person, 'party' | 'parties'>): Former
 
 const MAIN_BODIES = new Set(['Eduskunta', 'Täysistunto']);
 
+/**
+ * Whether a body is the organisation's main one: Eduskunta's plenary or a
+ * council (valtuusto), not a board (hallitus) or committee. A body Vahti does
+ * not collect (kind unknown) counts as main outside Eduskunta.
+ */
+export function isMainBody(row: { body_fi: string; body_kind?: string | null }, organisationKind?: string): boolean {
+  if (organisationKind === 'parliament') return MAIN_BODIES.has(row.body_fi);
+  return !row.body_kind || row.body_kind === 'council' || row.body_kind === 'plenary';
+}
+
 /** A seat that makes someone part of a party's group: a current seat in Eduskunta or a council. */
 function groupSeat(seat: PersonSeat): boolean {
   if (seat.ends_on !== null || levelOf(seat.organisation_kind) === null) return false;
-  return seat.organisation_kind !== 'parliament' || MAIN_BODIES.has(seat.body_fi);
+  return isMainBody(seat, seat.organisation_kind);
 }
 
 /**
@@ -338,6 +351,13 @@ export function partyPages(
       }
       if (seat.role !== 'member' && !m.roles.includes(seat.role)) m.roles.push(seat.role);
       linked.add(`${seat.organisation_slug ?? ''}\u0000${person.id}`);
+      // Other current seats in the same organisation: the regional board and the like.
+      for (const other of person.seats) {
+        if (other.ends_on !== null || other.organisation_slug !== seat.organisation_slug || isMainBody(other, other.organisation_kind)) continue;
+        if (seat.organisation_kind === 'parliament') continue;
+        m.bodies ??= [];
+        if (!m.bodies.some((b) => b.name_fi === other.body_fi)) m.bodies.push({ name_fi: other.body_fi, name_sv: other.body_sv });
+      }
     }
   }
 
@@ -353,9 +373,11 @@ export function partyPages(
     }
   }
 
-  // Members known only from ballots: the latest vote of each organisation.
+  // Members known only from ballots: the latest council vote of each
+  // organisation (a board's voters are a few of the council's).
   const latest = new Map<string, VoteSummary>();
   for (const v of votes) {
+    if (!isMainBody(v)) continue;
     const cur = latest.get(v.organisation_slug);
     if (!cur || v.held_on > cur.held_on || (v.held_on === cur.held_on && v.id > cur.id)) latest.set(v.organisation_slug, v);
   }
@@ -375,13 +397,15 @@ export function partyPages(
     g.members.push({ name: b.name, slug: b.person_slug, roles: [], constituency_fi: null, constituency_sv: null });
   }
 
-  // Each member's ballots for the party in the organisation: by person when linked, else by name as printed.
+  // Each member's ballots for the party in the organisation's council: by
+  // person when linked, else by name as printed. Board votes are left out, so
+  // the figures compare like with like across the council's members.
   const tally = new Map<string, MemberBallots>();
   const memberKey = (org: string, party: string, who: string) => `${org}\u0000${party}\u0000${who}`;
   for (const b of ballots) {
     if (!b.party_row) continue;
     const vote = voteById.get(b.vote_id);
-    if (!vote) continue;
+    if (!vote || !isMainBody(vote)) continue;
     const key = memberKey(vote.organisation_slug, b.party_row.slug, b.person_slug ?? b.name);
     let t = tally.get(key);
     if (!t) tally.set(key, (t = { votes: 0, present: 0, withMajorityOf: 0, withMajority: 0 }));

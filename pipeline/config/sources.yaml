@@ -25,7 +25,10 @@
 # regions by it.
 #
 # Wellbeing services counties (hyvinvointialueet): all 21 councils
-# (aluevaltuusto), in the official order. Helsinki is not a wellbeing county
+# (aluevaltuusto), in the official order, each followed by its regional
+# board (aluehallitus, body_kind: board) on the same site. The board meets
+# every two to three weeks and votes more often than the council; it is
+# collected from the same date, and off where the council is off. Helsinki is not a wellbeing county
 # (the city council runs its health and social services) and HUS's council
 # is appointed by its members, not elected, so neither is listed here; the
 # city council would be a municipality row. Platforms and URLs were checked
@@ -48,6 +51,19 @@ sources:
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
     since: 2022-03-01
 
+  - id: itauusimaa-aluehallitus
+    org: itauusimaa
+    org_name_fi: Itä-Uudenmaan hyvinvointialue
+    org_name_sv: Östra Nylands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://itauusimaa.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
+    since: 2022-03-01
+
   # Keski-Uusimaa (Keusote). CloudNC.
   - id: keusote-aluevaltuusto
     org: keusote
@@ -60,6 +76,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2022-03-01
+
+  - id: keusote-aluehallitus
+    org: keusote
+    org_name_fi: Keski-Uudenmaan hyvinvointialue
+    org_name_sv: Mellersta Nylands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://keuh.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
     since: 2022-03-01
 
   # Länsi-Uudenmaan hyvinvointialue (LUVN). Dynasty 10 site; body id 3 is the
@@ -78,6 +107,19 @@ sources:
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
     since: 2022-03-01
 
+  - id: luvn-aluehallitus
+    org: luvn
+    org_name_fi: Länsi-Uudenmaan hyvinvointialue
+    org_name_sv: Västra Nylands välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://luhva-d10julk.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=4
+    since: 2022-03-01
+
   # Vantaa ja Kerava (Vakehyva). CloudNC.
   - id: vakehyva-aluevaltuusto
     org: vakehyva
@@ -90,6 +132,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2022-03-01
+
+  - id: vakehyva-aluehallitus
+    org: vakehyva
+    org_name_fi: Vantaan ja Keravan hyvinvointialue
+    org_name_sv: Vanda och Kervo välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://vakehyva.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
     since: 2022-03-01
 
   # Varsinais-Suomi (Varha). Tweb on Triplan's cloud; the body is found by
@@ -111,6 +166,20 @@ sources:
     enabled: false
     note: robots.txt on varha-julkaisu.triplancloud.fi disallows the Tweb pages
 
+  - id: varha-aluehallitus
+    org: varha
+    org_name_fi: Varsinais-Suomen hyvinvointialue
+    org_name_sv: Egentliga Finlands välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://varha-julkaisu.triplancloud.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    since: 2022-03-01
+    enabled: false
+    note: robots.txt on varha-julkaisu.triplancloud.fi disallows the Tweb pages
+
   # Satakunta. CloudNC.
   - id: satasote-aluevaltuusto
     org: satasote
@@ -123,6 +192,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2022-03-01
+
+  - id: satasote-aluehallitus
+    org: satasote
+    org_name_fi: Satakunnan hyvinvointialue
+    org_name_sv: Satakunta välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://sata.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
     since: 2022-03-01
 
   # Kanta-Häme (Oma Häme). Dynasty 10, body id 9.
@@ -139,6 +221,19 @@ sources:
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=9
     since: 2022-03-01
 
+  - id: omahame-aluehallitus
+    org: omahame
+    org_name_fi: Kanta-Hämeen hyvinvointialue
+    org_name_sv: Egentliga Tavastlands välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://kantahameenhva.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=6
+    since: 2022-03-01
+
   # Pirkanmaa (Pirha). CloudNC.
   - id: pirha-aluevaltuusto
     org: pirha
@@ -151,6 +246,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2022-03-01
+
+  - id: pirha-aluehallitus
+    org: pirha
+    org_name_fi: Pirkanmaan hyvinvointialue
+    org_name_sv: Birkalands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://pirha.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
     since: 2022-03-01
 
   # Päijät-Häme. Tweb at phhyky-julkaisu.tweb.fi (the old Päijät-Hämeen
@@ -175,6 +283,20 @@ sources:
     enabled: false
     note: robots.txt on phhyky-julkaisu.tweb.fi disallows every crawler
 
+  - id: paijatha-aluehallitus
+    org: paijatha
+    org_name_fi: Päijät-Hämeen hyvinvointialue
+    org_name_sv: Päijänne-Tavastlands välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://phhyky-julkaisu.tweb.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    since: 2022-03-01
+    enabled: false
+    note: robots.txt on phhyky-julkaisu.tweb.fi disallows every crawler
+
   # Kymenlaakso. Tweb, self-hosted on port 8443.
   # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
   # the collect step is refused. Re-enable if the county allows VahtiBot.
@@ -188,6 +310,20 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
+    since: 2022-03-01
+    enabled: false
+    note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
+
+  - id: kymenhva-aluehallitus
+    org: kymenhva
+    org_name_fi: Kymenlaakson hyvinvointialue
+    org_name_sv: Kymmenedalens välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://julkaisut.kymenhva.fi:8443
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
     since: 2022-03-01
     enabled: false
     note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
@@ -209,6 +345,20 @@ sources:
     enabled: false
     note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
 
+  - id: eksote-aluehallitus
+    org: eksote
+    org_name_fi: Etelä-Karjalan hyvinvointialue
+    org_name_sv: Södra Karelens välfärdsområde
+    org_kind: county
+    platform: mfiles
+    base_url: https://mfiles.ekhva.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    since: 2022-03-01
+    enabled: false
+    note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
+
   # Etelä-Savo (Eloisa). Dynasty 10, body id 3.
   - id: eloisa-aluevaltuusto
     org: eloisa
@@ -223,6 +373,19 @@ sources:
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=3
     since: 2022-03-01
 
+  - id: eloisa-aluehallitus
+    org: eloisa
+    org_name_fi: Etelä-Savon hyvinvointialue
+    org_name_sv: Södra Savolax välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://etela-savonhva.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
+    since: 2022-03-01
+
   # Pohjois-Savo. Dynasty 10, body id 1.
   - id: pshva-aluevaltuusto
     org: pshva
@@ -235,6 +398,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
+    since: 2022-03-01
+
+  - id: pshva-aluehallitus
+    org: pshva
+    org_name_fi: Pohjois-Savon hyvinvointialue
+    org_name_sv: Norra Savolax välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://pshva.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=4
     since: 2022-03-01
 
   # Pohjois-Karjala (Siun sote). Dynasty 10 under /VateJulk/, body id 550.
@@ -253,6 +429,19 @@ sources:
     body_path: /VateJulk/cgi/DREQUEST.PHP?page=meetings&id=550
     since: 2022-03-01
 
+  - id: siunsote-aluehallitus
+    org: siunsote
+    org_name_fi: Pohjois-Karjalan hyvinvointialue
+    org_name_sv: Norra Karelens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://dynastyjulkaisu.pohjoiskarjala.net
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /VateJulk/cgi/DREQUEST.PHP?page=meetings&id=551
+    since: 2022-03-01
+
   # Keski-Suomi (Hyvaks). Dynasty 10, body id 7.
   - id: hyvaks-aluevaltuusto
     org: hyvaks
@@ -265,6 +454,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=7
+    since: 2022-03-01
+
+  - id: hyvaks-aluehallitus
+    org: hyvaks
+    org_name_fi: Keski-Suomen hyvinvointialue
+    org_name_sv: Mellersta Finlands välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://hyvaks-d10julk.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
     since: 2022-03-01
 
   # Etelä-Pohjanmaa. Tweb.
@@ -284,6 +486,20 @@ sources:
     enabled: false
     note: robots.txt on hyvaep-julkaisu.tweb.fi disallows every crawler
 
+  - id: hyvaep-aluehallitus
+    org: hyvaep
+    org_name_fi: Etelä-Pohjanmaan hyvinvointialue
+    org_name_sv: Södra Österbottens välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://hyvaep-julkaisu.tweb.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    since: 2022-03-01
+    enabled: false
+    note: robots.txt on hyvaep-julkaisu.tweb.fi disallows every crawler
+
   # Pohjanmaa (Österbottens välfärdsområde). Dynasty 10, body id 11 on the
   # Finnish site; the Swedish documents are on ovph-d10julk-swe.oncloudos.com.
   - id: pohjanmaa-aluevaltuusto
@@ -297,6 +513,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=11
+    since: 2022-03-01
+
+  - id: pohjanmaa-aluehallitus
+    org: pohjanmaa
+    org_name_fi: Pohjanmaan hyvinvointialue
+    org_name_sv: Österbottens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://ovph-d10julk.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=852
     since: 2022-03-01
 
   # Keski-Pohjanmaa (Soite). Dynasty 10; the body is listed as "Keski-Pohjanmaan
@@ -314,6 +543,19 @@ sources:
     body_path: /cgi/DREQUEST.PHP?page=meetings&id=9314
     since: 2022-03-01
 
+  - id: soite-aluehallitus
+    org: soite
+    org_name_fi: Keski-Pohjanmaan hyvinvointialue
+    org_name_sv: Mellersta Österbottens välfärdsområde
+    org_kind: county
+    platform: dynasty
+    base_url: https://kpshp-hva.oncloudos.com
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /cgi/DREQUEST.PHP?page=meetings&id=9315
+    since: 2022-03-01
+
   # Pohjois-Pohjanmaa (Pohde). CloudNC.
   - id: pohde-aluevaltuusto
     org: pohde
@@ -326,6 +568,19 @@ sources:
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
+    since: 2022-03-01
+
+  - id: pohde-aluehallitus
+    org: pohde
+    org_name_fi: Pohjois-Pohjanmaan hyvinvointialue
+    org_name_sv: Norra Österbottens välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://pohde.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
     since: 2022-03-01
 
   # Kainuu. CloudNC.
@@ -342,6 +597,19 @@ sources:
     body_path: /fi-FI/Toimielimet/Aluevaltuusto
     since: 2022-03-01
 
+  - id: kainuu-aluehallitus
+    org: kainuu
+    org_name_fi: Kainuun hyvinvointialue
+    org_name_sv: Kajanalands välfärdsområde
+    org_kind: county
+    platform: cloudnc
+    base_url: https://kainuunhyvinvointialue.cloudnc.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
+    body_path: /fi-FI/Toimielimet/Aluehallitus
+    since: 2022-03-01
+
   # Lappi (Lapha). Tweb on Triplan's cloud from 2026; earlier minutes are on
   # lapha-julkaisu.tweb.fi.
   # robots.txt disallows the Tweb pages for VahtiBot (seen November 2026), so
@@ -356,6 +624,20 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
+    since: 2022-03-01
+    enabled: false
+    note: robots.txt on lapinhva-julkaisu.triplancloud.fi disallows the Tweb pages
+
+  - id: lapha-aluehallitus
+    org: lapha
+    org_name_fi: Lapin hyvinvointialue
+    org_name_sv: Lapplands välfärdsområde
+    org_kind: county
+    platform: tweb
+    base_url: https://lapinhva-julkaisu.triplancloud.fi
+    body_name_fi: Aluehallitus
+    body_name_sv: Välfärdsområdesstyrelsen
+    body_kind: board
     since: 2022-03-01
     enabled: false
     note: robots.txt on lapinhva-julkaisu.triplancloud.fi disallows the Tweb pages

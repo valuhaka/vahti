@@ -9,7 +9,7 @@ import { REPOSITORY, aboutPath, layout, regionPath } from './layout.ts';
 export interface AboutData {
   /** The wellbeing-county rows of sources.yaml; null when the file was not found. */
   counties: readonly CountySource[] | null;
-  /** Meetings stored per organisation slug; null when no database was reachable. */
+  /** Meetings stored per source (sourceKey: organisation slug and body); null when no database was reachable. */
   meetings: ReadonlyMap<string, number> | null;
   /** Organisation slugs that have a region page. */
   regions: ReadonlySet<string>;
@@ -62,6 +62,11 @@ function statusText(status: SourceStatus, locale: Locale): string {
   return { collected: t.collected, robots: t.robots, unsupported: t.unsupported, disabled: t.disabled }[status];
 }
 
+/** The key of AboutData.meetings: a county's slug and the body's Finnish name. */
+export function sourceKey(org: string, body_fi: string): string {
+  return `${org}\u0000${body_fi}`;
+}
+
 function sourcesTable(data: AboutData, counties: readonly CountySource[], locale: Locale): SafeHtml {
   const t = getDictionary(locale).about;
   return html`<div class="scroll">
@@ -69,6 +74,7 @@ function sourcesTable(data: AboutData, counties: readonly CountySource[], locale
 <thead>
 <tr>
 <th scope="col" data-type="text">${t.county}</th>
+<th scope="col" data-type="text">${t.body}</th>
 <th scope="col" data-type="text">${t.platform}</th>
 <th scope="col" data-type="text">${t.source}</th>
 <th scope="col" data-type="text">${t.since}</th>
@@ -78,9 +84,10 @@ ${data.meetings && html`<th scope="col" class="num" data-type="number">${t.meeti
 <tbody>
 ${counties.map((c) => {
   const name = localisedName({ name_fi: c.name_fi, name_sv: c.name_sv }, locale);
-  const count = data.meetings?.get(c.org) ?? 0;
+  const count = data.meetings?.get(sourceKey(c.org, c.body_fi)) ?? 0;
   return html`<tr${c.status === 'collected' ? '' : raw(' class="off"')}>
 <td>${data.regions.has(c.org) ? html`<a href="${regionPath(locale, c.org)}">${name}</a>` : name}</td>
+<td>${localisedName({ name_fi: c.body_fi, name_sv: c.body_sv }, locale)}</td>
 <td>${PLATFORM_NAMES[c.platform] ?? c.platform}</td>
 <td><a href="${c.url}" rel="external">${host(c.url)}</a></td>
 <td data-sort="${c.since ?? ''}">${c.since ? formatDate(c.since, locale) : ''}</td>

@@ -22,6 +22,7 @@ export function getDictionary(locale: string | undefined): Dictionary {
 const BODY_NAMES_EN: Record<string, string> = {
   Täysistunto: 'Plenary session',
   Aluevaltuusto: 'Regional council',
+  Aluehallitus: 'Regional board',
   Kunnanvaltuusto: 'Municipal council',
   Kaupunginvaltuusto: 'City council',
 };

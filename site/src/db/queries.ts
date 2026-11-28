@@ -76,6 +76,7 @@ const MEETING_COLUMNS = `m.id,
             o.name_sv AS organisation_sv,
             b.name_fi AS body_fi,
             b.name_sv AS body_sv,
+            b.kind AS body_kind,
             m.source_url,
             m.listed_status`;
 
@@ -311,6 +312,7 @@ export async function listVotes(db: SqlClient): Promise<VoteSummary[]> {
             o.name_sv AS organisation_sv,
             b.name_fi AS body_fi,
             b.name_sv AS body_sv,
+            b.kind AS body_kind,
             ai.section_no,
             ai.title AS item_title,
             v.seq,
@@ -482,10 +484,11 @@ export async function listPeople(db: SqlClient): Promise<Person[]> {
   }
   for (const r of await db.all<Omit<PersonSeat, 'party'> & { person_id: number; party_id: number | null }>(
     `SELECT ms.person_id, o.slug AS organisation_slug, ms.organisation_kind, ms.organisation_fi,
-            ms.organisation_sv, ms.body_fi, ms.body_sv, ms.role, ms.title, ms.constituency_fi,
+            ms.organisation_sv, ms.body_fi, ms.body_sv, b.kind AS body_kind, ms.role, ms.title, ms.constituency_fi,
             ms.constituency_sv, ms.party_id, ms.starts_on, ms.ends_on, ms.source
        FROM membership ms
-       LEFT JOIN organisation o ON o.id = ms.organisation_id`,
+       LEFT JOIN organisation o ON o.id = ms.organisation_id
+       LEFT JOIN body b ON b.organisation_id = ms.organisation_id AND b.name_fi = ms.body_fi`,
   )) {
     const { person_id, party_id, ...seat } = r;
     people.get(Number(person_id))?.seats.push({ ...seat, party: party(party_id) });

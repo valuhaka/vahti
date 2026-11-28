@@ -79,7 +79,7 @@ export const en: Dictionary = {
     parliament:
       'Plenary votes in Parliament are imported as they are from Parliament\'s open data API (avoindata.eduskunta.fi). The results, the named votes and the details of MPs are as Parliament publishes them.',
     councils:
-      'County councils publish their agendas and minutes on their own publishing systems, such as CloudNC, Dynasty and Tweb. Vahti fetches new meetings and minutes from them every night.',
+      'County councils and county boards publish their agendas and minutes on their own publishing systems, such as CloudNC, Dynasty and Tweb. Vahti fetches new meetings and minutes from them every night. The council (aluevaltuusto) sets the broad lines and meets a few times a year; the board (aluehallitus) prepares and carries out the council\'s decisions and meets every couple of weeks. Every vote says which of the two voted.',
     elections:
       'Minutes seldom give a councillor\'s party, so county councillors\' parties come from the Ministry of Justice\'s results of the 2025 county elections.',
     extractionHeading: 'How votes are extracted',
@@ -104,6 +104,7 @@ export const en: Dictionary = {
     },
     countiesHeading: 'Wellbeing county sources',
     county: 'Wellbeing county',
+    body: 'Body',
     platform: 'System',
     source: 'Source',
     since: 'From',

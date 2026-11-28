@@ -57,7 +57,9 @@ function membersSection(data: PartyData, locale: Locale): SafeHtml {
     return g.members.map((m) => {
       const b = m.ballots;
       return html`<tr>
-<td data-sort="${familyFirst(m.name)}">${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}</td>
+<td data-sort="${familyFirst(m.name)}">${m.slug ? html`<a href="${personPath(locale, m.slug)}">${m.name}</a>` : m.name}${
+      m.bodies && m.bodies.length > 0 && html` <span class="muted member-bodies">(${m.bodies.map((b) => localisedName(b, locale).toLowerCase()).join(', ')})</span>`
+    }</td>
 <td data-sort="${level ? LEVELS.indexOf(level) : 9}">${levelName}</td>
 <td>${g.organisation_slug ? html`<a href="${regionPath(locale, g.organisation_slug)}">${org}</a>` : org}</td>
 <td class="num" data-sort="${b?.votes ?? 0}">${b ? formatNumber(b.votes, locale) : '–'}</td>
@@ -127,6 +129,8 @@ function votesSection(data: PartyData, locale: Locale): SafeHtml {
   const p = t.person;
   const q = t.party;
   const bodies = [...new Set(data.votes.map((v) => bodyName(v.vote, locale)))];
+  // The county or municipality under the body, once the votes come from more than one.
+  const organisations = new Set(data.votes.filter((v) => v.vote.organisation_slug !== 'eduskunta').map((v) => v.vote.organisation_slug));
   // An item voted on more than once (Eduskunta often) gets "Vote N" after its title.
   const perItem = new Map<number, number>();
   for (const { vote } of data.votes) perItem.set(vote.agenda_item_id, (perItem.get(vote.agenda_item_id) ?? 0) + 1);
@@ -135,7 +139,11 @@ function votesSection(data: PartyData, locale: Locale): SafeHtml {
     const label = (perItem.get(vote.agenda_item_id) ?? 0) > 1 ? `${voteLabel(vote)} · ${t.meeting.vote} ${vote.seq}` : voteLabel(vote);
     return html`<tr data-body="${body}" data-choice="${majority ?? ''}" data-against="${dissent > 0 ? '1' : '0'}" data-text="${label.toLowerCase()}">
 <td class="nowrap meta" data-sort="${vote.held_on}">${formatDate(vote.held_on, locale)}</td>
-<td class="meta">${body}</td>
+<td class="meta">${body}${
+      organisations.size > 1 &&
+      vote.organisation_slug !== 'eduskunta' &&
+      html`<span class="vote-org">${localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale)}</span>`
+    }</td>
 <td class="vote-name"><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${label}</a></td>
 ${CHOICES.map((c) => html`<td class="num count" data-label="${t.votes[c]}" data-sort="${counts[c]}">${majority === c ? html`<strong>${formatNumber(counts[c], locale)}</strong>` : formatNumber(counts[c], locale)}</td>`)}
 <td class="outcome" data-label="${p.outcome}">${outcomeText(vote, locale) ?? '–'}</td>

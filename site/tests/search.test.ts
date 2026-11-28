@@ -17,6 +17,7 @@ const vote: VoteSummary = {
   organisation_sv: 'Birkalands välfärdsområde',
   body_fi: 'Aluevaltuusto',
   body_sv: 'Välfärdsområdesfullmäktige',
+  body_kind: 'council',
   section_no: '104',
   item_title: 'Talousarvio 2026',
   seq: 1,

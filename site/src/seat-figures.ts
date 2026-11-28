@@ -142,6 +142,8 @@ export function councilSeats(people: readonly Person[], book: PartyBook): Map<st
   for (const person of people) {
     for (const seat of person.seats) {
       if (seat.organisation_kind !== 'county' || !seat.organisation_slug || seat.ends_on !== null || seat.role === 'deputy') continue;
+      // The council only: a seat on the regional board (aluehallitus) is not a council seat.
+      if (seat.body_kind && seat.body_kind !== 'council') continue;
       let council = found.get(seat.organisation_slug);
       if (!council) found.set(seat.organisation_slug, (council = { election: new Map(), other: new Map() }));
       const party = seat.party ?? person.party;

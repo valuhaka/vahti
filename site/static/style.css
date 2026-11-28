@@ -1166,7 +1166,8 @@ table td.count {
 }
 
 .vote-table .vote-seq,
-.vote-table .vote-org {
+.vote-table .vote-org,
+.party-votes .vote-org {
   display: block;
   color: var(--muted);
   font-size: 15px;
