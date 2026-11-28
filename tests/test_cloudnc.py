@@ -410,6 +410,26 @@ def test_item_links_ignore_fragments():
     ]
 
 
+def test_item_links_skip_other_language_versions():
+    # Itä-Uusimaa's item pages link their Swedish version, which 404s when
+    # the item was never translated: it failed the whole meeting.
+    from pipeline.adapters.cloudnc import parse_item_links
+
+    page = (
+        "https://itauusimaa.cloudnc.fi/fi-FI/Toimielimet/Aluehallitus/Kokous_8102026/"
+        "Kokouksen_laillisuus_ja_paatosvaltaisuus(31536)"
+    )
+    html = (
+        '<a href="../../../../sv-FI">Svenska</a>'
+        '<a href="../../../../sv-FI/content/31535/13216">På svenska</a>'
+        '<a href="/fi-FI/content/31538/13216">§ 2 Pöytäkirjan tarkastus</a>'
+    )
+    refs = parse_item_links(html, page)
+    assert [r.source_url for r in refs] == [
+        "https://itauusimaa.cloudnc.fi/fi-FI/content/31538/13216"
+    ]
+
+
 def test_robots_error_names_the_rule():
     site = FakeSite()
     with make_client(site) as client, pytest.raises(RobotsDisallowed) as err:

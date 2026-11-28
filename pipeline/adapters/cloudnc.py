@@ -40,6 +40,7 @@ DOWNLOAD_HREF = re.compile(r"/download/", re.IGNORECASE)
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
 SLUG_DIGITS = re.compile(r"/Kokous_(\d{2,4})(\d{4})/?$", re.IGNORECASE)
 SECTION_RE = re.compile(r"§\s*(\d+[a-z]?)", re.IGNORECASE)
+LOCALE_SEGMENT = re.compile(r"^/([a-z]{2}-[A-Z]{2})/")
 
 
 def _text(node) -> str:
@@ -123,14 +124,24 @@ def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
 
 
 def parse_item_links(html: str, page_url: str) -> list[DocumentRef]:
-    """Agenda-item (§) links on a meeting or item page, in page order."""
+    """Agenda-item (§) links on a meeting or item page, in page order.
+
+    Only links in the page's own language count. A bilingual site's item page
+    links its other language version ("På svenska" to /sv-FI/content/...),
+    which is a translation of the same §, and often 404s when the item was
+    never translated.
+    """
     tree = HTMLParser(html)
     refs: dict[str, DocumentRef] = {}
+    page_locale = LOCALE_SEGMENT.match(urlsplit(page_url).path)
     for a in tree.css("a[href]"):
         # "#ContentStart" and "#<earlier handling>" anchors point into the same
         # page; without the fragment they are the same item, fetched once.
         url = urldefrag(urljoin(page_url, a.attributes.get("href") or "")).url
-        if not ITEM_HREF.search(urlsplit(url).path):
+        path = urlsplit(url).path
+        if not ITEM_HREF.search(path):
+            continue
+        if page_locale and not path.startswith(page_locale.group(0)):
             continue
         label = _text(a)
         sec = SECTION_RE.search(label)
