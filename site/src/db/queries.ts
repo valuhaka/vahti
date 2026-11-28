@@ -8,6 +8,7 @@ import type { SqlClient } from './client.ts';
 import type {
   AgendaItem,
   Choice,
+  CoverageSpan,
   MeetingSummary,
   Overview,
   Party,
@@ -129,6 +130,28 @@ export async function listMeetings(db: SqlClient): Promise<MeetingSummary[]> {
       ORDER BY m.held_on DESC, m.id DESC`,
   );
   return rows.map(toMeeting);
+}
+
+/**
+ * The first and last meeting of each organisation's bodies, grouped by body
+ * kind, for the About page's coverage timeline (src/coverage.ts).
+ */
+export async function listCoverage(db: SqlClient): Promise<CoverageSpan[]> {
+  if (!(await db.hasTable('meeting'))) return [];
+  const rows = await db.all<CoverageSpan & { meetings: number | string }>(
+    `SELECT o.slug AS organisation_slug,
+            o.kind,
+            b.kind AS body_kind,
+            MIN(m.held_on) AS first,
+            MAX(m.held_on) AS last,
+            COUNT(*) AS meetings
+       FROM meeting m
+       JOIN body b ON b.id = m.body_id
+       JOIN organisation o ON o.id = b.organisation_id
+      GROUP BY o.slug, o.kind, b.kind
+      ORDER BY o.slug, b.kind`,
+  );
+  return rows.map((r) => ({ ...r, first: String(r.first).slice(0, 10), last: String(r.last).slice(0, 10), meetings: Number(r.meetings) }));
 }
 
 /** One meeting by id, or null. */

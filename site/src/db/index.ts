@@ -6,6 +6,7 @@ export {
   listAgendaItemsByMeeting,
   listBallots,
   listBallotsByMeeting,
+  listCoverage,
   listMeetings,
   listParties,
   listPeople,
@@ -17,6 +18,7 @@ export { majorityOf } from './majority.ts';
 export type {
   AgendaItem,
   Choice,
+  CoverageSpan,
   MeetingSummary,
   Overview,
   Party,

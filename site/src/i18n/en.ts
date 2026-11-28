@@ -90,6 +90,18 @@ export const en: Dictionary = {
     politeHeading: 'Collection',
     polite:
       'Vahti follows each site\'s robots.txt and says in every request who is fetching and how to reach the maintainer. If a site does not allow it, its data is not collected.',
+    coverageHeading: 'Coverage',
+    coverageIntro: 'We’re working on extending our coverage. The situation, as of {date}, is below.',
+    coverageNotYet: 'not yet',
+    coverageCouncils: 'Regional councils',
+    coverageBoards: 'Regional boards',
+    coverageCount: { county: '{n}/{total} counties', municipality: '{n}/{total} municipalities' },
+    electionNames: {
+      parliament: 'Parliamentary election',
+      county: 'County election',
+      municipality: 'Municipal election',
+      countyMunicipality: 'County and municipal elections',
+    },
     countiesHeading: 'Wellbeing county sources',
     county: 'Wellbeing county',
     body: 'Body',
