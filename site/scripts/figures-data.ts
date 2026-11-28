@@ -17,8 +17,10 @@
  * The boundaries come in ETRS-TM35FIN (EPSG:3067) metres, a flat projection
  * made for Finland, so they are only scaled into the figure's box, then
  * simplified (Douglas-Peucker) and stripped of small islands to stay small
- * enough to inline in the page. Each county also gets an anchor: the point
- * inside it farthest from its border, where its block of councillors goes.
+ * enough to inline in the page. Each county also gets an anchor, where its
+ * block of councillors goes: the city its council sits in (COUNTY_SEATS),
+ * or, for Helsinki and Åland, which have no county council, the point inside
+ * the county farthest from its border.
  */
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -64,6 +66,61 @@ const COUNTY_ORGS: Record<string, string> = {
   '20': 'kainuu',
   '21': 'lapha',
 };
+
+/**
+ * The city each county council sits in, as WGS84 latitude and longitude (the
+ * city centre), projected onto the map like the boundaries.
+ */
+const COUNTY_SEATS: Record<string, { city: string; lat: number; lon: number }> = {
+  '01': { city: 'Porvoo', lat: 60.3932, lon: 25.6649 },
+  '02': { city: 'Hyvinkää', lat: 60.6306, lon: 24.8589 },
+  '03': { city: 'Espoo', lat: 60.2055, lon: 24.6559 },
+  '04': { city: 'Vantaa', lat: 60.2934, lon: 25.0378 },
+  '05': { city: 'Turku', lat: 60.4518, lon: 22.2666 },
+  '06': { city: 'Pori', lat: 61.4851, lon: 21.7974 },
+  '07': { city: 'Hämeenlinna', lat: 60.9959, lon: 24.4643 },
+  '08': { city: 'Tampere', lat: 61.4978, lon: 23.761 },
+  '09': { city: 'Lahti', lat: 60.9827, lon: 25.6612 },
+  '10': { city: 'Kouvola', lat: 60.8679, lon: 26.7042 },
+  '11': { city: 'Lappeenranta', lat: 61.0587, lon: 28.1887 },
+  '12': { city: 'Mikkeli', lat: 61.6886, lon: 27.2723 },
+  '13': { city: 'Kuopio', lat: 62.8924, lon: 27.677 },
+  '14': { city: 'Joensuu', lat: 62.601, lon: 29.7636 },
+  '15': { city: 'Jyväskylä', lat: 62.2426, lon: 25.7473 },
+  '16': { city: 'Seinäjoki', lat: 62.7903, lon: 22.8403 },
+  '17': { city: 'Vaasa', lat: 63.0951, lon: 21.6165 },
+  '18': { city: 'Kokkola', lat: 63.8385, lon: 23.1307 },
+  '19': { city: 'Oulu', lat: 65.0121, lon: 25.4651 },
+  '20': { city: 'Kajaani', lat: 64.2273, lon: 27.7285 },
+  '21': { city: 'Rovaniemi', lat: 66.5039, lon: 25.7294 },
+};
+
+/**
+ * WGS84 latitude and longitude -> ETRS-TM35FIN (EPSG:3067) easting and
+ * northing in metres: transverse Mercator on GRS80, central meridian 27°E,
+ * scale 0.9996, false easting 500 km (Krüger's series, to the millimetre).
+ */
+function tm35fin(lat: number, lon: number): Point {
+  const a = 6378137;
+  const f = 1 / 298.257222101;
+  const n = f / (2 - f);
+  const A = (a / (1 + n)) * (1 + n ** 2 / 4 + n ** 4 / 64);
+  const alpha = [n / 2 - (2 * n ** 2) / 3 + (5 * n ** 3) / 16, (13 * n ** 2) / 48 - (3 * n ** 3) / 5, (61 * n ** 3) / 240];
+  const phi = (lat * Math.PI) / 180;
+  const dl = ((lon - 27) * Math.PI) / 180;
+  const e = (2 * Math.sqrt(n)) / (1 + n);
+  const t = Math.sinh(Math.atanh(Math.sin(phi)) - e * Math.atanh(e * Math.sin(phi)));
+  const xi = Math.atan(t / Math.cos(dl));
+  const eta = Math.atanh(Math.sin(dl) / Math.sqrt(1 + t * t));
+  let x = xi;
+  let y = eta;
+  alpha.forEach((al, i) => {
+    const j = 2 * (i + 1);
+    x += al * Math.sin(j * xi) * Math.cosh(j * eta);
+    y += al * Math.cos(j * xi) * Math.sinh(j * eta);
+  });
+  return [500000 + 0.9996 * A * y, 0.9996 * A * x];
+}
 
 /** Width of the figure's box; the height follows from Finland's shape. */
 const WIDTH = 600;
@@ -254,12 +311,14 @@ async function counties(): Promise<void> {
       const path = rings
         .map((ring) => `M${ring.slice(0, -1).map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}Z`)
         .join('');
-      const [ax, ay] = anchor(largest);
+      const seat = COUNTY_SEATS[code];
+      const [ax, ay] = seat ? project(tm35fin(seat.lat, seat.lon)) : anchor(largest);
       return {
         code,
         slug: COUNTY_ORGS[code] ?? null,
         name_fi: String(f.properties.nimi ?? ''),
         name_sv: f.properties.namn ? String(f.properties.namn) : null,
+        seat: seat?.city ?? null,
         anchor: [round(ax), round(ay)],
         path,
       };

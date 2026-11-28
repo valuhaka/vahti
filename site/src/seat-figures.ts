@@ -21,13 +21,13 @@ export interface SeatingFile {
   seats: { seat: number; eduskunta_id: string; name: string; party: string | null; minister: boolean }[];
 }
 
-/** data/hyvinvointialueet.json: paths and anchors already in figure units. */
+/** data/hyvinvointialueet.json: paths and anchors already in figure units; a council's anchor is its seat city. */
 export interface CountyMapFile {
   source: string;
   fetched_on: string;
   width: number;
   height: number;
-  regions: { code: string; slug: string | null; name_fi: string; name_sv: string | null; anchor: [number, number]; path: string }[];
+  regions: { code: string; slug: string | null; name_fi: string; name_sv: string | null; seat?: string | null; anchor: [number, number]; path: string }[];
 }
 
 export interface FigureData {
@@ -262,7 +262,7 @@ export interface PlacedBlock {
 
 /**
  * Places each council's block over its county: centred on the county's
- * anchor, then pushed apart where blocks overlap (the small counties of the
+ * anchor (the city its council sits in), then pushed apart where blocks overlap (the small counties of the
  * south), staying inside the box. Deterministic, so builds do not differ.
  */
 export function placeBlocks(
