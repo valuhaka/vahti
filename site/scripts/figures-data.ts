@@ -81,7 +81,7 @@ const COUNTY_SEATS: Record<string, { city: string; lat: number; lon: number }> =
   '07': { city: 'Hämeenlinna', lat: 60.9959, lon: 24.4643 },
   '08': { city: 'Tampere', lat: 61.4978, lon: 23.761 },
   '09': { city: 'Lahti', lat: 60.9827, lon: 25.6612 },
-  '10': { city: 'Kouvola', lat: 60.8679, lon: 26.7042 },
+  '10': { city: 'Kotka', lat: 60.4664, lon: 26.9458 },
   '11': { city: 'Lappeenranta', lat: 61.0587, lon: 28.1887 },
   '12': { city: 'Mikkeli', lat: 61.6886, lon: 27.2723 },
   '13': { city: 'Kuopio', lat: 62.8924, lon: 27.677 },
