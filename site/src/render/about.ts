@@ -1,6 +1,8 @@
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { PLATFORM_NAMES, SOURCES_FILE, type CountySource, type SourceStatus } from '../sources.ts';
 import type { Manifest } from '../dumps.ts';
+import type { Coverage } from '../coverage.ts';
+import { coverageFigure } from './coverage.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 import { REPOSITORY, aboutPath, layout, regionPath } from './layout.ts';
 
@@ -13,6 +15,8 @@ export interface AboutData {
   regions: ReadonlySet<string>;
   /** The open data files written by this build (src/dumps.ts); null or absent without data. */
   dumps?: Manifest | null;
+  /** The coverage timeline (src/coverage.ts); null or absent without data. */
+  coverage?: Coverage | null;
   /** URL of the author's photo as a local thumbnail; the full photo on the author's site when absent. */
   authorPhoto?: string;
 }
@@ -129,6 +133,7 @@ export function renderAbout(locale: Locale, data: AboutData): string {
       id: 'data',
       label: a.dataHeading,
       children: [
+        ...(data.coverage ? [{ id: 'coverage', label: a.coverageHeading }] : []),
         { id: 'data-sources', label: a.sourcesHeading },
         { id: 'data-extraction', label: a.extractionHeading },
         { id: 'data-collection', label: a.politeHeading },
@@ -156,7 +161,15 @@ ${toc(entries, a.contents)}
 </section>
 <section id="data" aria-labelledby="data-heading">
 <h2 id="data-heading">${a.dataHeading}</h2>
-<div class="prose">
+${
+  data.coverage &&
+  html`<div class="prose">
+<h3 id="coverage">${a.coverageHeading}</h3>
+<p>${a.coverageIntro.replace('{date}', formatDate(data.coverage.asOf, locale))}</p>
+</div>
+${coverageFigure(data.coverage, locale)}
+`
+}<div class="prose">
 <h3 id="data-sources">${a.sourcesHeading}</h3>
 <p>${a.parliament}</p>
 <p>${a.councils}</p>

@@ -93,6 +93,18 @@ export const fi = {
     politeHeading: 'Tiedonkeruu',
     polite:
       'Vahti noudattaa sivustojen robots.txt-ohjeita ja kertoo jokaisessa pyynnössä, kuka hakee ja miten ylläpitäjän tavoittaa. Jos sivusto kieltää haun, sen tietoja ei kerätä.',
+    coverageHeading: 'Kattavuus',
+    coverageIntro: 'Laajennamme kattavuuttamme. Tilanne {date} on alla.',
+    coverageNotYet: 'ei vielä',
+    coverageCouncils: 'Aluevaltuustot',
+    coverageBoards: 'Aluehallitukset',
+    coverageCount: { county: '{n}/{total} hyvinvointialuetta', municipality: '{n}/{total} kuntaa' },
+    electionNames: {
+      parliament: 'Eduskuntavaalit',
+      county: 'Aluevaalit',
+      municipality: 'Kuntavaalit',
+      countyMunicipality: 'Alue- ja kuntavaalit',
+    },
     countiesHeading: 'Hyvinvointialueiden lähteet',
     county: 'Hyvinvointialue',
     platform: 'Järjestelmä',

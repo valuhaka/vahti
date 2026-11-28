@@ -89,6 +89,18 @@ export const sv: Dictionary = {
     politeHeading: 'Insamling',
     polite:
       'Vahti följer webbplatsernas robots.txt och anger i varje begäran vem som hämtar och hur man når den som ansvarar. Om en webbplats förbjuder hämtning samlas dess uppgifter inte in.',
+    coverageHeading: 'Täckning',
+    coverageIntro: 'Vi arbetar på att utöka vår täckning. Läget den {date} visas nedan.',
+    coverageNotYet: 'inte ännu',
+    coverageCouncils: 'Välfärdsområdesfullmäktige',
+    coverageBoards: 'Välfärdsområdesstyrelser',
+    coverageCount: { county: '{n}/{total} välfärdsområden', municipality: '{n}/{total} kommuner' },
+    electionNames: {
+      parliament: 'Riksdagsval',
+      county: 'Välfärdsområdesval',
+      municipality: 'Kommunalval',
+      countyMunicipality: 'Välfärdsområdes- och kommunalval',
+    },
     countiesHeading: 'Välfärdsområdenas källor',
     county: 'Välfärdsområde',
     platform: 'System',
