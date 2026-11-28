@@ -37,6 +37,18 @@ test('the seating file holds every seat', () => {
   assert.equal(seating.seats.length, 200);
 });
 
+test('each county council is anchored on its seat city', () => {
+  const { map } = loadFigureData(DATA);
+  assert.ok(map);
+  const anchor = (city: string) => map.regions.find((r) => r.seat === city)!.anchor;
+  for (const r of map.regions) assert.equal(r.slug === null, (r.seat ?? null) === null, r.code);
+  // Vaasa lies south-west of Kokkola, Kokkola south-west of Oulu, Oulu south of Rovaniemi.
+  const [vaasa, kokkola, oulu, rovaniemi] = ['Vaasa', 'Kokkola', 'Oulu', 'Rovaniemi'].map(anchor);
+  assert.ok(vaasa![0] < kokkola![0] && vaasa![1] > kokkola![1]);
+  assert.ok(kokkola![0] < oulu![0] && kokkola![1] > oulu![1]);
+  assert.ok(oulu![1] > rovaniemi![1]);
+});
+
 test('council blocks do not overlap after placing', () => {
   const blocks = Array.from({ length: 8 }, (_, i) => ({ slug: `c${i}`, n: 79, anchor: [100 + i * 3, 100] as [number, number] }));
   const placed = placeBlocks(blocks, 600, 1000);
