@@ -41,6 +41,11 @@ function button(className: string, label: string, content: string): HTMLButtonEl
   return b;
 }
 
+/** Whether a table's box (with its filters) is tall enough to fold. */
+function tall(box: HTMLElement): boolean {
+  return box.scrollHeight > PEEK_HEIGHT + 120;
+}
+
 function enhance(box: HTMLElement): void {
   // A table not shown yet (a vote's list of every member, src/client/ballots.ts)
   // is measured when it first shows.
@@ -55,7 +60,11 @@ function enhance(box: HTMLElement): void {
   }
   const found = box.querySelector<HTMLTableElement>('table');
   const foundBody = found?.tBodies[0];
-  if (!found || !foundBody || box.scrollHeight <= PEEK_HEIGHT + 120) return;
+  if (!found || !foundBody) return;
+  // A table with filters (the representatives) can grow or shrink later, so it
+  // is set up whatever its height and folds only while it is tall.
+  const filtered = box.querySelector('form') !== null;
+  if (!filtered && !tall(box)) return;
   const table: HTMLTableElement = found;
   const tbody: HTMLTableSectionElement = foundBody;
   const d = box.dataset;
@@ -111,6 +120,8 @@ function enhance(box: HTMLElement): void {
   let page = 0;
   let size: number = SIZES[0];
   let status: string | null = null;
+  // The button under the folded table, made with the page view below.
+  const more = document.createElement('button');
 
   const rows = () => Array.from(tbody.rows).filter((r) => !r.classList.contains('empty'));
 
@@ -133,6 +144,13 @@ function enhance(box: HTMLElement): void {
     first.disabled = prev.disabled = page === 0;
     next.disabled = last.disabled = page >= pages - 1;
     for (const b of sizeButtons) b.setAttribute('aria-pressed', String(Number(b.dataset.size) === size));
+    if (!open) {
+      // A short table (a search that found a few names) shows whole, without the fade or the button.
+      box.classList.remove('is-folded');
+      const fold = tall(box);
+      box.classList.toggle('is-folded', fold);
+      more.hidden = !fold;
+    }
   }
 
   const go = (to: number) => {
@@ -184,7 +202,6 @@ function enhance(box: HTMLElement): void {
   }
 
   // --- the page view ------------------------------------------------------------
-  const more = document.createElement('button');
   more.type = 'button';
   more.className = 'peek-toggle';
   more.setAttribute('aria-haspopup', 'dialog');

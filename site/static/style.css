@@ -919,6 +919,10 @@ main > .about-layout {
   cursor: pointer;
 }
 
+.peek-toggle[hidden] {
+  display: none;
+}
+
 .peek-toggle:hover {
   border-color: var(--link);
   color: var(--link-hover);

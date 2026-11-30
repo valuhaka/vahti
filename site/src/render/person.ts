@@ -460,7 +460,8 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
 ${
   people.length === 0
     ? html`<p class="muted">${p.indexEmpty}</p>`
-    : html`<form class="vote-filters people-filters" role="search" aria-label="${p.filterPeople}" hidden data-people-filter>
+    : peek(
+        html`<form class="vote-filters people-filters" role="search" aria-label="${p.filterPeople}" hidden data-people-filter>
 <input type="search" name="q" placeholder="${p.searchName}" aria-label="${p.searchName}" autocomplete="off">
 <select name="party" aria-label="${p.party}">
 <option value="">${p.allParties}</option>
@@ -499,13 +500,16 @@ ${byName(districts, (d) => d).map(([value, d]) => html`<option value="${value}">
 <tbody>
 ${people.map(row)}</tbody>
 </table>
-</div>`
+</div>`,
+        locale,
+        { title: p.indexTitle },
+      )
 }`;
   return layout({
     locale,
     title: p.indexTitle,
     body,
-    scripts: people.length > 0 ? ['people-filter', 'table-sort'] : [],
+    scripts: people.length > 0 ? ['people-filter', 'table-sort', 'peek'] : [],
     pathFor: peoplePath,
   });
 }
