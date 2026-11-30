@@ -453,7 +453,7 @@ Kainuu meeting list was seen directly.
 | CloudNC | Itä-Uusimaa, Keski-Uusimaa, Vantaa-Kerava, Satakunta, Pirkanmaa, Pohjois-Pohjanmaa, Kainuu | Existing adapter; body path `/fi-FI/Toimielimet/Aluevaltuusto` on every site (Kainuu checked) |
 | Dynasty 10 | Länsi-Uusimaa, Kanta-Häme (id 9), Etelä-Savo (3), Pohjois-Savo (1), Pohjois-Karjala (550, under `/VateJulk/`, https), Keski-Suomi (7), Pohjanmaa (11), Keski-Pohjanmaa (9314) | Existing adapter; ids read from each site's body list |
 | Tweb (Triplan) | Varsinais-Suomi, Kymenlaakso, Etelä-Pohjanmaa, Lappi, Päijät-Häme (phhyky-julkaisu.tweb.fi) | New adapter `pipeline/adapters/tweb.py`, written from Tweb's URL scheme with hand-written fixtures. **Unverified** |
-| M-Files | Etelä-Karjala (mfiles.ekhva.fi) | `enabled: false`; no adapter |
+| M-Files | Etelä-Karjala (mfiles.ekhva.fi) | `enabled: false`; robots.txt has `Disallow: /` for every crawler (seen 30 November 2026), so no adapter is written |
 
 - **Body lookup by name.** A Dynasty `body_path` without `page=meetings&id=`,
   an empty CloudNC `body_path` and any Tweb source without one make the
@@ -501,7 +501,8 @@ council page) and is now enabled. The Tweb councils still need a run
 from a Finnish home or office network (`just smoke counties`).
 
 Next: run the Tweb councils from a local machine and save real pages into
-`tests/fixtures/tweb/`; M-Files adapter for Etelä-Karjala.
+`tests/fixtures/tweb/`. Etelä-Karjala's M-Files site disallows every crawler in
+robots.txt, so it waits until Ekhva allows VahtiBot.
 
 ### Regional boards (aluehallitus), 27 November 2026
 
@@ -509,8 +510,8 @@ The councils meet about ten times a year; the regional board (aluehallitus)
 meets every two to three weeks and votes more often. Every county's board
 is now a row beside its council (`<county>-aluehallitus`, `body_kind:
 board`), on the same site and from the same date, and off where the council
-is off for the same reason (the five Tweb sites' robots.txt, and M-Files
-for Etelä-Karjala). No adapter changed: the board is one more body on the
+is off for the same reason (robots.txt on the five Tweb sites and on
+Etelä-Karjala's M-Files site). No adapter changed: the board is one more body on the
 council's CloudNC or Dynasty site. Body ids were read from each site's
 list of bodies.
 

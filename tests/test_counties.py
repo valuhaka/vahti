@@ -81,10 +81,10 @@ def test_disabled_sources_are_not_collected(capsys):
     }
     with pytest.raises(SystemExit):
         backfill.main(["--contact", "bot@example.org", "eksote-aluevaltuusto"])
-    assert "M-Files" in capsys.readouterr().err
+    assert "robots.txt" in capsys.readouterr().err
     with client_for(lambda r: httpx.Response(500)) as client:
         r = smoke.smoke_source("eksote-aluevaltuusto", sources["eksote-aluevaltuusto"], client)
-    assert r.status == "todo" and "M-Files" in r.detail
+    assert r.status == "todo" and "robots.txt" in r.detail
 
 
 def test_find_body_by_name():
