@@ -329,7 +329,9 @@ sources:
     note: robots.txt on julkaisut.kymenhva.fi:8443 disallows every crawler
 
   # Etelä-Karjala (Eksote, now ekhva.fi). Meetings are published from M-Files,
-  # which has no adapter yet.
+  # which has no adapter; body ids 21 and 22 are the 2025-2029 term.
+  # robots.txt has 'Disallow: /' for every crawler (seen November 2026), so
+  # the collect step is refused. Re-enable if the county allows VahtiBot.
   - id: eksote-aluevaltuusto
     org: eksote
     org_name_fi: Etelä-Karjalan hyvinvointialue
@@ -340,10 +342,10 @@ sources:
     body_name_fi: Aluevaltuusto
     body_name_sv: Välfärdsområdesfullmäktige
     body_kind: council
-    body_path: /kokoukset/ekhva/21
+    body_path: /Kokoukset/ekhva/21
     since: 2022-03-01
     enabled: false
-    note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
+    note: robots.txt on mfiles.ekhva.fi disallows every crawler
 
   - id: eksote-aluehallitus
     org: eksote
@@ -355,9 +357,10 @@ sources:
     body_name_fi: Aluehallitus
     body_name_sv: Välfärdsområdesstyrelsen
     body_kind: board
+    body_path: /Kokoukset/ekhva/22
     since: 2022-03-01
     enabled: false
-    note: M-Files publication (mfiles.ekhva.fi) has no adapter yet
+    note: robots.txt on mfiles.ekhva.fi disallows every crawler
 
   # Etelä-Savo (Eloisa). Dynasty 10, body id 3.
   - id: eloisa-aluevaltuusto
