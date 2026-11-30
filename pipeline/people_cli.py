@@ -153,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
                 data = elections.load_results(args.data_dir, args.contact)
             elections.parse_results(data)
             # Link first, so councillors match the people their ballots made;
-            # only when something is unlinked (make pipeline has just linked).
+            # only when something is unlinked (just pipeline has just linked).
             unlinked = db.execute(
                 "SELECT COUNT(*) FROM roster_member WHERE person_id IS NULL"
             ).fetchone()[0]

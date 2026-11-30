@@ -2,7 +2,7 @@
 ``site-role``, ``size`` and ``repack``.
 
 ``migrate`` applies ``supabase/migrations/`` to the Postgres database in
-``VAHTI_DATABASE_URL`` (the local one from ``make db up``, or a Supabase
+``VAHTI_DATABASE_URL`` (the local one from ``just db up``, or a Supabase
 project).
 
 ``import`` copies a SQLite index (``data/vahti.sqlite``), or another
@@ -18,8 +18,8 @@ source lacks are kept instead, as they cost money to get again.
 ``--check`` only prints that comparison.
 
 ``backup`` copies the database in ``VAHTI_DATABASE_URL`` (production, with
-``make prod``) into another Postgres database, by default ``vahti_backup``
-on the local server from ``make db up``, creating it if needed. ``make prod
+``just prod``) into another Postgres database, by default ``vahti_backup``
+on the local server from ``just db up``, creating it if needed. ``just prod
 db restore`` copies it back.
 
 ``site-role`` creates (or resets the password of) a login role that is a
@@ -138,7 +138,7 @@ def import_postgres(
     source_url: str, target: dbmod.PgConnection, *, replace: bool = False, force: bool = False
 ) -> dict:
     """Copy every Vahti table from another Postgres (e.g. the local one from
-    ``make db up``) into ``target`` (e.g. the Supabase project)."""
+    ``just db up``) into ``target`` (e.g. the Supabase project)."""
     src = dbmod.connect_postgres(source_url)  # brings its schema up to date first
     try:
         return copy_tables(src, target, replace=replace, force=force)
@@ -229,7 +229,7 @@ def copy_tables(
         have = dbmod.tables(target)
         missing = [t for t in TABLES if t not in have]
         if missing:
-            raise SystemExit(f"target lacks tables {missing}; run `make db migrate` first")
+            raise SystemExit(f"target lacks tables {missing}; run `just db migrate` first")
         if replace:
             gone = target_only(src, target)
             lost = {t: k for t, k in gone.items() if t not in KEPT}
@@ -316,7 +316,7 @@ def site_url(admin_url: str, role: str, password: str) -> str:
 
 
 def is_local(url: str) -> bool:
-    """Whether a Postgres URL points at this machine (e.g. the one from `make db up`)."""
+    """Whether a Postgres URL points at this machine (e.g. the one from `just db up`)."""
     host = (urlsplit(url).hostname or "localhost").lower()
     return host in ("localhost", "::1", "0.0.0.0") or host.startswith("127.")
 
@@ -355,7 +355,7 @@ SELECT c.relname,
 """
 
 # Item text (agenda_item) by source, as stored on disk: text_z
-# (zlib-compressed) plus whatever is still in text before `make db repack`.
+# (zlib-compressed) plus whatever is still in text before `just db repack`.
 # Then the packed ballots: the choices on vote and the roster members.
 SIZE_BY_KIND = """
 SELECT 'agenda_item', source, count(*),
@@ -423,7 +423,7 @@ def size_report(db: dbmod.PgConnection) -> str:
     if "document_text" in names:
         lines += [
             "",
-            "document_text is still here: run `make db repack` to move it to the local text store.",
+            "document_text is still here: run `just db repack` to move it to the local text store.",
         ]
     unpacked = (
         db.execute("SELECT count(*) FROM agenda_item WHERE text_z IS NULL").fetchone()[0]
@@ -431,7 +431,7 @@ def size_report(db: dbmod.PgConnection) -> str:
         else 0
     )
     if unpacked:
-        lines.append(f"{unpacked:,} agenda items have uncompressed text: run `make db repack`.")
+        lines.append(f"{unpacked:,} agenda items have uncompressed text: run `just db repack`.")
     return "\n".join(lines)
 
 
@@ -509,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
     url = dbmod.database_url()
     if not url:
         print(
-            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`make db up` prints the local one).",
+            "Set VAHTI_DATABASE_URL to a postgresql:// URL (`just db up` prints the local one).",
             file=sys.stderr,
         )
         return 2
@@ -519,9 +519,9 @@ def main(argv: list[str] | None = None) -> int:
             "so the string would not work for the deploy. Point it at Supabase for this\n"
             "command (the Session pooler string from Connect), e.g.\n"
             "  VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@"
-            "aws-0-eu-north-1.pooler.supabase.com:5432/postgres' make db site role\n"
+            "aws-0-eu-north-1.pooler.supabase.com:5432/postgres' just db site-role\n"
             "A variable set in your shell wins over .env; check with `echo $VAHTI_DATABASE_URL`.\n"
-            "Pass ARGS=--allow-local to create the role locally anyway.",
+            "Pass --allow-local to create the role locally anyway.",
             file=sys.stderr,
         )
         return 2

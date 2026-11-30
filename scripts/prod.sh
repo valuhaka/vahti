@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run one make command against production (Supabase): `make prod db push`.
+# Run one just command against production (Supabase): `just prod db push`.
 #
 # VAHTI_DATABASE_URL and any other production settings come from a
 # git-ignored file, .env.supabase by default (VAHTI_PROD_ENV to change it),
@@ -8,16 +8,16 @@
 # (op://vault/item/field): the command then runs under `op run`, which
 # resolves it and masks it in the output.
 #
-# Usage (from the Makefile): prod.sh <make> [make args...] <goal words...>
+# Usage (from the justfile): prod.sh <just> <command words...>
 # The connection string is never printed; only its host is.
 set -euo pipefail
 
 PROD_ENV=${VAHTI_PROD_ENV:-.env.supabase}
 
-die() { echo "make prod: $*" >&2; exit 1; }
+die() { echo "just prod: $*" >&2; exit 1; }
 
 # Second stage: the variables are in the environment (from the file or from
-# `op run`). Check them, say where this goes, and run make.
+# `op run`). Check them, say where this goes, and run just.
 if [ "${_VAHTI_PROD_STAGE:-}" = run ]; then
   unset _VAHTI_PROD_STAGE
   url=${VAHTI_DATABASE_URL:-}
@@ -39,7 +39,7 @@ fi
 
 if [ ! -f "$PROD_ENV" ]; then
   cat >&2 <<EOF
-make prod: $PROD_ENV not found, so nothing was run.
+just prod: $PROD_ENV not found, so nothing was run.
 Copy .env.supabase.example to $PROD_ENV and put the Supabase session pooler
 string in it (or a 1Password op:// reference to it). It is git-ignored.
 EOF

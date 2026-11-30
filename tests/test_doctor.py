@@ -1,7 +1,8 @@
-"""`make doctor` checks and the grouped `make <group> <command>` dispatch."""
+"""`just doctor` checks, and what the justfile's recipes run."""
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -61,32 +62,36 @@ def test_rules_backend_needs_nothing():
     assert doctor.check_backend("rules").status == doctor.OK
 
 
-needs_make = pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
+needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just not installed")
 
 
-def _dry_run(*goals: str) -> str:
+def _dry_run(*words: str) -> str:
+    """What `just -n <words>` would run, with DATA_DIR and BACKEND at their defaults."""
+    env = {k: v for k, v in os.environ.items() if k not in ("DATA_DIR", "BACKEND", "MODEL")}
+    env["VAHTI_CONTACT"] = "test@example.org"
     proc = subprocess.run(
-        ["make", "-n", *goals], cwd=ROOT, capture_output=True, text=True, check=True
+        ["just", "-n", *words], cwd=ROOT, capture_output=True, text=True, check=True, env=env
     )
-    return proc.stdout
+    return proc.stderr
 
 
-@needs_make
+@needs_just
 @pytest.mark.parametrize(
-    ("goals", "target"),
+    ("words", "command"),
     [
-        (("site", "dev"), "site-dev"),
-        (("db", "up", "native"), "db-up-native"),
-        (("votes", "extract"), "votes-extract"),
-        (("smoke", "counties"), "smoke-counties"),
+        (("collect",), 'vahti-backfill --data-dir "data" "$@"'),
+        (("smoke",), "vahti-smoke --kind all"),
+        (("smoke", "run", "varha-aluevaltuusto"), 'vahti-smoke  "$@"'),
+        (("votes", "extract", "--limit", "5"), 'extract --backend codex "$@"'),
+        (("gym",), "run --backend rules"),
+        (("db", "up-native"), "scripts/local-db.sh native-up"),
+        (("site", "dev"), "npm run dev"),
     ],
 )
-def test_grouped_goals_run_the_dashed_target(goals, target):
-    assert f"-f Makefile {target}" in _dry_run(*goals)
+def test_just_recipes(words, command):
+    assert command in _dry_run(*words)
 
 
-@needs_make
-def test_ungrouped_goals_run_one_by_one():
-    out = _dry_run("split", "filter")
-    assert "vahti-process --data-dir data split" in out
-    assert "vahti-process --data-dir data filter" in out
+@needs_just
+def test_prod_runs_just_through_prod_sh():
+    assert "bash scripts/prod.sh" in _dry_run("prod", "db", "push")

@@ -1,4 +1,4 @@
-"""``make doctor``: check that this machine can run ``make pipeline``.
+"""``just doctor``: check that this machine can run ``just pipeline``.
 
 Each line is one check: ``ok``, ``warn`` (works, or only an optional part is
 missing) or ``FAIL`` (the pipeline would stop there). Exits 1 if anything
@@ -65,7 +65,7 @@ def check_python() -> Result:
     try:
         import psycopg  # noqa: F401
     except ImportError:
-        return Result(FAIL, "python", "dependencies missing", "make init (or make setup)")
+        return Result(FAIL, "python", "dependencies missing", "just init (or just setup)")
     return Result(OK, "python", f"{v.major}.{v.minor}.{v.micro} with dependencies from uv.lock")
 
 
@@ -90,7 +90,7 @@ def check_database(data_dir: Path) -> Result:
             WARN,
             "database",
             f"{dbmod.ENV} not set: data goes to {sqlite} ({state}), not to Supabase",
-            "make init sets up a local Postgres; for Supabase see docs/deploy.md",
+            "just init sets up a local Postgres; for Supabase see docs/deploy.md",
         )
     if not dbmod.is_postgres_url(raw):
         return Result(
@@ -115,7 +115,7 @@ def check_database(data_dir: Path) -> Result:
     except Exception as e:  # any failure means "not reachable"
         first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         if is_local(raw) and urlsplit(raw).port == LOCAL_PORT:
-            hint = "start it with: make db up (or: make db up native)"
+            hint = "start it with: just db up (or: just db up-native)"
         else:
             hint = "check the connection string and password (docs/deploy.md)"
         return Result(FAIL, "database", f"{kind} {where} not reachable: {first}", hint)
@@ -126,7 +126,7 @@ def check_database(data_dir: Path) -> Result:
             WARN,
             "database",
             f"{kind} {where} reachable; {len(pending)} of {len(files)} migrations not applied",
-            "make db migrate (the pipeline also applies them when it connects)",
+            "just db migrate (the pipeline also applies them when it connects)",
         )
     return Result(OK, "database", f"{kind} {where} reachable, migrations up to date")
 
@@ -136,15 +136,15 @@ def _colima_sockets() -> list[Path]:
 
 
 def check_docker(needed: bool) -> Result:
-    """Docker is only needed for the local Postgres (``make db up``)."""
+    """Docker is only needed for the local Postgres (``just db up``)."""
     bad = FAIL if needed else WARN
-    why = "" if needed else " (only needed for make db up)"
+    why = "" if needed else " (only needed for just db up)"
     if not shutil.which("docker"):
         return Result(
             bad,
             "docker",
             f"docker is not installed{why}",
-            "brew install colima docker && colima start, or make db up native (no Docker)",
+            "brew install colima docker && colima start, or just db up-native (no Docker)",
         )
     host = os.environ.get("DOCKER_HOST", "")
     code, _ = _run(["docker", "info"])
@@ -163,7 +163,7 @@ def check_docker(needed: bool) -> Result:
             return Result(
                 WARN,
                 "docker",
-                f"Colima runs, but plain `docker` cannot find it ({now}); make db up still does",
+                f"Colima runs, but plain `docker` cannot find it ({now}); just db up still does",
                 f"add to ~/.zshrc: export DOCKER_HOST={url}",
             )
     colima = shutil.which("colima")
@@ -174,7 +174,7 @@ def check_docker(needed: bool) -> Result:
         else:
             hint = "colima start"
     else:
-        hint = "start Docker Desktop / OrbStack, or make db up native (no Docker)"
+        hint = "start Docker Desktop / OrbStack, or just db up-native (no Docker)"
     detail = f"no Docker daemon reachable{why}" + (f"; DOCKER_HOST={host}" if host else "")
     return Result(bad, "docker", detail, hint)
 
@@ -191,21 +191,21 @@ def check_backend(name: str) -> Result:
         FAIL,
         "votes",
         f"{name}: " + " ".join(problems),
-        "fix it, or run the pipeline without step 3: make pipeline SKIP_VOTES=1",
+        "fix it, or run the pipeline without step 3: SKIP_VOTES=1 just pipeline",
     )
 
 
 def check_site(root: Path) -> Result:
     if not shutil.which("npm"):
-        return Result(WARN, "site", "npm is not installed (only needed for make site ...)",
+        return Result(WARN, "site", "npm is not installed (only needed for just site ...)",
                       "brew install node")  # fmt: skip
     if not (root / "site" / "node_modules").is_dir():
-        return Result(WARN, "site", "site dependencies not installed", "make site setup")
+        return Result(WARN, "site", "site dependencies not installed", "just site setup")
     return Result(OK, "site", "npm and site/node_modules present")
 
 
 def check_optional() -> Result:
-    tools = {"tesseract": "make process ocr", "gh": "make site publish", "psql": "make db psql"}
+    tools = {"tesseract": "just process ocr", "gh": "just site publish", "psql": "just db psql"}
     missing = [f"{t} ({use})" for t, use in tools.items() if not shutil.which(t)]
     if missing:
         return Result(WARN, "optional", "not installed: " + ", ".join(missing))
@@ -247,9 +247,9 @@ def main(argv: list[str] | None = None) -> int:
     failed = [r.name for r in results if r.status == FAIL]
     print()
     if failed:
-        print(f"Not ready: fix {', '.join(failed)} above, then run make doctor again.")
+        print(f"Not ready: fix {', '.join(failed)} above, then run just doctor again.")
         return 1
-    print("Ready for make pipeline.")
+    print("Ready for just pipeline.")
     return 0
 
 

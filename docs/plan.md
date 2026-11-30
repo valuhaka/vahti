@@ -17,14 +17,14 @@ Last updated: 16 November 2026 (county councils).
 | – | Multi-source: LUVN (Dynasty adapter) and Eduskunta (votes from open data); shared `vote`/`ballot` tables | Done (PR 14) |
 | 3a | Automated vote extraction through an agent CLI (Codex on the ChatGPT plan), with validation, cache and provenance | In review (PR 13, merged into the site-votes PR) |
 | – | Site shows extracted votes per meeting and item, with counts and named ballots | In review |
-| – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `make db up`, SQLite import | In review |
-| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Gym built (`make gym`); real cases to be read |
+| – | Postgres (Supabase) as the database: migrations, pipeline and site on `VAHTI_DATABASE_URL`, `just db up`, SQLite import | In review |
+| 3b | Hand-label 100 votes; benchmark backends and models; measure accuracy and vote density | Gym built (`just gym`); real cases to be read |
 | 4 | Go/no-go on vote density and accuracy | |
 | 5 | Schema, roster import, loading | |
 | 6 | Site pages, corrections channel | |
 | – | Hosting: site on Cloudflare (Workers static assets), data on Supabase, deploy from GitHub Actions | In review; going live at havain.org ([docs/deploy.md](deploy.md)) |
-| 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `make smoke counties` on a real machine |
-| – | Make commands grouped (`make site dev`), `make doctor`, `make init` and `make pipeline` (collect, process and extract votes in one idempotent run) | In review |
+| 7 | Add remaining MVP bodies via config | Started: all 21 county councils in the registry, 19 with an adapter (this PR); needs `just smoke counties` on a real machine |
+| – | Make commands grouped (`just site dev`), `just doctor`, `just init` and `just pipeline` (collect, process and extract votes in one idempotent run) | In review |
 
 ## Decisions so far
 
@@ -39,14 +39,14 @@ These differ from, or narrow down, the target design in the stack doc.
   and the runbook in [deploy.md](deploy.md).
 - **Fetches run locally.** The development sandbox cannot reach the
   publication sites, so code is tested against fixtures and the person runs
-  `make collect` and the step 2 commands on their machine.
+  `just collect` and the step 2 commands on their machine.
 - **The database is Postgres, built for Supabase** (decided 16 November
   2026). `VAHTI_DATABASE_URL=postgresql://...` points the pipeline and the
-  site at it: the local one from `make db up`, or the Supabase project.
+  site at it: the local one from `just db up`, or the Supabase project.
   Without it, both fall back to the SQLite file `data/vahti.sqlite`, which
   the offline tests use. See "Database" below.
 - **Python with uv** (`pyproject.toml` + `uv.lock`), run through the
-  Makefile. Every new command gets a Make target.
+  justfile. Every new command gets a just recipe.
 - **Site: plain HTML, CSS and TypeScript with npm.** No framework, no bundler
   (Astro was tried in PR 4 and replaced in PR 5). Node 22.18+ runs the build
   scripts directly and reads SQLite with `node:sqlite`.
@@ -89,7 +89,7 @@ These differ from, or narrow down, the target design in the stack doc.
   Per-item provenance (input hash, model, prompt version, cache key) stays in
   `vote_extraction`. The first version of step 3 had its own
   `extracted_vote`/`extracted_ballot` tables; opening such a database with
-  any `vahti-votes` command (`make votes`) moves those rows over and drops
+  any `vahti-votes` command (`just votes`) moves those rows over and drops
   the old tables.
 - **pymupdf is pinned below 2.0.** Version 2 pulls in onnxruntime and numpy
   for layout analysis we don't need.
@@ -97,10 +97,10 @@ These differ from, or narrow down, the target design in the stack doc.
 ## Database: Postgres for Supabase (in review)
 
 - **Schema**: `supabase/migrations/<timestamp>_<name>.sql`, the Supabase CLI
-  layout. `make db migrate` (`vahti-db migrate`, `pipeline/db.py`) applies
+  layout. `just db migrate` (`vahti-db migrate`, `pipeline/db.py`) applies
   the files not yet run and records them in
   `supabase_migrations.schema_migrations`, the table the CLI uses, so
-  `supabase db push` and `make db migrate` agree. Every pipeline command
+  `supabase db push` and `just db migrate` agree. Every pipeline command
   that connects to Postgres applies pending migrations first. A schema
   change is a new migration file plus the same change to the SQLite schema
   in `raw_store.py`; `tests/test_postgres.py` fails if the two differ.
@@ -120,22 +120,22 @@ These differ from, or narrow down, the target design in the stack doc.
   sorting § numbers like `12a`, joining page texts) are helpers there. NUL
   characters from PDFs are dropped, since Postgres text cannot hold them.
   Prepared statements are off, for Supabase's transaction pooler.
-- **Local development**: `make db up` starts `postgres:17` in Docker on
+- **Local development**: `just db up` starts `postgres:17` in Docker on
   port 54322 (user and password `postgres`, the same as `supabase start`)
   and applies the migrations; `export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres`.
   `npx supabase start` works too (`supabase/config.toml`). With Colima,
-  `make db up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
+  `just db up` finds the socket itself (`scripts/local-db.sh`: DOCKER_HOST,
   then the docker context, then the known Colima/OrbStack/Rancher paths)
-  and says `colima start` when it is down. `make db up native` needs no
+  and says `colima start` when it is down. `just db up-native` needs no
   Docker: it runs a cluster in `data/postgres` from Homebrew's
   `postgresql@17` on the same port and URL.
-- **Import**: `make db import` copies `data/vahti.sqlite` into an empty
+- **Import**: `just db import` copies `data/vahti.sqlite` into an empty
   database, keeping ids, and moves the identity sequences past them
-  (`make db import replace` empties the tables first). The uploaded file
+  (`just db import-replace` empties the tables first). The uploaded file
   of 16 November (12 meetings, 1,095 documents, 6,378 text pages, 200
-  items, 9 votes, 711 ballots) imports in under a second; `make status`,
-  `make votes`, `make process split && make process filter`, `make votes extract BACKEND=rules`
-  and `make site build` then ran against Postgres with the same results.
+  items, 9 votes, 711 ballots) imports in under a second; `just status`,
+  `just votes`, `just process split && just process filter`, `BACKEND=rules just votes extract`
+  and `just site build` then ran against Postgres with the same results.
 - **SQLite stays as a fallback** for offline tests and quick local runs.
   It can go once nothing depends on it.
 - **Tests**: `tests/test_postgres.py` runs when `VAHTI_TEST_DATABASE_URL`
@@ -145,7 +145,7 @@ These differ from, or narrow down, the target design in the stack doc.
 To connect the Supabase project: in the dashboard, Connect, copy the
 session pooler connection string (port 5432; IPv4), then
 `export VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'`,
-`make db migrate` and `make db import`. The site build can use the same
+`just db migrate` and `just db import`. The site build can use the same
 URL, or a read-only role.
 
 ## Step 1: adapter and raw store (done)
@@ -153,31 +153,31 @@ URL, or a read-only role.
 CloudNC adapter (`pipeline/adapters/cloudnc.py`), polite HTTP client
 (robots.txt, 1 request/second, contact in the User-Agent), sha256-keyed raw
 store and the SQLite index (`organisation`, `body`, `meeting`, `document`,
-`run_log`). `make collect` collects the meeting page, the whole-minutes PDF,
+`run_log`). `just collect` collects the meeting page, the whole-minutes PDF,
 every § page and every attachment. See the README for running it.
 
 ## Step 2: text extraction, item splitting, vote filter (done)
 
-Runs offline on what step 1 collected. `make process` does all three stages;
+Runs offline on what step 1 collected. `just process` does all three stages;
 each also has its own target. All stages are safe to re-run.
 
-1. **Extract** (`pipeline/extract_text.py`, `make process text`). Reads the queue
+1. **Extract** (`pipeline/extract_text.py`, `just process text`). Reads the queue
    (`document.extracted_at IS NULL`) and writes `document_text` (one row per
    page) and `extraction` (status per document: `ok`, `empty`, `needs_ocr`,
    `unsupported`, `error`). HTML becomes one line per block with table cells
    tab-separated, minus navigation and the list of the meeting's other
    items. PDFs use the pymupdf text layer page by page. DOCX and TXT are read
    too; images and spreadsheets are `unsupported` for now.
-   Scanned PDFs are marked `needs_ocr`; `make process ocr` retries them with
+   Scanned PDFs are marked `needs_ocr`; `just process ocr` retries them with
    a local Tesseract (`fin` and `swe` language data) if one is installed.
-2. **Split** (`pipeline/split_items.py`, `make split`). One `agenda_item`
+2. **Split** (`pipeline/split_items.py`, `just process split`). One `agenda_item`
    per § and meeting. CloudNC already publishes each § as its own page, so
    those pages are used directly. The whole-minutes PDF is split on §
    headings as a fallback for any § without a page, and to record the PDF
    page each § starts on (`minutes_page`) for linking. The splitter ignores
    the table of contents, repeated page headers and law references such as
    "39 § mukaan". Rows are upserted, so ids stay stable.
-3. **Filter** (`pipeline/filter_votes.py`, `make filter`). Sets
+3. **Filter** (`pipeline/filter_votes.py`, `just process filter`). Sets
    `agenda_item.vote_candidate` when the item text or one of its attachments
    has wording that records a vote actually held: "äänestyksessä annettiin",
    "suoritetussa äänestyksessä", "äänestettiin", "jaa-ääniä", "äänin 52-27",
@@ -188,11 +188,11 @@ each also has its own target. All stages are safe to re-run.
    (hallintosääntö, which describes voting at length) and budget tables,
    and 11 of 13 candidates were hundreds of pages long. Matched terms
    (digits shown as N) and attachment ids are stored with the item.
-   `make votes candidates` lists the flagged items.
+   `just votes candidates` lists the flagged items.
 
 What to check on the first real run:
 
-- `make status` and `make votes candidates`: how many items are flagged per
+- `just status` and `just votes candidates`: how many items are flagged per
   meeting. If the count is near zero, the item-page text cut or the filter
   is wrong; if it is near every item, the filter is too loose.
 - How many documents end up `needs_ocr`. Vote lists that are signed scans
@@ -206,8 +206,8 @@ What to check on the first real run:
 The site lists every meeting with its agenda-item and possible-vote counts,
 and has one page per meeting (`/kokoukset/{id}/`, also under `/sv/` and
 `/en/`) with each § linked to its source page and minutes PDF page. Possible
-votes are labelled as unchecked keyword matches. Run `make process` then
-`make site dev` to see real data.
+votes are labelled as unchecked keyword matches. Run `just process` then
+`just site dev` to see real data.
 
 ### Site view of votes (in review)
 
@@ -224,14 +224,14 @@ with a "to check" mark and the failed checks.
   choice. Counts are as stated in the minutes; a count the minutes omit is
   tallied from the ballots, or shown as a dash if there are none.
 - Tested against the database uploaded on 16 November 2026 (12 Pirha
-  meetings, 9 votes in two meetings, 711 ballots) after `make votes` moved
+  meetings, 9 votes in two meetings, 711 ballots) after `just votes` moved
   its `extracted_vote` rows into `vote`.
 
 ## Multiple sources: LUVN and Eduskunta (done)
 
 **LUVN** (Länsi-Uudenmaan hyvinvointialue) publishes on a Dynasty 10
 "tietopalvelu" site, `luhva-d10julk.oncloudos.com`, not CloudNC. The new
-adapter (`pipeline/adapters/dynasty.py`, `make collect SOURCE=luvn-aluevaltuusto`) reads the body page
+adapter (`pipeline/adapters/dynasty.py`, `just collect new luvn-aluevaltuusto`) reads the body page
 (`DREQUEST.PHP?page=meetings&id=3`, the Finnish-language Aluevaltuusto), each
 meeting page (whole PDF at `/kokous/<id>.PDF` and the item list), each item
 page and its attachments (`/kokous/<id>-<n>-<attachment>.PDF`). It skips the
@@ -241,7 +241,7 @@ are decoded by their declared charset, since Dynasty sites may not be UTF-8.
 The site lists the council's Swedish publications separately
 (Välfärdsområdesfullmäktige, body id 11); only the Finnish body is collected.
 
-**Eduskunta** (`pipeline/eduskunta.py`, `make collect SOURCE=eduskunta-taysistunto`) uses the open data
+**Eduskunta** (`pipeline/eduskunta.py`, `just collect new eduskunta-taysistunto`) uses the open data
 API: `SaliDBAanestys` (one row per vote and language; `KieliId` 1 = Finnish,
 2 = Swedish) and `SaliDBAanestysEdustaja` (one row per member and vote).
 Each plenary session is a `meeting` linked to its minutes (PTK n/yyyy vp),
@@ -261,11 +261,11 @@ session start time instead.
 
 What to check on the first real run:
 
-- `make collect one SOURCE=luvn-aluevaltuusto`: that the meeting has item and attachment documents. The
+- `just collect one luvn-aluevaltuusto`: that the meeting has item and attachment documents. The
   fixtures are hand-written from a description of the live pages; if the
   § numbers come out as item order numbers, or the item text is cut, save a
   real body, meeting and item page into `tests/fixtures/dynasty/`.
-- `make collect one SOURCE=eduskunta-taysistunto`, then `make status`: one vote with 199 ballots and
+- `just collect one eduskunta-taysistunto`, then `just status`: one vote with 199 ballots and
   status `valid`. If the API caps `perPage` below 100, set a smaller
   `per_page`. `Tyhjää` is the assumed spelling of a blank vote; an unknown
   spelling is logged and the vote becomes `needs_review`.
@@ -279,7 +279,7 @@ Not done yet: Swedish vote titles are kept in the raw JSON but not in
 
 ## Step 3a: automated vote extraction (in review)
 
-`make votes extract` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
+`just votes extract` (`pipeline/extract_votes.py`, CLI `vahti-votes`) takes
 every item with `vote_candidate = 1`, joins the item text with the text of the
 attachments that matched the filter, and sends one prompt per item to a
 backend (`pipeline/llm_backends.py`).
@@ -296,7 +296,7 @@ backend (`pipeline/llm_backends.py`).
 - **Codex invocation.** `codex exec --ephemeral --skip-git-repo-check
   --sandbox read-only --cd <empty temp dir> --output-schema <file>
   --output-last-message <file> -` with the prompt on stdin. Checked against
-  codex-cli 0.169.0's `--help`. `make votes check` runs `codex login status`.
+  codex-cli 0.169.0's `--help`. `just votes check` runs `codex login status`.
 - **No double billing.** Every reply that parses is cached in `llm_cache`,
   keyed by backend, model, prompt version, schema and prompt. An item is
   skipped when its input hash and prompt version are unchanged; `--redo
@@ -309,8 +309,8 @@ backend (`pipeline/llm_backends.py`).
   votes are combined. The first version skipped anything over 60,000
   characters as `too_long`; changing the prompt version to `votes-v2`
   queues those items again automatically.
-- **Dry run.** `make votes dry` counts calls, cache hits and prompt
-  size; `ARGS="--dump-prompts DIR"` writes each prompt out for reading.
+- **Dry run.** `just votes dry` counts calls, cache hits and prompt
+  size; `--dump-prompts DIR` after the command writes each prompt out for reading.
 - **Provenance.** `vote_extraction` records, per item, the input hash, the
   documents sent, backend, model, prompt version and cache key; each
   `vote` row carries the backend in `extracted_by`,
@@ -321,15 +321,15 @@ backend (`pipeline/llm_backends.py`).
 
 What to check on the first real run:
 
-- `make filter` first, so the stricter filter decides the candidates, then
-  `make votes extract LIMIT=5`, `make votes` and
-  `make votes review`: are the counts and quotes right against the source
+- `just process filter` first, so the stricter filter decides the candidates, then
+  `just votes extract --limit 5`, `just votes` and
+  `just votes review`: are the counts and quotes right against the source
   links? How long is one call, and how much of the Codex allowance did five
   use?
 - If many replies are `invalid_output`, look at `vote_extraction.error`; the
   reply is kept there.
 - Whether reasoning effort can be lowered without losing accuracy
-  (`ARGS="--backend-arg=-c --backend-arg=model_reasoning_effort=low"`).
+  (`--backend-arg=-c --backend-arg=model_reasoning_effort=low`).
 
 ### First real run (16 November 2026)
 
@@ -341,7 +341,7 @@ bugs, found with the database the person uploaded:
   the "Käsitellyt asiat" list of the meeting's other items at the foot of the
   page, which repeats "§ 33 …". Many items were just that list, which is
   also what the site showed. Fixed: the heading may span lines, and the
-  list is cut off. Re-run `make split` (or `make process`).
+  list is cut off. Re-run `just process split` (or `just process`).
 - **The filter flagged the wrong items** (see step 2). With the item text
   fixed, 30 of 200 items are candidates, 29 of them with CloudNC's
   "Äänestystulokset" block.
@@ -361,7 +361,7 @@ about 200,000 prompt characters (about 50,000 tokens).
 
 ## Step 3b: labelling and benchmark (gym built; real cases next)
 
-The validation gym (`pipeline/gym.py`, CLI `vahti-gym`, `make gym`) is in
+The validation gym (`pipeline/gym.py`, CLI `vahti-gym`, `just gym`) is in
 place; how to use it and how to label a case is in
 [eval/gym/README.md](../eval/gym/README.md).
 
@@ -370,7 +370,7 @@ place; how to use it and how to label a case is in
   person read from the original, in the output contract. Only cases with
   `label.status = verified` are scored by default.
 - **Run.** Each case goes through the same `current_handling`, cutting,
-  prompt and checks as `make votes extract` (shared through
+  prompt and checks as `just votes extract` (shared through
   `extract_votes.segments`, `make_prompts` and `combine`), so the score is
   the pipeline's, not a stand-in's. The step 2 filter is not applied: every
   case is sent. Replies are cached in `data/gym-cache/`.
@@ -378,9 +378,9 @@ place; how to use it and how to label a case is in
   exact, ballots (name and choice, ignoring case and word order), what yes
   and no meant, cases fully right, and the validation outcome: **wrong but
   passed** (would be published) and right but flagged.
-- `make gym stored` scores what the database already holds, without calls,
+- `just gym stored` scores what the database already holds, without calls,
   so the published data can be checked against the labels.
-- `make gym export N=20` writes draft cases from the database, spread over
+- `just gym export --sample 20` writes draft cases from the database, spread over
   councils and prefilled with the stored votes, for a person to correct.
 - Eight synthetic cases (fictional names, known answers) test the gym and
   some traps. The rules baseline gets 5 of 8 right and has 2 wrong votes
@@ -390,7 +390,7 @@ place; how to use it and how to label a case is in
 
 Next:
 
-- Export and read about 100 real votes (`make gym export N=60`; some items
+- Export and read about 100 real votes (`just gym export --sample 60`; some items
   have none or several), Finnish and Swedish, over the councils.
 - Compare backends on them: Codex, the `rules` baseline, and if wanted a
   local open-weights model behind an OpenAI-compatible server (llama.cpp or
@@ -401,7 +401,7 @@ Next:
 ### Representatives (people)
 
 Built: member identities and the representatives browser. Code in
-`pipeline/people.py` (`make people update`, `make people eduskunta`), tables
+`pipeline/people.py` (`just people update`, `just people eduskunta`), tables
 in `pipeline/raw_store.py` and `supabase/migrations/20261122220000_people.sql`,
 pages in `site/src/render/person.ts`.
 
@@ -434,7 +434,7 @@ default and reads `?q=`, `?party=`, `?area=`, `?district=` from the URL.
 
 Not done: the roster importer was written against the documented XML
 element names and a made-up fixture; the sandbox could not reach
-avoindata.eduskunta.fi, so check it once with `make people eduskunta`.
+avoindata.eduskunta.fi, so check it once with `just people eduskunta`.
 Council members come only from ballots until election results seed a roster
 (step 5), so deputies and members who never voted are missing.
 
@@ -468,11 +468,11 @@ Kainuu meeting list was seen directly.
 - **`enabled: false`** keeps a county in the registry without an adapter;
   `note` says what is missing. The backfill skips it and refuses it by
   name, and the smoke test reports it as TODO.
-- **Smoke test**: `make smoke counties` (`vahti-smoke`, `pipeline/smoke.py`)
+- **Smoke test**: `just smoke counties` (`vahti-smoke`, `pipeline/smoke.py`)
   lists each council's meetings and fetches the newest meeting's page and
   three documents, writing nothing. It prints one row per county (OK,
   EMPTY, FAIL with the error, TODO) and exits 1 if any failed.
-  `make collect counties` then collects every enabled county.
+  `just collect counties` then collects every enabled county.
 
 Things to check on the first run:
 
@@ -484,10 +484,10 @@ Things to check on the first run:
   are saved into `tests/fixtures/tweb/`.
 - Whether these hosts' robots.txt allow Vahti's User-Agent. The research
   tool was refused on most of them, which may be its own policy rather than
-  the sites'; `make smoke counties` shows `RobotsDisallowed` if a site
+  the sites'; `just smoke counties` shows `RobotsDisallowed` if a site
   disallows us.
 
-Cloud dry-run, 23 November 2026 (`make smoke counties` from the cloud
+Cloud dry-run, 23 November 2026 (`just smoke counties` from the cloud
 sandbox, with the council hosts allowed in its network policy): 14 of 21
 OK (every CloudNC and Dynasty council), Etelä-Karjala TODO (M-Files), and
 every Tweb council failed because the hosts' firewall rejects the cloud
@@ -498,7 +498,7 @@ Pohjois-Karjala failed only because the cloud proxy carries https, not
 http; its site answers over https, so the row now uses that. Päijät-Häme
 was found to publish on Tweb at phhyky-julkaisu.tweb.fi (linked from its
 council page) and is now enabled. The Tweb councils still need a run
-from a Finnish home or office network (`make smoke counties`).
+from a Finnish home or office network (`just smoke counties`).
 
 Next: run the Tweb councils from a local machine and save real pages into
 `tests/fixtures/tweb/`; M-Files adapter for Etelä-Karjala.
@@ -556,29 +556,29 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
   string stays a GitHub secret and the build is the same `npm run build`
   as locally. `.github/workflows/deploy.yml` runs on site changes to
   `master`, after a successful pipeline run, daily at 04:40 UTC, and by
-  hand (`make site publish` = `gh workflow run deploy.yml`). Without its
-  three secrets it skips with a notice. `make site deploy` builds and
+  hand (`just site publish` = `gh workflow run deploy.yml`). Without its
+  three secrets it skips with a notice. `just site deploy` builds and
   deploys from the person's machine instead.
 - **Strict build for publishing**: `VAHTI_REQUIRE_DATA=1` makes the build
   fail when the database is unreachable or has no meetings, instead of
   writing the empty state that local development wants.
 - **Read-only role**: migration `20261116210000_site_reader.sql` adds the
   `vahti_reader` role (no login) with SELECT and an RLS policy on the
-  published tables only. `make db site role` (`vahti-db site-role`) creates
+  published tables only. `just db site-role` (`vahti-db site-role`) creates
   the login `vahti_site` as its member with a generated password and
   prints the connection string, with the Supabase pooler's
   `vahti_site.<ref>` user name. A table added to the published set later
   needs the same grant and policy in its migration.
 - **Scheduled collection (optional)**: `.github/workflows/pipeline.yml`
-  runs `vahti-backfill` for every enabled source and `make process`
+  runs `vahti-backfill` for every enabled source and `just process`
   against Supabase, daily once the repository variable
   `VAHTI_PIPELINE_SCHEDULE` is `on`, or by hand. Codex extraction stays
   local. Raw files persist only in the Actions cache; R2 is the lasting
   home when needed.
 - **Domain: havain.org** (19 November 2026), a Workers custom domain in
   `site/wrangler.jsonc`; `www` redirects to it with a Cloudflare rule.
-- **Moving data to Supabase**: `make db import` copies the SQLite file and
-  `make db push` the local Postgres (`vahti-db import <postgresql URL>`),
+- **Moving data to Supabase**: `just db import` copies the SQLite file and
+  `just db push` the local Postgres (`vahti-db import <postgresql URL>`),
   both into an empty database with ids kept.
 - **Not done**: no
   preview deploys for branches; no R2 for raw files.

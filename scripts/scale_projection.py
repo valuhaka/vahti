@@ -3,7 +3,7 @@ municipal council from 2020 on, against each platform limit.
 
     uv run python scripts/scale_projection.py
 
-No database needed: the per-row sizes are production's (`make prod db size`,
+No database needed: the per-row sizes are production's (`just prod db size`,
 25 November 2026, after the repack), the workload numbers are assumptions
 written out below, and the limits are the platforms' published ones
 (checked November 2026). docs/storage.md has the output and what was done

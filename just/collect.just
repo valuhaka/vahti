@@ -1,0 +1,25 @@
+# Step 1: collect meetings (needs VAHTI_CONTACT). Words after a command are
+# sources and vahti-backfill flags: just collect new pirha-aluevaltuusto --limit 5
+
+set working-directory := ".."
+set positional-arguments
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+import "common.just"
+
+# New meetings of the sources given, or of every enabled source
+[default]
+new *args: _contact
+    {{ BACKFILL }} "$@"
+
+# One meeting per source (or of the sources given), as a smoke test
+one *args: _contact
+    {{ BACKFILL }} --limit 1 "$@"
+
+# Every meeting the sites list, all years, not just this term
+history *args: _contact
+    {{ BACKFILL }} --all-years "$@"
+
+# Every wellbeing-county council that has an adapter
+counties *args: _contact
+    {{ BACKFILL }} --kind county "$@"

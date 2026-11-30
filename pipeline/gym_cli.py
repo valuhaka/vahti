@@ -37,7 +37,7 @@ def _backend(args):
 
 def _open_db(data_dir: Path):
     if not dbmod.exists(data_dir):
-        print(f"No index at {dbmod.describe(data_dir)}. Run `make pipeline` first.",
+        print(f"No index at {dbmod.describe(data_dir)}. Run `just pipeline` first.",
               file=sys.stderr)  # fmt: skip
         return None
     db = dbmod.connect(data_dir)

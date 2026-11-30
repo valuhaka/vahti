@@ -1,7 +1,7 @@
 """Validation gym for build step 3: score vote extraction against human-read cases.
 
 A *case* is one agenda item that a person has read, with the votes it really
-records. The gym runs a backend over each case exactly as ``make votes
+records. The gym runs a backend over each case exactly as ``just votes
 extract`` would (same cutting, same prompt, same checks) and compares what
 comes back with the person's answer. It answers two questions:
 

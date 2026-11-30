@@ -123,7 +123,7 @@ export function describeError(error: unknown, target: Target): string {
     } else if (/Tenant or user not found/i.test(text)) {
       text += ' (hint: on the Supabase pooler the user is <role>.<project-ref>, e.g. vahti_site.abcd)';
     } else if (/password authentication failed|28P01/i.test(text)) {
-      text += ' (hint: wrong password, or one with special characters not URL-encoded; `make db site role` prints an encoded string)';
+      text += ' (hint: wrong password, or one with special characters not URL-encoded; `just db site-role` prints an encoded string)';
     }
   }
   return text;

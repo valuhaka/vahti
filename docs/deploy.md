@@ -8,9 +8,9 @@ keys, DNS). Everything else is in the repository.
 ```
 your machine                     GitHub Actions                 Cloudflare
 -------------                    --------------                 ----------
-make pipeline             ─┐     pipeline.yml (optional,        Worker "vahti"
-make votes extract (Codex) ├──►  daily: backfill + step 2) ──┐  serving site/dist
-make site publish ─────────┘            │                     │   as static files
+just pipeline             ─┐     pipeline.yml (optional,        Worker "vahti"
+just votes extract (Codex) ├──►  daily: backfill + step 2) ──┐  serving site/dist
+just site publish ─────────┘            │                     │   as static files
         │                               ▼                     │        ▲
         ▼                        deploy.yml: build site/ ─────┴────────┘
    Supabase Postgres  ◄──────────  from the database (read-only role),
@@ -31,7 +31,7 @@ make site publish ─────────┘            │                 
   gets the 404 page, though `curl` gets the page.
 - **GitHub Actions** builds and deploys (`.github/workflows/deploy.yml`):
   after a site change on `master`, after a pipeline run, once a day, and on
-  demand with `make site publish`. A build that cannot reach the database,
+  demand with `just site publish`. A build that cannot reach the database,
   or finds no meetings, fails instead of publishing an empty site.
 - **Secrets** live only in GitHub (and in your own shell). Nothing secret
   is in the repository; `.env` files and `.wrangler/` are git-ignored.
@@ -50,10 +50,10 @@ make site publish ─────────┘            │                 
    cp .env.supabase.example .env.supabase   # git-ignored; edit VAHTI_DATABASE_URL
    ```
 
-   Then prefix any command with `make prod` to run it against Supabase:
-   `make prod db migrate`, `make prod pipeline`. The string is set for that
+   Then prefix any command with `just prod` to run it against Supabase:
+   `just prod db migrate`, `just prod pipeline`. The string is set for that
    one command only, so `.env` stays your local default and nothing else
-   on your machine reaches production by accident. `make prod` refuses to
+   on your machine reaches production by accident. `just prod` refuses to
    run without the file or with a local URL, and prints only the host,
    never the password. Keep the string out of `.env` and your shell
    profile (`.zshrc` and the like), which end up in backups and point every
@@ -61,46 +61,46 @@ make site publish ─────────┘            │                 
 
    To keep the password out of plain files altogether, store the string in
    1Password and write a reference instead,
-   `VAHTI_DATABASE_URL=op://<vault>/<item>/<field>`: `make prod` then runs
+   `VAHTI_DATABASE_URL=op://<vault>/<item>/<field>`: `just prod` then runs
    the command under `op run` (the 1Password CLI, `brew install
    1password-cli`), which also masks the value in the output.
    `VAHTI_PROD_ENV=<file>` uses another file.
 3. Create the tables and load your current data:
 
    ```sh
-   make prod db migrate     # supabase/migrations/ -> the project
-   make prod db push        # one-off: your local Postgres (make db up) -> Supabase
+   just prod db migrate     # supabase/migrations/ -> the project
+   just prod db push        # one-off: your local Postgres (just db up) -> Supabase
    # or, if your data is still in the SQLite file:
-   make prod db import      # one-off: data/vahti.sqlite -> Supabase
-   make prod status         # reads Supabase
+   just prod db import      # one-off: data/vahti.sqlite -> Supabase
+   just prod status         # reads Supabase
    ```
 
-   `make db push` reads the local database at
+   `just db push` reads the local database at
    `postgresql://postgres:postgres@localhost:54322/postgres`, so start it
-   first (`make db up`). Both copy every Vahti table with its ids and
-   refuse a target that already has rows; `ARGS=--replace` empties it
+   first (`just db up`). Both copy every Vahti table with its ids and
+   refuse a target that already has rows; `--replace` empties it
    first.
 
    To replace a production database that already has data with your local
    one (say after a long backfill run locally):
 
    ```sh
-   make prod db backup         # production -> local database vahti_backup
-   make prod db push check     # what production has that local lacks
-   make prod db push replace   # replace production with the local database
-   make prod status
+   just prod db backup         # production -> local database vahti_backup
+   just prod db push-check     # what production has that local lacks
+   just prod db push-replace   # replace production with the local database
+   just prod status
    ```
 
    `push replace` matches rows by what they are (a meeting by its URL, a
    document by URL and hash, a person by uuid) and stops, changing
    nothing, if production has any the local database lacks;
-   `ARGS=--force` replaces anyway. LLM replies only production has are
-   kept. It runs in one transaction. `make prod db restore` copies
+   `--force` replaces anyway. LLM replies only production has are
+   kept. It runs in one transaction. `just prod db restore` copies
    `vahti_backup` back.
 4. Create the site's read-only login:
 
    ```sh
-   make prod db site role
+   just prod db site-role
    ```
 
    It refuses a local database, whose string would be useless for the
@@ -117,9 +117,9 @@ make site publish ─────────┘            │                 
    same data is on the site, but if you want it closed, turn off the Data
    API in **Project Settings > Data API**.
 
-From now on any `make` target runs against Supabase with `make prod` in
-front: `make prod collect`, `make prod process`, `make prod votes extract`,
-`make prod doctor` (which database it reaches), and so on. Without it they
+From now on any `just` command runs against Supabase with `just prod` in
+front: `just prod collect`, `just prod process`, `just prod votes extract`,
+`just prod doctor` (which database it reaches), and so on. Without it they
 use `.env`, your local database.
 
 On the free plan Supabase pauses a project after a week with no activity.
@@ -173,21 +173,21 @@ Once `https://havain.org` works, set `"workers_dev": false` in
 
 The deploy workflow runs from `master`, so it works once this branch is
 merged. To go live before that, deploy from your machine: `npx wrangler
-login`, then `make site deploy` (step 4).
+login`, then `just site deploy` (step 4).
 
 In the repository, **Settings > Secrets and variables > Actions > New
 repository secret**:
 
 | Secret | Value | Used by |
 |---|---|---|
-| `VAHTI_SITE_DATABASE_URL` | From `make db site role` | deploy |
+| `VAHTI_SITE_DATABASE_URL` | From `just db site-role` | deploy |
 | `CLOUDFLARE_API_TOKEN` | The token from step 2 | deploy |
 | `CLOUDFLARE_ACCOUNT_ID` | The account id from step 2 | deploy |
 | `VAHTI_DATABASE_URL` | The session pooler string (writing user) | pipeline, only if you turn it on |
 | `VAHTI_CONTACT` | The address that goes in the User-Agent | pipeline, only if you turn it on |
 
 Then run the first deploy: **Actions > deploy > Run workflow**, or
-`make site publish` (needs the GitHub CLI: `brew install gh`,
+`just site publish` (needs the GitHub CLI: `brew install gh`,
 `gh auth login`). Until the three deploy secrets are set, the daily deploy
 skips itself with a notice instead of failing.
 
@@ -196,15 +196,15 @@ skips itself with a notice instead of failing.
 To collect or extract on your machine straight into Supabase:
 
 ```sh
-make prod pipeline PUBLISH=1   # collect, step 2, step 3 (Codex), then rebuild and deploy
+PUBLISH=1 just prod pipeline   # collect, step 2, step 3 (Codex), then rebuild and deploy
 ```
 
-or the steps one by one: `make prod collect`, `make prod process`,
-`make prod votes extract`, `make site publish`.
+or the steps one by one: `just prod collect`, `just prod process`,
+`just prod votes extract`, `just site publish`.
 
-The daily deploy picks the changes up anyway; `make site publish` just
+The daily deploy picks the changes up anyway; `just site publish` just
 does it now. To deploy straight from your machine instead, without
-GitHub: `npx wrangler login` once, then `make site deploy` (builds from
+GitHub: `npx wrangler login` once, then `just site deploy` (builds from
 `VAHTI_DATABASE_URL` and uploads).
 
 ## 5. Scheduled collection in GitHub Actions (optional)
@@ -212,7 +212,7 @@ GitHub: `npx wrangler login` once, then `make site deploy` (builds from
 `.github/workflows/pipeline.yml` runs the backfill of every enabled source
 and step 2 against Supabase, then triggers a deploy. Vote extraction
 (step 3, Codex) stays on your machine; new vote candidates wait in the
-database until you run `make votes extract`.
+database until you run `just votes extract`.
 
 - Try it once: **Actions > pipeline > Run workflow** (optionally with a
   few source ids).
@@ -223,14 +223,14 @@ database until you run `make votes extract`.
   dropped after 7 days unused or past 10 GB). Text is extracted in the
   same run, so the database has everything the site and step 3 need, but
   documents first fetched in Actions are not on your machine:
-  `make process ocr` or `ARGS="--redo ..."` for them would report
+  `just process ocr` or `--redo ...` for them would report
   missing files. Keeping raw files in Cloudflare R2, as the stack doc
   plans, is the fix if that matters.
 - Actions minutes: the repository is private, so runs count against the
   free 2,000 minutes a month. A deploy takes about two minutes; a daily
   collection over all counties is likely 10 to 30.
 - No OCR in Actions; scanned PDFs stay `needs_ocr` until you run
-  `make process ocr` on your machine with the raw files.
+  `just process ocr` on your machine with the raw files.
 
 ## Before sharing the link
 
@@ -245,7 +245,7 @@ database until you run `make votes extract`.
 - Never commit a connection string, token or password. `git grep -n
   "pooler.supabase.com"` should find only placeholders like `<password>`.
 - If one leaks: reset the database password (Supabase, Project Settings >
-  Database) or the site role (`make db site role`), roll the Cloudflare
+  Database) or the site role (`just db site-role`), roll the Cloudflare
   token, and update the GitHub secrets.
 
 ## When the deploy fails at "Build from the database"
@@ -256,8 +256,8 @@ and the host it tried (never the password). The usual causes:
 | Error | Cause | Fix |
 |---|---|---|
 | `ENETUNREACH` / `ENOTFOUND` with `db.<ref>.supabase.co` | The direct connection, which is IPv6 only; GitHub runners have no IPv6 | Use the **Session pooler** string (`...pooler.supabase.com:5432`) |
-| `Tenant or user not found` | On the pooler the user must be `<role>.<project-ref>` | Use the string `make db site role` prints, as is |
-| `password authentication failed` | Wrong password, or special characters not URL-encoded | Run `make db site role` again and store the new string |
-| `permission denied for table ...` | The site role predates a migration | `make db migrate`, then deploy again |
+| `Tenant or user not found` | On the pooler the user must be `<role>.<project-ref>` | Use the string `just db site-role` prints, as is |
+| `password authentication failed` | Wrong password, or special characters not URL-encoded | Run `just db site-role` again and store the new string |
+| `permission denied for table ...` | The site role predates a migration | `just db migrate`, then deploy again |
 
 Store the secret without quotes or a trailing newline.

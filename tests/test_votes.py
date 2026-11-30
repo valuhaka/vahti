@@ -587,7 +587,7 @@ def test_explain(processed, capsys):
 
     index.db.execute("UPDATE agenda_item SET vote_candidate = 0 WHERE section_no = '104'")
     index.db.commit()
-    assert "stale: run `make filter`" in explain(index.db, tmp_path, "39450")
+    assert "stale: run `just process filter`" in explain(index.db, tmp_path, "39450")
     assert explain(index.db, tmp_path, "99999").startswith("Nothing stored")
 
 

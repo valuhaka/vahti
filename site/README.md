@@ -5,10 +5,10 @@ bundler. Needs Node 22.18 or newer: Node runs the TypeScript build scripts
 directly (type stripping) and reads SQLite with the built-in `node:sqlite`.
 
 ```sh
-make site setup     # npm ci
-make site dev       # build, serve http://localhost:4321, rebuild on changes
-make site build     # static pages in site/dist
-make site check     # tsc + node --test
+just site setup     # npm ci
+just site dev       # build, serve http://localhost:4321, rebuild on changes
+just site build     # static pages in site/dist
+just site check     # tsc + node --test
 ```
 
 Runtime dependency: `postgres` (only loaded when `VAHTI_DATABASE_URL` is a
@@ -62,7 +62,7 @@ src/
   db/           SQL data layer
 static/         CSS and other files copied as-is
 data/           Eduskunta's seating and the county map for the Parties page's
-                seat figures (src/seat-figures.ts); refresh with `make site figures-data`
+                seat figures (src/seat-figures.ts); refresh with `just site figures-data`
 tests/          node --test
 ```
 
@@ -135,7 +135,7 @@ created yet are skipped, so the site builds at every stage.
 | `/puolueet/`, `/puolueet/{slug}/` | Parties. The index is one sortable table (parties and Eduskunta's one-MP groups together, no headings), beside Eduskunta's hall (four sectors, as Wikipedia draws it; the whole figure links to `/eduskunta/`) and the county council map (each county links to its page): party, and how many representatives it has in Eduskunta, in the hyvinvointialue councils and in the municipal councils (current seats; councillors' parties from the 2025 county election import). A party's page has its name and abbreviation, those three counts, its votes and cohesion (share of present ballots that went with the party's majority), its people in one table (name, level, body, how many votes they took part in, attendance, and how often they voted with the party majority; Eduskunta first, then each council), then its votes (date, body, item, how many of its members voted each way with the majority in bold, the result; filterable, with "only where the party split"). Members come from current seats in the people tables; names on the organisation's latest roll call that are not linked to anyone fill in the rest. Every party row gets a page, so profile links never break; the index lists those with members or votes |
 | `/kokoukset/{id}/` | Breadcrumbs (level, region), the meeting's votes as cards, then its agenda items (§) in order, each with a link to its page on the publisher's site and to the page of the minutes PDF where it starts, its votes (what yes and no meant, counts, result, quote from the minutes, a table of how each party voted, and every named ballot in a sortable table of member, party, vote and "against party"; votes that failed a check are marked "to check"), the item text, and a "possible vote" flag with the matched keywords when no vote was found |
 
-The meeting pages come from build step 2 (`make process` in the repo root).
+The meeting pages come from build step 2 (`just process` in the repo root).
 Before that has run, the meetings are listed with zero items. Possible votes
 are keyword matches, not checked results, and the pages say so. "Show only
 possible votes" on a meeting page is a small progressive enhancement

@@ -6,7 +6,7 @@
  *
  *   node scripts/build.ts            # reads VAHTI_DATABASE_URL or ../data/vahti.sqlite
  *
- * With VAHTI_REQUIRE_DATA=1 (set by `make site deploy` and the deploy
+ * With VAHTI_REQUIRE_DATA=1 (set by `just site deploy` and the deploy
  * workflow) the build fails instead of writing the empty state when the
  * database cannot be reached or has no meetings, so a broken connection is
  * never published over the live site.
@@ -111,7 +111,7 @@ async function loadData(): Promise<SiteData> {
   try {
     if ((await db.hasTable('extracted_vote')) && !(await db.hasTable('vote'))) {
       console.warn(
-        '[vahti] votes are still in extracted_vote; run `make votes` once to move them into vote/ballot',
+        '[vahti] votes are still in extracted_vote; run `just votes` once to move them into vote/ballot',
       );
     }
     const meetings = await listMeetings(db);
@@ -266,7 +266,7 @@ export async function build(): Promise<void> {
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
     dumps,
-    // The author's photo as a small local thumbnail once `make site images` has made it.
+    // The author's photo as a small local thumbnail once `just site images` has made it.
     authorPhoto: existsSync(join(SITE, 'static', 'about', AUTHOR_THUMBNAIL)) ? `/assets/about/${AUTHOR_THUMBNAIL}` : undefined,
   };
 

@@ -15,7 +15,7 @@ about as well as it compresses the real Pirha item pages in
 tests/fixtures (to about 58%); real minutes may compress somewhat better.
 The Eduskunta rosters change as they do in reality: the same ~200 members
 vote on everything, with a substitution every few sessions. Nothing here
-reads production; for real numbers run `make prod db size`.
+reads production; for real numbers run `just prod db size`.
 """
 
 from __future__ import annotations

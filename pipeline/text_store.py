@@ -58,7 +58,7 @@ class TextStore:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Shared for the process (for_data_dir), so a server thread may use
-        # it too (make gym label); nothing uses it from two threads at once.
+        # it too (just gym label); nothing uses it from two threads at once.
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.executescript(_SCHEMA)
 

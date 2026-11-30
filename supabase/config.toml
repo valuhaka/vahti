@@ -1,5 +1,5 @@
 # Supabase CLI settings for local development (`npx supabase start`).
-# The migrations in supabase/migrations/ are also applied by `make db-migrate`;
+# The migrations in supabase/migrations/ are also applied by `just db migrate`;
 # both record them in supabase_migrations.schema_migrations.
 project_id = "vahti"
 

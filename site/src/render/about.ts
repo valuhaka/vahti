@@ -102,7 +102,7 @@ ${data.meetings && html`<td class="num" data-sort="${count}">${formatNumber(coun
 /** The author's site and photo (hosted there). */
 export const AUTHOR_SITE = 'https://luka.ainias.net';
 export const AUTHOR_PHOTO = 'https://luka.ainias.net/luka534.jpeg';
-/** The thumbnail `make site images` makes of it, in static/about/ (scripts/images.ts). */
+/** The thumbnail `just site images` makes of it, in static/about/ (scripts/images.ts). */
 export const AUTHOR_THUMBNAIL = 'author-240.jpg';
 
 interface TocEntry {

@@ -1,27 +1,27 @@
 # Vote extraction gym
 
 A set of agenda items that a person has read, with the votes each one really
-records. `make gym` runs a backend over every case exactly as
-`make votes extract` would (same cutting, same prompt, same checks) and
+records. `just gym` runs a backend over every case exactly as
+`just votes extract` would (same cutting, same prompt, same checks) and
 scores what comes back against the person's answer.
 
 ```sh
-make gym                      # the free regex baseline (rules)
-make gym BACKEND=codex        # Codex; replies are cached in data/gym-cache
-make gym BACKEND=claude MODEL=...
-make gym stored               # what the database already holds for each case; no calls
-make gym list                 # every case, who read it, verified or draft
-make gym check                # every case file is well formed
-make gym export N=20          # 20 draft cases from the database, for a person to read
-make gym export ITEM="https://pirha.cloudnc.fi/fi-FI/content/42836/..."
-make gym label                # read and correct cases in the browser (below)
+just gym                      # the free regex baseline (rules)
+just gym run --backend codex  # Codex; replies are cached in data/gym-cache
+just gym run --backend claude --model ...
+just gym stored               # what the database already holds for each case; no calls
+just gym list                 # every case, who read it, verified or draft
+just gym check                # every case file is well formed
+just gym export --sample 20   # 20 draft cases from the database, for a person to read
+just gym export "https://pirha.cloudnc.fi/fi-FI/content/42836/..."
+just gym label                # read and correct cases in the browser (below)
 ```
 
-`ARGS` passes more flags: `ARGS="--case two-votes"` (only matching cases),
-`ARGS="--kind real"` (leave out the synthetic ones), `ARGS="--json
-data/gym-report.json"` (the whole report as JSON), `ARGS="--fail-under 90"`
-(exit 1 below 90 % of cases fully right), `ARGS="--drafts"` (also score
-cases nobody has verified yet).
+More flags go after the command (`just gym run --case two-votes`):
+`--case two-votes` (only matching cases), `--kind real` (leave out the
+synthetic ones), `--json data/gym-report.json` (the whole report as JSON),
+`--fail-under 90` (exit 1 below 90 % of cases fully right), `--drafts`
+(also score cases nobody has verified yet).
 
 ## What the report says
 
@@ -101,7 +101,7 @@ the same code.
 
 ## Reading a case (labelling)
 
-1. `make gym export N=20` writes 20 draft cases, spread over the councils,
+1. `just gym export --sample 20` writes 20 draft cases, spread over the councils,
    from vote-candidate items in the database. Each is prefilled with the
    votes the pipeline stored for that item (or with the rules baseline's
    reading), so you correct rather than type.
@@ -125,18 +125,18 @@ the same code.
 4. Set `label.status` to `verified`, `label.by` to your initials and
    `label.on` to the date. Add anything odd to `label.notes` (for example
    "the minutes state 52 yes but list 51 names").
-5. `make gym check` warns when an expected vote would itself fail a
+5. `just gym check` warns when an expected vote would itself fail a
    validation check (counts that do not match the names, a quote not in
    the text). That is fine when the document really says so; note it.
 
-### In the browser: `make gym label`
+### In the browser: `just gym label`
 
-`make gym label` starts a small page at http://127.0.0.1:8765 (`PORT=` to
+`just gym label` starts a small page at http://127.0.0.1:8765 (`PORT=` to
 change it; it listens on this machine only) and opens it. It does steps 2
 to 4 above with the keyboard: the item text and attachments on the left,
 with the vote words, the current vote's quote and its named ballots
 highlighted; the prefilled votes on the right, checked as you type (the
-same checks as `make gym check`, and the name tally beside each stated
+same checks as `just gym check`, and the name tally beside each stated
 count). Press `?` on the page for every key. The usual round:
 
 1. Type your initials once at the top (the browser remembers them).
@@ -149,7 +149,7 @@ count). Press `?` on the page for every key. The usual round:
 3. `Ctrl+Enter` accepts: status verified, your initials and today's
    date, saved, and on to the next draft. `s` saves without verifying.
 
-With a database (`make pipeline`), "Fetch drafts" runs `make gym export`
+With a database (`just pipeline`), "Fetch drafts" runs `just gym export`
 for more cases, and each ballot gets a person column: the person of that
 council the name matches, as the pipeline links ballots. A dashed box
 marks a match the page made by name; check it, or pick another person.
@@ -170,7 +170,7 @@ vote quoted in a council item, a proposal that fell, a roll call in an
 attachment, Swedish wording, blank and absent counts in an "äänin"
 sentence. Their answers are known by construction.
 
-They are not a benchmark. Real cases from `make gym export`, read by a
+They are not a benchmark. Real cases from `just gym export`, read by a
 person, are: aim for about 100 votes over the councils, Finnish and
-Swedish, and include items without a vote. `ARGS="--kind real"` scores only
+Swedish, and include items without a vote. `just gym run --kind real` scores only
 those.
