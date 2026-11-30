@@ -560,9 +560,9 @@ def skipped_report(db: Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
         " FROM agenda_item"
     ).fetchone()
     if not n_items:
-        return "no agenda items: run `make process` first"
+        return "no agenda items: run `just process` first"
     if not n_cand:
-        return f"none of {n_items} agenda items is a vote candidate (see `make votes candidates`)"
+        return f"none of {n_items} agenda items is a vote candidate (see `just votes candidates`)"
     done = db.execute(
         "SELECT ve.status, count(*) FROM agenda_item ai"
         " JOIN vote_extraction ve ON ve.agenda_item_id = ai.id"
@@ -573,7 +573,7 @@ def skipped_report(db: Connection, max_chars: int = DEFAULT_MAX_CHARS) -> str:
     by_status = ", ".join(f"{s} {n}" for s, n in done) or "none"
     return (
         f"all {n_cand} candidates were already extracted with prompt {PROMPT_VERSION} and"
-        f' unchanged text ({by_status}); `ARGS=--force` or `ARGS="--redo STATUS"` runs'
+        f" unchanged text ({by_status}); `--force` or `--redo STATUS` runs"
         " them again"
     )
 

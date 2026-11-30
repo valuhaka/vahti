@@ -1,0 +1,144 @@
+# Vahti developer commands. Run `just` for the list.
+#
+# Start with `just doctor` (what is missing), `just init` (first-time setup)
+# and `just pipeline` (collect what is new and process it into the database).
+#
+# Commands are grouped in modules under just/: `just site dev`, `just db up`,
+# `just votes extract`. `just --list site` lists one group. Extra words after
+# a command are passed on to the CLI it runs: `just collect new
+# pirha-aluevaltuusto --limit 5`, `just votes extract --limit 5`.
+#
+# Python is managed with uv; every Python recipe goes through `uv run`.
+# The site (site/) is TypeScript managed with npm.
+#
+# Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
+# else DATA_DIR/vahti.sqlite. Every pipeline recipe and the site follow it.
+# VAHTI_DATABASE_URL, VAHTI_CONTACT, DATA_DIR and BACKEND can go in .env
+# (KEY=value, no quotes); a variable already set in your shell wins over .env.
+# Keep the Supabase string out of both: put it in .env.supabase and use
+# `just prod <command>`.
+
+# Needs just 1.43 or newer (for [default] in the modules).
+
+set dotenv-load
+set positional-arguments
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+import 'just/common.just'
+
+mod collect 'just/collect.just'
+mod smoke 'just/smoke.just'
+mod process 'just/process.just'
+mod votes 'just/votes.just'
+mod people 'just/people.just'
+mod gym 'just/gym.just'
+mod db 'just/db.just'
+mod site 'just/site.just'
+
+[private]
+default:
+    @{{ just_executable() }} --list --list-submodules --unsorted
+
+# Check tools, logins, Docker and the database; says what to fix
+[group('start here')]
+doctor:
+    @command -v uv >/dev/null \
+      || { echo "  FAIL  uv is not installed: brew install uv (or see docs.astral.sh/uv)"; exit 1; }
+    @uv run --quiet python -m pipeline.doctor --data-dir "{{ DATA_DIR }}" --backend "{{ BACKEND }}" \
+      {{ if env("SKIP_VOTES", "") != "" { "--skip-votes" } else { "" } }}
+
+# First-time setup: dependencies, local Postgres, migrations, .env; safe to rerun
+[group('start here')]
+init:
+    @LOCAL_DB_URL={{ LOCAL_DB_URL }} DB_CONTAINER={{ DB_CONTAINER }} DB_IMAGE={{ DB_IMAGE }} \
+      NATIVE_DIR="{{ DATA_DIR }}/postgres" DATA_DIR="{{ DATA_DIR }}" bash scripts/init.sh
+    @echo
+    @echo "== Doctor"
+    @{{ just_executable() }} doctor || true
+
+# Words after it go to step 1 (sources, --limit N). SKIP_VOTES=1 leaves out
+# step 3, PUBLISH=1 redeploys the site afterwards.
+[doc("Get up to date: collect new meetings, process, extract votes, into the database")]
+[group('start here')]
+pipeline *args: _contact _where
+    #!/usr/bin/env bash
+    set -uo pipefail
+    failed=""; elections=""
+    echo "== 1/3 Collect new meetings ($([ $# -gt 0 ] && echo "$*" || echo "every enabled source"))"
+    {{ BACKFILL }} "$@" || failed="collect"
+    echo; echo "== 2/3 Process: text, agenda items, vote filter"
+    {{ PROCESS }} all || exit 1
+    echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"
+    {{ PEOPLE }} eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; {{ PEOPLE }} update || exit 1; }
+    {{ PEOPLE }} aluevaalit || elections="failed"
+    echo
+    if [ -n "${SKIP_VOTES:-}" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"
+    else echo "== 3/3 Extract votes ({{ BACKEND }})"; {{ VOTES }} extract {{ VOTE_BACKEND }} || exit 1; fi
+    echo; echo "== People: link the new ballots to representatives"
+    {{ PEOPLE }} update || exit 1
+    echo; {{ just_executable() }} status
+    if [ -n "${PUBLISH:-}" ]; then echo; {{ just_executable() }} site publish || exit 1; fi
+    if [ -n "$elections" ]; then
+      echo; echo "!! County election results were NOT imported: county councillors have no party,"
+      echo "!! so party pages count only Eduskunta. Download"
+      echo "!!   https://tulospalvelu.vaalit.fi/AV-2025/av-2025_ehd_maa.csv.zip"
+      echo "!! in a browser, save it as $(realpath -m "{{ DATA_DIR }}")/elections/av-2025_ehd_maa.csv.zip"
+      echo "!! and run this again (or only: just prod people aluevaalit; just site publish)."; exit 1
+    fi
+    if [ -n "$failed" ]; then
+      echo; echo "Some sources or meetings failed to collect (see above); the next run retries them."; exit 1
+    fi
+
+# What is in the database: meetings, documents, items, votes, recent runs
+[group('start here')]
+status:
+    @uv run python -m pipeline.status "{{ DATA_DIR }}/vahti.sqlite"
+
+# List configured sources
+[group('start here')]
+sources:
+    @uv run python -c "from pipeline.backfill import load_sources; \
+      [print(f'{k:<28} {s.platform:<10} {s.org_name_fi} / {s.body_name_fi}' + ('' if s.enabled else '  (not collected yet)')) for k, s in load_sources().items()]"
+
+# Run one command on Supabase with .env.supabase: just prod db push
+[group('start here')]
+prod +command:
+    @bash scripts/prod.sh {{ just_executable() }} "$@"
+
+# Install Python and dependencies from uv.lock
+[group('development')]
+setup:
+    uv sync
+
+# Run the offline test suite; words after it go to pytest
+[group('development')]
+test *args:
+    uv run pytest -q "$@"
+
+# Check style and common bugs (ruff)
+[group('development')]
+lint:
+    uv run ruff check .
+    uv run ruff format --check .
+
+# Fix formatting and auto-fixable lint findings
+[group('development')]
+format:
+    uv run ruff format .
+    uv run ruff check --fix .
+
+# Lint and test, as CI does
+[group('development')]
+check: lint test
+
+# Remove caches and build leftovers (keeps data)
+[group('development')]
+clean:
+    rm -rf .pytest_cache .ruff_cache build *.egg-info site/dist
+    find . -path ./.venv -prune -o -name __pycache__ -type d -prune -exec rm -rf {} +
+
+# Delete DATA_DIR (downloaded files and index); asks first
+[group('development')]
+[confirm("Delete DATA_DIR and everything collected in it? [y/N]")]
+clean-data:
+    rm -rf "{{ DATA_DIR }}"

@@ -2,7 +2,7 @@
 // files. Addresses with no file go to the Worker in src/worker.ts, which
 // renders most meeting and person pages from the JSON shards in
 // dist/_pages/ (src/pages.ts) and leaves the rest to the 404 pages.
-// Requests for files never start the Worker. `make site-deploy` (or the
+// Requests for files never start the Worker. `just site deploy` (or the
 // deploy workflow) builds dist/ from the database and runs `wrangler
 // deploy` here, which also bundles the Worker.
 // Account and token come from the environment (CLOUDFLARE_ACCOUNT_ID,

@@ -1,6 +1,6 @@
 /**
  * Refreshes the two data files the seat figures on the Parties page are
- * drawn from (src/seat-figures.ts). Run with `make site figures-data`; the
+ * drawn from (src/seat-figures.ts). Run with `just site figures-data`; the
  * output is committed, so the build itself needs no network.
  *
  *   data/eduskunta-seating.json   who sits in which seat of the plenary hall:

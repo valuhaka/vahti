@@ -1,0 +1,86 @@
+# Database: the local Postgres, migrations, and copies to and from Supabase.
+# Run against production with `just prod db <command>`.
+
+set working-directory := ".."
+set positional-arguments
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+import "common.just"
+
+LOCAL_DB := 'DB_CONTAINER=' + DB_CONTAINER + ' DB_IMAGE=' + DB_IMAGE + ' NATIVE_DIR="' + DATA_DIR + '/postgres" bash scripts/local-db.sh'
+
+[private]
+[default]
+help:
+    @{{ just_executable() }} --list db --unsorted
+
+# Start a local Postgres in Docker (Desktop, Colima, ...) on :54322 and migrate
+up:
+    @{{ LOCAL_DB }} docker-up
+    @{{ just_executable() }} db _ready
+
+# Same without Docker: Postgres from Homebrew (brew install postgresql@17)
+up-native:
+    @{{ LOCAL_DB }} native-up
+    @{{ just_executable() }} db _ready
+
+# Stop the local Postgres (Docker or native; the data is kept)
+down:
+    @{{ LOCAL_DB }} down
+
+# Apply supabase/migrations to VAHTI_DATABASE_URL (local or Supabase)
+migrate:
+    {{ DBCLI }} migrate
+
+# One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (must be empty)
+import *args:
+    {{ DBCLI }} import "{{ DATA_DIR }}/vahti.sqlite" "$@"
+
+# As import, but empties the target's Vahti tables first
+import-replace *args:
+    {{ DBCLI }} import --replace "{{ DATA_DIR }}/vahti.sqlite" "$@"
+
+# One-off: copy the local Postgres (just db up) into VAHTI_DATABASE_URL (must be empty)
+push *args:
+    {{ DBCLI }} import {{ LOCAL_DB_URL }} "$@"
+
+# List what VAHTI_DATABASE_URL has that the local Postgres lacks (--examples 50)
+push-check *args:
+    {{ DBCLI }} import --check {{ LOCAL_DB_URL }} "$@"
+
+# As push, but replaces what is there; stops if that would lose rows (--force)
+push-replace *args:
+    {{ DBCLI }} import --replace {{ LOCAL_DB_URL }} "$@"
+
+# Copy VAHTI_DATABASE_URL into the local database vahti_backup (just prod db backup)
+backup:
+    {{ DBCLI }} backup {{ BACKUP_DB_URL }}
+
+# Copy vahti_backup back into VAHTI_DATABASE_URL, replacing it (just prod db restore)
+restore:
+    @case "${VAHTI_DATABASE_URL:-}" in *@localhost[:/]* | *@127.* | "") \
+      echo "just db restore replaces production; run it as: just prod db restore"; exit 1;; esac
+    {{ DBCLI }} import --replace --force {{ BACKUP_DB_URL }}
+
+# Open psql on VAHTI_DATABASE_URL
+psql:
+    psql "$VAHTI_DATABASE_URL"
+
+# Show how storage is split across tables and kinds of text, as shares
+size:
+    {{ DBCLI }} size
+
+# Move page text to DATA_DIR/text.sqlite, compress item text, VACUUM FULL (once)
+repack *args:
+    {{ DBCLI }} repack --data-dir "{{ DATA_DIR }}" "$@"
+
+# Create the site build's read-only login; prints its connection string
+site-role *args:
+    {{ DBCLI }} site-role "$@"
+
+[private]
+_ready:
+    @VAHTI_DATABASE_URL={{ LOCAL_DB_URL }} {{ DBCLI }} migrate
+    @echo "Local Postgres is up. Use it with:"
+    @echo "  export VAHTI_DATABASE_URL={{ LOCAL_DB_URL }}"
+    @echo "  (or put VAHTI_DATABASE_URL={{ LOCAL_DB_URL }} in .env; just init does that)"

@@ -5,7 +5,7 @@ UNVERIFIED. The development sandbox could not open any Tweb site, and the
 web reader used for research was refused on every Tweb host, so this adapter
 is written from Tweb's long-standing public URL scheme, not from saved pages.
 The fixtures in tests/fixtures/tweb/ are hand-written to that scheme. Run
-``make smoke SOURCE=hyvaep-aluevaltuusto`` locally; if it fails, save the
+``just smoke run hyvaep-aluevaltuusto`` locally; if it fails, save the
 pages it names into tests/fixtures/tweb/ and adjust the patterns below.
 
 URL scheme (the same on every Tweb host, under ``/ktwebbin/dbisa.dll/``):

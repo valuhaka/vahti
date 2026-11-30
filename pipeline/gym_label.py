@@ -1,13 +1,13 @@
-"""A small local web app for labelling gym cases: ``make gym label``.
+"""A small local web app for labelling gym cases: ``just gym label``.
 
 It serves one page (``gym_label.html``) and a JSON API over the case
 directory, on 127.0.0.1 only. The page shows a case's source text next to
-its expected votes, prefilled by ``make gym export``, and the person
+its expected votes, prefilled by ``just gym export``, and the person
 accepts or corrects them with the keyboard. Saving writes ``case.json`` in
 the gym's own format (see eval/gym/README.md), checked with ``load_case``
 first, so a case the app writes is a case the gym reads.
 
-When a database is there (``make pipeline``), each ballot is matched to a
+When a database is there (``just pipeline``), each ballot is matched to a
 person of the case's organisation by name, as the pipeline links ballots
 (pipeline/people.py), and the person's ``uuid`` goes in the ballot's
 ``person``. Without a database the app works the same, with no people.
@@ -178,7 +178,7 @@ class Labeller:
     def export(self, items: list[str], sample: int | None) -> dict[str, Any]:
         db = self._db()
         if db is None:
-            raise gym.CaseError("no database: run `make pipeline` first")
+            raise gym.CaseError("no database: run `just pipeline` first")
         written, skipped = [], []
         try:
             ids = gym.resolve_items(db, items) if items else []

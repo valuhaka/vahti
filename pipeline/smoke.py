@@ -47,7 +47,7 @@ def smoke_source(
     if source.platform in IMPORTERS:
         res.status, res.detail = (
             "skipped",
-            "structured import; use make collect one SOURCE=eduskunta-taysistunto",
+            "structured import; use just collect one eduskunta-taysistunto",
         )
         return res
     adapter = ADAPTERS[source.platform](client)

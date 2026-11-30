@@ -1,4 +1,4 @@
-"""The gym labelling app (make gym label): its API over a case directory."""
+"""The gym labelling app (just gym label): its API over a case directory."""
 
 import json
 import shutil

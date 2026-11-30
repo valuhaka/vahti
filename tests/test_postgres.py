@@ -1,7 +1,7 @@
 """Postgres (Supabase) support.
 
 The placeholder tests always run. The rest need a Postgres server: set
-VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `make db up` prints)
+VAHTI_TEST_DATABASE_URL to an admin URL (e.g. the one `just db up` prints)
 and each test gets a fresh database that is dropped afterwards. Without it
 they are skipped, so the offline suite still needs no server.
 """
@@ -209,7 +209,7 @@ def test_site_role_reads_published_tables_only(pg_url):
 
 @needs_pg
 def test_import_from_another_postgres(store, pg_url, monkeypatch):  # noqa: F811
-    """`make db push`: the local Postgres copied into an empty one, ids kept."""
+    """`just db push`: the local Postgres copied into an empty one, ids kept."""
     import psycopg
 
     from pipeline.db_cli import import_postgres
@@ -324,7 +324,7 @@ def _drop_db(name):
 
 @needs_pg
 def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch, capsys):  # noqa: F811
-    """`make db push replace`: the local Postgres replaces production only when
+    """`just db push-replace`: the local Postgres replaces production only when
     production has nothing the local one lacks; LLM replies are kept."""
     tmp_path, index = store
     index.close()
@@ -388,7 +388,7 @@ def test_push_replace_keeps_what_only_the_target_has(store, pg_url, monkeypatch,
 
 @needs_pg
 def test_backup_creates_a_copy(store, pg_url, monkeypatch):  # noqa: F811
-    """`make prod db backup`: production copied into a new local database."""
+    """`just prod db backup`: production copied into a new local database."""
     tmp_path, index = store
     index.close()
     src = dbmod.connect_postgres(pg_url)

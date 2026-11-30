@@ -16,7 +16,7 @@
 # bodies; the log says which id it found, to copy back here.
 #
 # enabled: false keeps a body in the registry while its platform has no
-# adapter; note says what is missing. `make sources` and `make smoke-counties`
+# adapter; note says what is missing. `just sources` and `just smoke counties`
 # list them, and the backfill skips them.
 #
 # org is the organisation's slug, used in raw store paths and as the site's
@@ -32,7 +32,7 @@
 # (the city council runs its health and social services) and HUS's council
 # is appointed by its members, not elected, so neither is listed here; the
 # city council would be a municipality row. Platforms and URLs were checked
-# in November 2026; run `make smoke-counties` to see which still work.
+# in November 2026; run `just smoke counties` to see which still work.
 
 sources:
   # Itä-Uusimaa. CloudNC. In November 2026 the council page listed

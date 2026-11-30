@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# First-time setup, run by `make init`. Safe to run again: every step checks
+# First-time setup, run by `just init`. Safe to run again: every step checks
 # what is already there.
 #
 #   1. Python dependencies (uv sync) and, when npm is installed, the site's.
 #   2. A database: VAHTI_DATABASE_URL if it is set (migrated), else a local
 #      Postgres (Docker, then Homebrew's binaries), else the SQLite file.
 #   3. .env: writes VAHTI_DATABASE_URL for the local Postgres and asks for
-#      VAHTI_CONTACT, so later `make` commands pick them up without exports.
+#      VAHTI_CONTACT, so later `just` commands pick them up without exports.
 #
-# Settings (environment, from the Makefile): LOCAL_DB_URL, DB_CONTAINER,
+# Settings (environment, from the justfile): LOCAL_DB_URL, DB_CONTAINER,
 # DB_IMAGE, NATIVE_DIR, DATA_DIR, ENV_FILE.
 set -euo pipefail
 
@@ -22,7 +22,7 @@ in_env_file() { [ -f "$ENV_FILE" ] && grep -Eq "^[[:space:]]*(export[[:space:]]+
 
 add_to_env_file() {
   if [ ! -f "$ENV_FILE" ]; then
-    printf '# Read by make (see the Makefile). KEY=value, no quotes.\n' >"$ENV_FILE"
+    printf '# Read by just (see the justfile). KEY=value, no quotes.\n' >"$ENV_FILE"
   fi
   printf '%s=%s\n' "$1" "$2" >>"$ENV_FILE"
   echo "Wrote $1 to $ENV_FILE."
@@ -34,12 +34,12 @@ uv sync
 step "Site dependencies"
 if command -v npm >/dev/null 2>&1; then
   if [ -d site/node_modules ]; then
-    echo "site/node_modules exists; 'make site setup' reinstalls from package-lock.json."
+    echo "site/node_modules exists; 'just site setup' reinstalls from package-lock.json."
   else
     npm --prefix site ci
   fi
 else
-  echo "npm is not installed: skipping (install Node, then 'make site setup')."
+  echo "npm is not installed: skipping (install Node, then 'just site setup')."
 fi
 
 step "Database"
@@ -71,16 +71,16 @@ else
       fi
     fi
     if [ -f "${DATA_DIR:-data}/vahti.sqlite" ]; then
-      echo "Found ${DATA_DIR:-data}/vahti.sqlite: copy it over once with 'make db import'."
+      echo "Found ${DATA_DIR:-data}/vahti.sqlite: copy it over once with 'just db import'."
     fi
   elif [ -n "$url" ]; then
     echo "VAHTI_DATABASE_URL points at the local Postgres, but it could not be started."
-    echo "Run 'make doctor' for why, then 'make init' again."
+    echo "Run 'just doctor' for why, then 'just init' again."
     exit 1
   else
     echo "No local Postgres: the pipeline will use ${DATA_DIR:-data}/vahti.sqlite."
     echo "For Supabase, put its connection string in $ENV_FILE as VAHTI_DATABASE_URL"
-    echo "(docs/deploy.md) and run 'make init' again."
+    echo "(docs/deploy.md) and run 'just init' again."
   fi
 fi
 
@@ -94,5 +94,5 @@ elif [ -t 0 ]; then
     add_to_env_file VAHTI_CONTACT "$contact"
   fi
 else
-  echo "Set VAHTI_CONTACT=you@example.org in $ENV_FILE before 'make pipeline'."
+  echo "Set VAHTI_CONTACT=you@example.org in $ENV_FILE before 'just pipeline'."
 fi

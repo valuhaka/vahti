@@ -41,7 +41,7 @@ taken to be that MP. A person already made from that name's council
 ballots is merged into the MP, so one page shows both seats and every vote.
 
 The file is fetched once and kept in the data directory
-(``elections/av-2025_ehd_maa.csv.zip``); ``make pipeline`` imports it on
+(``elections/av-2025_ehd_maa.csv.zip``); ``just pipeline`` imports it on
 every run, before step 3, so the vote extractor's members list
 (``people.reference_roster``) has every councillor in it.
 """

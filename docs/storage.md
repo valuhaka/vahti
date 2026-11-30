@@ -7,7 +7,7 @@ municipal councils, from 1 January 2020 on. This section lists every size
 and count limit on the way, with numbers, and what was done about the ones
 that block it. Run the numbers again with
 `uv run python scripts/scale_projection.py`; the per-row sizes in it are
-production's after the repack (`make prod db size`: 17.7 MB of tables,
+production's after the repack (`just prod db size`: 17.7 MB of tables,
 29.4 MB on disk) and the workload numbers are assumptions written out at
 the top of the script:
 
@@ -84,7 +84,7 @@ adapter.
 council from its start on 1 March 2022. By the projection's numbers that
 is about 1,000 council meetings and 5,600 Eduskunta votes, roughly 200 MB
 in the database with what is there now: inside the 500 MB, with room to
-check the real row sizes (`make prod db size`) before municipalities and
+check the real row sizes (`just prod db size`) before municipalities and
 Supabase Pro. Collecting it: Eduskunta's extra 2,700 votes are about
 8,000 requests (2 to 3 hours); the counties' earlier term about 50,000
 (14 hours one at a time, about 4 with the pipeline's `--jobs 4`, spread
@@ -154,13 +154,13 @@ the site and step 3 need, and a collected meeting is skipped by its
 database row, so nothing is downloaded again. A complete archive of the
 raw files belongs on your own machine (or R2, below).
 
-`vahti-backfill --jobs N` (or `VAHTI_JOBS`, or `make collect ARGS="--jobs
-8"`) collects up to N sites at once, one thread per host, each host still
+`vahti-backfill --jobs N` (or `VAHTI_JOBS`, or `just collect new --jobs
+8`) collects up to N sites at once, one thread per host, each host still
 at one request a second. It needs Postgres (a SQLite file collects one
 site at a time). The Actions pipeline uses 4. The backfill of every
 council since 2020 is about 1.1 million requests: 309 hours one at a time,
 about 39 hours with 8 jobs. Run it on your own machine
-(`make prod collect ARGS="--jobs 8"`), in chunks if you like
+(`just prod collect new --jobs 8`), in chunks if you like
 (`--kind municipality`, a list of source ids, or `--limit`); daily
 collection after that is a few hundred requests.
 
@@ -192,7 +192,7 @@ extracted page text is out of the database, and agenda item text is
 compressed. Measured on the same kind of full-size model (now a script:
 `uv run python scripts/storage_model.py <postgres URL>`, which builds the
 old layout at production's row counts, applies the migration and
-`make db repack`, and prints `vahti-db size` before and after):
+`just db repack`, and prints `vahti-db size` before and after):
 
 | | Before | After |
 |---|---:|---:|
@@ -204,7 +204,7 @@ old layout at production's row counts, applies the migration and
 
 The model has no `llm_cache` (about 8 MB in production) or people tables
 (about 1 MB), so production should land at about 60 to 65 MB of the 500 MB
-free plan, down from about 375 MB. Check with `make prod db size` after the
+free plan, down from about 375 MB. Check with `just prod db size` after the
 steps below.
 
 How each part works:
@@ -240,29 +240,29 @@ How each part works:
 ### Applying it to production
 
 1. Merge the pull request. Nothing changes in Supabase until the next step.
-2. `make prod db migrate` applies
+2. `just prod db migrate` applies
    `supabase/migrations/20261125120000_pack_ballots.sql`. It packs the
    ballots in SQL in one transaction (seconds at this size) and replaces the
    table with the view, so the site keeps building. Any pipeline command
    against production applies it too, as migrations always run on connect.
-3. `make prod db repack` copies `document_text` from Supabase into your
+3. `just prod db repack` copies `document_text` from Supabase into your
    `data/text.sqlite` (about 160 MB to download), keeps the vote-list
    attachments in `vote_text`, drops `document_text`, compresses the item
    text, and runs `VACUUM FULL` so Supabase counts the space as free. Run it
    from the machine you run step 3 on. It is safe to run again.
-4. `make prod db size` shows the new numbers.
-5. `make site publish` (or wait for the daily deploy) publishes the site
+4. `just prod db size` shows the new numbers.
+5. `just site publish` (or wait for the daily deploy) publishes the site
    with the open data files.
 
-The local Postgres needs the same two steps without `prod` (`make db
-migrate`, `make db repack`); a local SQLite file is converted the first
+The local Postgres needs the same two steps without `prod` (`just db
+migrate`, `just db repack`); a local SQLite file is converted the first
 time any command opens it. The first Actions pipeline run after step 3 has
 no cached text yet, so it extracts the text of every collected document
 again from the raw cache once (slower than usual, well inside the time
 limit).
 
-Pushing a rebuilt local database instead (`make prod db push
-ARGS=--replace`) also works: run `make db migrate` and `make db repack`
+Pushing a rebuilt local database instead (`just prod db
+push-replace`) also works: run `just db migrate` and `just db repack`
 locally first so both sides have the new tables. It empties production
 first, so the in-place steps above are the safer route.
 
@@ -368,7 +368,7 @@ backfill stored: about 450 Eduskunta sessions (one `vote_data` document per
 vote, no text) and 380 county meetings with about 60 documents and 300 text
 pages of about 2,000 characters each.
 
-For the real numbers run `make prod db size` (or `make db size` locally).
+For the real numbers run `just prod db size` (or `just db size` locally).
 It prints the same tables from the database itself and only reads.
 
 #### By table
@@ -425,12 +425,12 @@ Findings, most useful first.
    sha256)` index covers, and the `LIKE '%…'` searches cannot use it.
    Dropping both saves about 8 MB in the model (2% of the database, 4% of
    ballots, 30% of `document`'s indexes) and makes every ballot write and
-   `make people update` cheaper, since `person_id` updates touch every
+   `just people update` cheaper, since `person_id` updates touch every
    ballot index.
 2. **Watch the size limit.** About 375 MB is close to the 500 MB of
    Supabase's free plan, which the budget assumes for the prototype. Text
    grows with every county meeting collected; ballots grow mostly with
-   Eduskunta (199 per vote). Check with `make prod db size`.
+   Eduskunta (199 per vote). Check with `just prod db size`.
 3. **`document_text` is the biggest table and only the pipeline reads it**
    (vote filter, vote extraction, `explain`). It has to stay while the raw
    files live only in the Actions cache. Once they are in R2, text of

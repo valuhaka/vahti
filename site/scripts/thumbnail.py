@@ -1,4 +1,4 @@
-"""Shrink an image to a thumbnail, for `make site images` (site/scripts/images.ts).
+"""Shrink an image to a thumbnail, for `just site images` (site/scripts/images.ts).
 
     uv run python site/scripts/thumbnail.py <in> <out.jpg> <min side in px>
 

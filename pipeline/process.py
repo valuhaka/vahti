@@ -57,7 +57,7 @@ def candidates(db, limit: int | None = None) -> list[str]:
 
 def _candidates(index: Index, args) -> None:
     lines = candidates(index.db, args.limit)
-    print("\n".join(lines) if lines else "No vote candidates. Run `make process` first.")
+    print("\n".join(lines) if lines else "No vote candidates. Run `just process` first.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
         format="%(levelname)s %(name)s: %(message)s",
     )
     if not dbmod.exists(args.data_dir):
-        print(f"No index at {dbmod.describe(args.data_dir)}. Run `make pipeline` first.",
+        print(f"No index at {dbmod.describe(args.data_dir)}. Run `just pipeline` first.",
               file=sys.stderr)  # fmt: skip
         return 1
     index = Index.open(args.data_dir)

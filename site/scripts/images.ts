@@ -3,7 +3,7 @@
  * copies and visitors' browsers need not contact other sites. Run once (and
  * again when something changes) and commit the files:
  *
- *   make site images
+ *   just site images
  *
  * - static/party-logos/<slug>.svg (or .png): each party's logo, the one its
  *   Wikidata item names (P154), from Wikimedia Commons. The item is found by

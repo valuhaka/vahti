@@ -1,0 +1,58 @@
+# The site (site/), TypeScript with npm.
+
+set working-directory := ".."
+set positional-arguments
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+import "common.just"
+
+# Cloudflare's CLI, pinned and run through npx so it is not a site dependency.
+WRANGLER := env("WRANGLER", "npx --yes wrangler@4.163.0")
+# The site reads DATA_DIR/vahti.sqlite unless VAHTI_DATABASE_URL is already set
+# (for example to a Postgres URL).
+SITE_DB := 'VAHTI_DATABASE_URL="${VAHTI_DATABASE_URL:-' + absolute_path(DATA_DIR) + '/vahti.sqlite}"'
+
+[private]
+[default]
+help:
+    @{{ just_executable() }} --list site --unsorted
+
+# Install the site's npm dependencies from package-lock.json
+setup:
+    npm --prefix site ci
+
+# Build and serve the site on :4321, rebuilding on changes
+dev:
+    cd site && {{ SITE_DB }} npm run dev
+
+# Build the static site into site/dist
+build:
+    cd site && {{ SITE_DB }} npm run build
+
+# Build, then serve site/dist on :4321
+preview: build
+    cd site && npm run serve
+
+# Download the party logos and the About photo thumbnail into site/static/ (commit them)
+images:
+    cd site && node --disable-warning=ExperimentalWarning scripts/images.ts
+
+# Refresh Eduskunta's seating and the county map for the Parties page into site/data/ (commit them)
+figures-data:
+    cd site && node --disable-warning=ExperimentalWarning scripts/figures-data.ts
+
+# Type-check and test the site, as CI does
+check:
+    cd site && npm run check && npm test
+
+# Build from the database and deploy to Cloudflare from this machine
+deploy:
+    cd site && {{ SITE_DB }} VAHTI_REQUIRE_DATA=1 npm run build
+    cd site && {{ WRANGLER }} deploy
+
+# Rebuild and deploy the live site in GitHub Actions (after a data update)
+publish:
+    @command -v gh >/dev/null || { echo "Needs the GitHub CLI (brew install gh, then gh auth login),"; \
+      echo "or run the deploy workflow from the repository's Actions tab."; exit 1; }
+    gh workflow run deploy.yml --ref master
+    @echo "Started; follow it with: gh run watch"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local Postgres for development, used by `make db up`, `make db up native`
-# and `make db down`. Both kinds listen on localhost:54322 with user and
+# Local Postgres for development, used by `just db up`, `just db up-native`
+# and `just db down`. Both kinds listen on localhost:54322 with user and
 # password `postgres` (the same as `supabase start`), so one URL works:
 #
 #   postgresql://postgres:postgres@localhost:54322/postgres
@@ -29,7 +29,7 @@ say() { printf '%s\n' "$*" >&2; }
 find_docker() {
   if ! command -v docker >/dev/null 2>&1; then
     say "docker is not installed. Install Docker (e.g. 'brew install colima docker'),"
-    say "or run 'make db up native' to use Postgres without Docker."
+    say "or run 'just db up-native' to use Postgres without Docker."
     return 1
   fi
   if docker info >/dev/null 2>&1; then
@@ -70,12 +70,12 @@ find_docker() {
     if colima status >/dev/null 2>&1; then
       say "Colima is running, but its socket did not answer. Try 'colima restart'."
     else
-      say "Colima is not running: start it with 'colima start', then run 'make db up' again."
+      say "Colima is not running: start it with 'colima start', then run 'just db up' again."
     fi
   else
-    say "Start Docker (Docker Desktop, 'colima start', ...) and run 'make db up' again."
+    say "Start Docker (Docker Desktop, 'colima start', ...) and run 'just db up' again."
   fi
-  say "Or skip Docker: 'make db up native' runs Postgres from Homebrew on the same port."
+  say "Or skip Docker: 'just db up-native' runs Postgres from Homebrew on the same port."
   return 1
 }
 

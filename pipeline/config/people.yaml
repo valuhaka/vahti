@@ -1,4 +1,4 @@
-# Hand-made corrections to people, applied by `make people` after ballots
+# Hand-made corrections to people, applied by `just people update` after ballots
 # are linked (pipeline/people.py, apply_overrides).
 #
 # person: who the entry is about: a uuid, a slug, or an identity

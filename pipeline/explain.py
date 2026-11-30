@@ -99,8 +99,8 @@ def explain(db: Connection, data_dir: Path, ref: str) -> str:
     if not docs and not items:
         return (
             f"Nothing stored for {ref!r} (content id {content_id}). The page was not"
-            " collected: run `make collect`, or check that its meeting is in"
-            " `make status`."
+            " collected: run `just collect`, or check that its meeting is in"
+            " `just status`."
         )
 
     out.append("Collected documents for this page:" if docs else "No document matches the URL.")
@@ -132,7 +132,7 @@ def explain(db: Connection, data_dir: Path, ref: str) -> str:
         out.append(f"  filter terms with the current filter (item + attachments): {now or 'none'}")
         stored = json.loads(item["vote_terms"] or "[]")
         if bool(now) != bool(item["vote_candidate"]) or set(now) != set(stored):
-            out.append("  !! stored filter result is stale: run `make filter`")
+            out.append("  !! stored filter result is stale: run `just process filter`")
         loose = _lines_matching(item_text.of(item), _LOOSE)
         if loose:
             out.append("  lines in the item text with äänest/JAA/EI:")

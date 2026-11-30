@@ -16,7 +16,7 @@ def summary(target: Path | dbmod.Connection) -> str:
     """Summary of a SQLite file, or of an open connection."""
     if isinstance(target, Path):
         if not target.exists():
-            return f"No index at {target}. Run `make pipeline` first."
+            return f"No index at {target}. Run `just pipeline` first."
         db = dbmod.connect_sqlite(target)
         try:
             return _summary(db)
@@ -92,7 +92,7 @@ def _summary(db: dbmod.Connection) -> str:
         ).fetchone()[0]
         line = f"County council seats: {seats}, {with_party} with a party"
         if not elected:
-            line += " (election results not imported: make people aluevaalit)"
+            line += " (election results not imported: just people aluevaalit)"
         out.append(line)
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
