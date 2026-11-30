@@ -709,6 +709,9 @@ describe('representative page', () => {
     assert.match(page, /<option value="pirkanmaan vaalipiiri">Pirkanmaan vaalipiiri<\/option>/);
     assert.match(page, /people-filter\.js/);
     assert.match(page, /table-sort\.js/);
+    // Folded to its top, with a button that opens the whole list in a card.
+    assert.match(page, /<div class="peek" data-peek data-title="Edustajat"[^>]*>\n<form class="vote-filters people-filters"/);
+    assert.match(page, /peek\.js/);
   });
 
   it('names county councils briefly and takes a councillor\'s party from the seat', () => {

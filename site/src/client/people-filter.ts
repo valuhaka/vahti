@@ -58,6 +58,8 @@ if (form) {
       row.hidden = !match;
       if (match) shown += 1;
     }
+    // The folded table and its card (src/client/peek.ts) show the first page again.
+    rows[0]?.closest('table')?.dispatchEvent(new Event('rows-filtered', { bubbles: true }));
     if (output) output.value = `${output.dataset.label ?? ''} ${shown} / ${rows.length}`;
 
     const next = new URLSearchParams();
