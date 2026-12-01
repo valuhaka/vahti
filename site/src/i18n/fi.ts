@@ -49,6 +49,7 @@ export const fi = {
       name: 'Kunnat',
       one: 'Kunta',
       all: 'Kaikki kunnat',
+      choose: 'Valitse kunta',
     },
   },
   home: {
@@ -341,6 +342,15 @@ export const fi = {
     council: 'Aluevaltuusto',
     councilEmpty: 'Tämän alueen valtuutettuja ei ole vielä tuotu.',
     noParty: 'Puolue ei tiedossa',
+    localLists: 'Paikalliset listat',
+    municipalityTitle: 'Kunnat suurimman valtuustopuolueen mukaan',
+    largest: 'suurin',
+    largestKey: 'Suurin puolue valtuustossa, kuntien määrä',
+    municipalCouncil: 'Valtuusto',
+    municipalCouncilEmpty: 'Tämän kunnan valtuutettuja ei ole vielä tuotu.',
+    municipalMapNote: 'Väri kertoo valtuuston suurimman puolueen kuntavaaleissa 2025.',
+    municipalSources: 'Lähteet: Tilastokeskus (kuntarajat, CC BY 4.0) ja oikeusministeriö (kuntavaalit 2025).',
+    notCollected: 'Tämän kunnan kokouksia ei vielä kerätä. Valtuutetut ovat kuntavaalien 2025 tuloksista.',
     sources: 'Lähteet: Eduskunnan avoin data (istumajärjestys), Tilastokeskus (aluerajat, CC BY 4.0) ja oikeusministeriö (aluevaalit 2025).',
   },
   search: {

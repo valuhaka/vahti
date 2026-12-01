@@ -2267,6 +2267,30 @@ h2 .count {
   .county-map-head { grid-template-columns: minmax(0, 1fr); }
   .county-map-head .seat-figure.counties svg { width: 100%; height: auto; margin: 0 auto; }
 }
+/* --- Kunnat: every municipality coloured by its council's largest party --- */
+.seat-figure .municipality { stroke: var(--page); stroke-width: 0.25; }
+.seat-figure.zoomed .municipality { stroke-width: 0.5; }
+.seat-figure .municipality.no-data { fill: var(--rule); }
+.seat-figure .municipality.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 1 1; }
+.seat-figure .municipality.context { opacity: 0.35; }
+.seat-figure .municipality.selected { stroke: var(--text); stroke-width: 1.6; }
+.seat-figure a:hover .municipality,
+.seat-figure a:focus .municipality,
+.seat-figure a.hover .municipality { stroke: var(--text); stroke-width: 1; opacity: 1; }
+.seat-figure.zoomed a:hover .municipality,
+.seat-figure.zoomed a:focus .municipality { stroke-width: 1.6; }
+.county-map-head .seat-figure.municipalities svg {
+  width: auto;
+  max-width: 100%;
+  height: min(calc(100vh - 140px), 820px);
+  margin: 0 0 0 auto;
+}
+.municipality-map-head .region-select { margin-bottom: 8px; }
+.municipality-map-head .seat-legend { margin-bottom: 12px; }
+.small { font-size: 0.85rem; }
+@media (max-width: 720px) {
+  .county-map-head .seat-figure.municipalities svg { width: 100%; height: auto; margin: 0 auto; }
+}
 /* Eduskunta's page: the hall beside the heading, the colour key under it. */
 .parliament-head { align-items: flex-start; }
 .parliament-head .hall-figure { flex: 0 1 420px; min-width: 260px; }

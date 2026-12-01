@@ -211,3 +211,25 @@ def test_pilot_is_collected_by_default(monkeypatch):
     assert not pilot & only_counties
     monkeypatch.setenv("VAHTI_KINDS", "municipality")
     assert "asikkala-valtuusto" in collected()
+
+
+def test_import_councillors_of_a_municipality_not_collected(tmp_path):
+    index = Index(tmp_path / "vahti.sqlite")
+    db = index.db
+    area = {"slug": "kuntala", "name_fi": "Kuntala", "name_sv": "Kommunby", "city": ""}
+    rows = [
+        {**row(5, "Matti", "Virtanen", "kok"), "municipality_code": "999"},
+        {**row(6, "Matti Juhani", "Virtanen", "sd"), "municipality_code": "999"},
+        {**row(7, "Aino", "Mäkelä", "", role="deputy"), "municipality_code": "999"},
+    ]
+    stats = kuntavaalit_import.import_councillors(
+        index, rows, {"999": "kuntala"}, areas={"kuntala": area}
+    )
+    assert stats["municipalities_not_collected"] == 1
+    # Two councillors of one name are two people; the unknown deputy is left out.
+    assert stats["elected"] == 2 and stats["people_created"] == 2 and "deputies" not in stats
+    org, body = db.execute(
+        "SELECT o.name_sv, b.name_fi FROM organisation o"
+        " JOIN body b ON b.organisation_id = o.id WHERE o.slug = 'kuntala'"
+    ).fetchone()
+    assert (org, body) == ("Kommunby", "Kunnanvaltuusto")

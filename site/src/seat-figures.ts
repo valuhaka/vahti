@@ -30,9 +30,33 @@ export interface CountyMapFile {
   regions: { code: string; slug: string | null; name_fi: string; name_sv: string | null; seat?: string | null; anchor: [number, number]; path: string }[];
 }
 
+/**
+ * data/kunnat.json: every municipality on the same scale as the counties,
+ * with its wellbeing county (organisation slug; null for Helsinki's and
+ * Åland's) and its bounding box, so a municipality's page can zoom in on
+ * its county. Åland's municipalities have no slug.
+ */
+export interface MunicipalityMapFile {
+  source: string;
+  fetched_on: string;
+  width: number;
+  height: number;
+  regions: {
+    code: string;
+    slug: string | null;
+    county: string | null;
+    name_fi: string;
+    name_sv: string | null;
+    anchor: [number, number];
+    box: [number, number, number, number];
+    path: string;
+  }[];
+}
+
 export interface FigureData {
   seating: SeatingFile | null;
   map: CountyMapFile | null;
+  municipalities: MunicipalityMapFile | null;
 }
 
 export function loadFigureData(dir: string): FigureData {
@@ -40,7 +64,11 @@ export function loadFigureData(dir: string): FigureData {
     const path = `${dir}/${file}`;
     return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as T) : null;
   };
-  return { seating: read<SeatingFile>('eduskunta-seating.json'), map: read<CountyMapFile>('hyvinvointialueet.json') };
+  return {
+    seating: read<SeatingFile>('eduskunta-seating.json'),
+    map: read<CountyMapFile>('hyvinvointialueet.json'),
+    municipalities: read<MunicipalityMapFile>('kunnat.json'),
+  };
 }
 
 /**
@@ -134,14 +162,19 @@ export function parliamentSeats(seating: SeatingFile, people: readonly Person[],
 
 /**
  * Each county council's councillors (current seats, deputies left out), by
- * organisation slug. Where the election results are imported for a council
- * its elected members are used, otherwise the people seen voting in it.
+ * organisation slug; with `kind` 'municipality', each municipal council's.
+ * Where the election results are imported for a council its elected
+ * members are used, otherwise the people seen voting in it.
  */
-export function councilSeats(people: readonly Person[], book: PartyBook): Map<string, FigureSeat[]> {
+export function councilSeats(
+  people: readonly Person[],
+  book: PartyBook,
+  kind: 'county' | 'municipality' = 'county',
+): Map<string, FigureSeat[]> {
   const found = new Map<string, { election: Map<number, FigureSeat>; other: Map<number, FigureSeat> }>();
   for (const person of people) {
     for (const seat of person.seats) {
-      if (seat.organisation_kind !== 'county' || !seat.organisation_slug || seat.ends_on !== null || seat.role === 'deputy') continue;
+      if (seat.organisation_kind !== kind || !seat.organisation_slug || seat.ends_on !== null || seat.role === 'deputy') continue;
       // The council only: a seat on the regional board (aluehallitus) is not a council seat.
       if (seat.body_kind && seat.body_kind !== 'council') continue;
       let council = found.get(seat.organisation_slug);
@@ -162,6 +195,17 @@ export function councilSeats(people: readonly Person[], book: PartyBook): Map<st
     out.set(slug, byParty([...seats.values()]));
   }
   return out;
+}
+
+/**
+ * The party with the most seats on a council, which colours its
+ * municipality on the map; null when the council is empty or its largest
+ * group has no party (a local list). A tie goes to the party first in
+ * partyTally's order.
+ */
+export function largestParty(seats: readonly FigureSeat[]): { party: Party | null; seats: number } | null {
+  const [first] = partyTally(seats);
+  return first ?? null;
 }
 
 // --- Layout ---------------------------------------------------------------------

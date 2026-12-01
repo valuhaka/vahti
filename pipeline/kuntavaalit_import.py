@@ -5,9 +5,10 @@ councillors``, pipeline/kuntavaalit.py) lists everyone elected to a
 municipal council on 13 April 2025 and every substitute (varavaltuutettu),
 with their party and the uuid Vahti gives them. ``import_councillors``
 turns it into ``membership`` rows (source ``election``, organisation kind
-``municipality``) for every municipality whose council is in the config
-(pipeline/config/municipalities.yaml), as ``pipeline/elections.py`` does for
-the county councils:
+``municipality``) for every municipality, as ``pipeline/elections.py`` does
+for the county councils. A municipality whose meetings are not collected
+(not in pipeline/config/municipalities.yaml) still gets its organisation and
+council, so the site can show its councillors:
 
 - every elected councillor becomes a council member, with the party from the
   election. The person is the one already in the database under the row's
@@ -45,6 +46,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import people
+from .adapters.base import Source
 from .backfill import load_sources
 from .elections import rebuild_election_parties
 from .raw_store import Index
@@ -69,10 +71,34 @@ def municipality_slugs(path: Path = COUNCILS_CSV) -> dict[str, str]:
     return {r["code"]: r["slug"] for r in read_csv(path)}
 
 
-def _council(index: Index, org: str, sources) -> tuple | None:
+def unlisted_council(area: dict[str, str]) -> Source:
+    """A council the config does not collect, from its councils-2025.csv row,
+    so its councillors and page exist before any of its meetings do. Not
+    collected (platform ``none``): the body's name is the usual one for a
+    city or a municipality."""
+    city = bool(area.get("city"))
+    return Source(
+        org=area["slug"],
+        org_name_fi=area["name_fi"],
+        org_name_sv=area.get("name_sv") or area["name_fi"],
+        org_kind="municipality",
+        platform="none",
+        base_url="",
+        body_name_fi="Kaupunginvaltuusto" if city else "Kunnanvaltuusto",
+        body_name_sv="Stadsfullmäktige" if city else "Kommunfullmäktige",
+        body_kind="council",
+        enabled=False,
+        note="councillors only: meetings not collected",
+    )
+
+
+def _council(index: Index, org: str, sources, areas: dict[str, dict[str, str]]) -> tuple | None:
     """(organisation id, org fi, org sv, body fi, body sv) of the municipality's
-    council, or None when it is not in the config."""
+    council: the config's, else one made from councils-2025.csv; None when
+    neither knows the municipality."""
     source = next((s for s in sources.values() if s.org == org and s.body_kind == "council"), None)
+    if source is None and org in areas:
+        source = unlisted_council(areas[org])
     if source is None:
         return None
     body_id = index.body_id(source)
@@ -104,6 +130,7 @@ def import_councillors(
     slugs: dict[str, str],
     *,
     only: set[str] | None = None,
+    areas: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, int]:
     """Store the elected councillors (and substitutes already known) of every
     configured municipality, or of the organisations in ``only``. Idempotent:
@@ -120,8 +147,12 @@ def import_councillors(
         raise ValueError("No councillors to import: is the file councillors-2025.csv?")
 
     counts: dict[str, int] = defaultdict(int)
-    councils = {org: _council(index, org, sources) for org in sorted(by_org)}
-    counts["municipalities_not_configured"] = sum(c is None for c in councils.values())
+    if areas is None:
+        areas = {r["slug"]: r for r in read_csv(COUNCILS_CSV)}
+    councils = {org: _council(index, org, sources, areas) for org in sorted(by_org)}
+    counts["municipalities_not_collected"] = sum(
+        not any(s.org == org for s in sources.values()) for org in by_org
+    )
     org_ids = [c[0] for c in councils.values() if c is not None]
     if only is None:
         db.execute(
@@ -142,6 +173,7 @@ def import_councillors(
         org_id, org_fi, org_sv, body_fi, body_sv = council
         scope = people.load_scope(db, org_id, org)
         seated = people.Scope()  # the people given a seat here by this import
+        taken: set[int] = set()
         # Members first, so a substitute of the same name never takes their place.
         for row in sorted(
             members, key=lambda r: (r["role"] != "member", int(r["candidate_number"] or 0))
@@ -150,7 +182,13 @@ def import_councillors(
             name = f"{row['given_names']} {row['family_name']}".strip()
             scheme, _, value = row["identity"].partition(":")
             pid = _existing(db, row)
+            # Only people made from this council's ballots are matched by name:
+            # two councillors of one municipality can share a name, or one
+            # can be a part of the other's ("Matti Virtanen", "Matti Juhani
+            # Virtanen"), and each is their own person.
             found = scope.match(name)
+            if found and (found[0] in taken or not _from_ballots(db, found[0])):
+                found = None
             if pid is None:
                 if found:
                     pid = found[0]
@@ -176,18 +214,14 @@ def import_councillors(
             else:
                 counts["people_known"] += 1
                 if found and found[0] != pid:
-                    other = db.execute(
-                        "SELECT source FROM person WHERE id = ?", (found[0],)
-                    ).fetchone()
-                    if other and other[0] == "ballot":
-                        # Made from this council's ballots before the import.
-                        people.merge_people(db, pid, found[0])
-                        counts["ballot_people_merged"] += 1
+                    # Made from this council's ballots before the import.
+                    people.merge_people(db, pid, found[0])
+                    counts["ballot_people_merged"] += 1
             people.add_identifier(db, pid, scheme, value)
             people.add_names(
                 db, pid, people.name_variants(row["given_names"], None, row["family_name"])
             )
-            scope.add(pid, row["family_name"], people.name_key(name))
+            taken.add(pid)
             seated.add(pid, row["family_name"], people.name_key(name))
             party_id = parties.resolve(row["party"]) if row["party"] else None
             db.execute(
@@ -214,6 +248,11 @@ def import_councillors(
     counts["party_spans"] = rebuild_election_parties(db)
     db.commit()
     return dict(counts)
+
+
+def _from_ballots(db, person_id: int) -> bool:
+    row = db.execute("SELECT source FROM person WHERE id = ?", (person_id,)).fetchone()
+    return bool(row) and row[0] == "ballot"
 
 
 def fold_ballot_people(db, org: str, seated: people.Scope) -> int:

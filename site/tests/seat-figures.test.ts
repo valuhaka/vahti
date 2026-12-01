@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HALL_ROWS, HALL_SECTORS, blockSize, byParty, hallLayout, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
+import { HALL_ROWS, HALL_SECTORS, blockSize, byParty, hallLayout, largestParty, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
+import { largestLegend, municipalityFigure } from '../src/render/seat-figures.ts';
 
 const DATA = fileURLToPath(new URL('../data', import.meta.url));
 
@@ -72,4 +73,49 @@ test('seats sort left to right by party, no party last', () => {
   ];
   assert.deepEqual(byParty(seats).map((s) => s.name), ['C', 'B', 'A']);
   assert.equal(partyColour(null), '#d6dadd');
+});
+
+const party = (slug: string) => ({ slug, name_fi: slug, name_sv: null, name_en: null, abbreviation_fi: slug.toUpperCase(), abbreviation_sv: null });
+const seat = (slug: string | null): FigureSeat => ({ name: 'X', slug: null, party: slug ? party(slug) : null, seat: null });
+
+test('the largest party is the one with most seats, a local list being none', () => {
+  assert.equal(largestParty([]), null);
+  const top = largestParty(['kok', 'sdp', 'kok', null].map(seat));
+  assert.equal(top?.party?.slug, 'kok');
+  assert.equal(top?.seats, 2);
+  assert.equal(largestParty([null, null, 'kok'].map(seat))?.party, null);
+});
+
+test('the municipal map holds every municipality, Åland without a page', () => {
+  const { municipalities } = loadFigureData(DATA);
+  assert.ok(municipalities);
+  const slugs = municipalities.regions.map((r) => r.slug).filter((s) => s !== null);
+  assert.equal(new Set(slugs).size, slugs.length);
+  assert.ok(slugs.length >= 290 && slugs.includes('helsinki') && slugs.includes('inari'));
+  // Åland's municipalities are drawn, with no slug and no county.
+  const outside = municipalities.regions.filter((r) => r.slug === null);
+  assert.ok(outside.length > 10 && outside.every((r) => r.county === null));
+});
+
+test('municipalities are coloured by their largest party and link to their pages', () => {
+  const { municipalities: map } = loadFigureData(DATA);
+  assert.ok(map);
+  const councils = new Map([
+    ['tampere', ['kok', 'kok', 'sdp'].map(seat)],
+    ['inari', ['kesk', null].map(seat)],
+  ]);
+  const out = municipalityFigure(map, councils, 'fi', { pages: new Set(['tampere']) }).__html;
+  assert.match(out, /<a href="[^"]*tampere[^"]*" data-region="tampere"><path class="municipality has-page" d="[^"]+" style="fill:#[0-9a-f]{6}"><title>Tampere: [^<]*KOK 2\/3<\/title>/);
+  // Inari has councillors but no page: coloured, not linked.
+  assert.doesNotMatch(out, /data-region="inari"/);
+  assert.match(out, /class="municipality no-data/);
+  assert.match(out, /class="municipality outside/);
+
+  const zoomed = municipalityFigure(map, councils, 'fi', { selected: 'tampere' }).__html;
+  assert.match(zoomed, /class="seat-figure municipalities zoomed"/);
+  assert.match(zoomed, /class="municipality selected has-page"/);
+  // Zoomed on Pirkanmaa: Inari, in Lapland, is out of view.
+  assert.doesNotMatch(zoomed, /Inari/);
+  const legend = largestLegend(councils, 'fi').__html;
+  assert.match(legend, /KOK<\/a> <span class="muted">1</);
 });

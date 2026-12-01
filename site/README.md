@@ -61,8 +61,9 @@ src/
   i18n/         dictionaries
   db/           SQL data layer
 static/         CSS and other files copied as-is
-data/           Eduskunta's seating and the county map for the Parties page's
-                seat figures (src/seat-figures.ts); refresh with `just site figures-data`
+data/           Eduskunta's seating, the county map and the municipal map (kunnat.json:
+                Statistics Finland's 2026 boundaries, CC BY 4.0) for the seat figures and
+                the region maps (src/seat-figures.ts); refresh with `just site figures-data`
 tests/          node --test
 ```
 

@@ -46,6 +46,7 @@ export const en: Dictionary = {
       name: 'Municipalities',
       one: 'Municipality',
       all: 'All municipalities',
+      choose: 'Choose a municipality',
     },
   },
   home: {
@@ -338,6 +339,15 @@ export const en: Dictionary = {
     council: 'County council',
     councilEmpty: 'This county’s councillors have not been imported yet.',
     noParty: 'Party unknown',
+    localLists: 'Local lists',
+    municipalityTitle: 'Municipalities by the largest party on the council',
+    largest: 'largest',
+    largestKey: 'Largest party on the council, number of municipalities',
+    municipalCouncil: 'Council',
+    municipalCouncilEmpty: 'This municipality’s councillors have not been imported yet.',
+    municipalMapNote: 'The colour shows the largest party on the council after the 2025 municipal elections.',
+    municipalSources: 'Sources: Statistics Finland (municipal boundaries, CC BY 4.0) and the Ministry of Justice (2025 municipal elections).',
+    notCollected: 'This municipality’s meetings are not collected yet. The councillors are from the 2025 municipal election results.',
     sources: 'Sources: Eduskunta open data (seating), Statistics Finland (boundaries, CC BY 4.0) and the Ministry of Justice (2025 county elections).',
   },
   search: {

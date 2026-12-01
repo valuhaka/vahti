@@ -218,6 +218,9 @@ export async function build(): Promise<void> {
     ...data,
     interest,
     counties: figures.map ? { map: figures.map, councils: figures.councils } : undefined,
+    municipalities: figureData.municipalities
+      ? { map: figureData.municipalities, councils: councilSeats(data.people, book, 'municipality') }
+      : undefined,
     parliament: figures.parliament,
   };
 
