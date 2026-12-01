@@ -1,0 +1,293 @@
+code,slug,name_fi,name_sv,county,city,language,electorate,council_seats,elected,seats_by_party
+005,alajarvi,Alajärvi,Alajärvi,hyvaep,1,fi,7125,33,33,kesk:19 kok:6 ps:4 sd:2 kd:1 vihr:1
+009,alavieska,Alavieska,Alavieska,pohde,,fi,1841,21,21,kesk:16 ps:3 kok:1 vas:1
+010,alavus,Alavus,Alavo,hyvaep,1,fi,8668,31,31,kesk:15 ps:7 kok:4 kd:2 sd:2 sit:1
+016,asikkala,Asikkala,Asikkala,paijatha,,fi,6570,31,31,kesk:11 kok:10 sd:3 Koku:2 vihr:2 kd:1 ps:1 vas:1
+018,askola,Askola,Askola,itauusimaa,,fi,3711,23,23,kok:9 sd:4 kesk:3 ps:3 vas:2 r:1 vihr:1
+019,aura,Aura,Aura,varha,,fi,3107,19,19,kesk:5 kok:5 sd:4 ps:2 vas:2 kd:1
+020,akaa,Akaa,Ackas,pirha,1,fi,13260,35,35,sd:12 kok:9 kesk:4 ps:3 vas:3 vihr:3 kd:1
+046,enonkoski,Enonkoski,Enonkoski,eloisa,,fi,1096,17,17,kesk:10 sd:5 kok:1 vas:1
+047,enontekio,Enontekiö,Enontekis,lapha,,fi,1508,17,17,kesk:6 YLK:5 kok:3 JSYL:1 kd:1 vas:1
+049,espoo,Espoo,Esbo,luvn,1,fi+sv,246233,75,75,kok:28 vihr:15 sd:14 r:6 ps:4 vas:3 kd:2 kesk:2 LIBE:1
+050,eura,Eura,Eura,satasote,,fi,9075,27,27,sd:9 kesk:7 kok:4 ps:4 vas:3
+051,eurajoki,Eurajoki,Euraåminne,satasote,,fi,7313,35,35,kesk:14 sd:11 kok:7 ps:2 vas:1
+052,evijarvi,Evijärvi,Evijärvi,hyvaep,,fi,1839,17,17,kesk:10 kd:2 kok:2 ps:2 sd:1
+061,forssa,Forssa,Forssa,omahame,1,fi,13765,43,43,sd:14 kok:10 kesk:8 vas:5 ps:3 vihr:2 kd:1
+069,haapajarvi,Haapajärvi,Haapajärvi,pohde,1,fi,5138,27,27,kesk:16 kok:4 sd:4 E57:1 ps:1 vas:1
+071,haapavesi,Haapavesi,Haapavesi,pohde,1,fi,4888,27,27,kesk:13 Hary:5 vas:5 ps:3 kok:1
+072,hailuoto,Hailuoto,Karlö,pohde,,fi,795,15,15,kesk:10 vihr:2 kok:1 ps:1 sd:1
+074,halsua,Halsua,Halso,soite,,fi,824,15,15,kesk:12 kd:3
+075,hamina,Hamina,Fredrikshamn,kymenhva,1,fi,16271,37,37,sd:11 kok:9 kesk:7 liik:3 ps:3 vihr:2 kd:1 vas:1
+077,hankasalmi,Hankasalmi,Hankasalmi,hyvaks,,fi,3756,23,23,kesk:12 ps:3 sd:3 vas:2 vihr:2 kd:1
+078,hanko,Hanko,Hangö,luvn,1,fi+sv,6581,31,31,r:11 sd:10 kok:3 vas:3 vihr:2 kd:1 ps:1
+079,harjavalta,Harjavalta,Harjavalta,satasote,1,fi,5553,27,27,sd:11 kok:6 vas:6 kesk:2 kd:1 ps:1
+081,hartola,Hartola,Gustav Adolfs,paijatha,,fi,2182,17,17,kesk:6 kok:5 sd:3 ps:2 kd:1
+082,hattula,Hattula,Hattula,omahame,,fi,7533,31,31,kok:10 sd:6 kesk:4 ps:4 vas:3 HHYL:2 kd:1 vihr:1
+086,hausjarvi,Hausjärvi,Hausjärvi,omahame,,fi,6434,29,29,kesk:8 kok:8 sd:7 ps:3 vas:2 kd:1
+090,heinavesi,Heinävesi,Heinävesi,siunsote,,fi,2576,17,17,kesk:7 kok:4 sd:4 ps:1 sit:1
+091,helsinki,Helsinki,Helsingfors,helsinki,1,fi+sv,560647,85,85,kok:21 sd:21 vihr:16 vas:15 ps:4 r:4 kesk:2 kd:1 liik:1
+092,vantaa,Vantaa,Vanda,vakehyva,1,fi+sv,196239,67,67,sd:21 kok:18 vihr:9 ps:7 vas:6 kesk:3 kd:2 r:1
+097,hirvensalmi,Hirvensalmi,Hirvensalmi,eloisa,,fi,1775,17,17,kesk:8 kok:6 sd:3
+098,hollola,Hollola,Hollola,paijatha,,fi,18330,43,43,kok:13 sd:10 kesk:8 ps:5 vihr:3 kd:2 vas:2
+102,huittinen,Huittinen,Vittis,satasote,1,fi,7935,27,27,kesk:9 kok:6 sd:5 ps:4 vas:2 kd:1
+103,humppila,Humppila,Humppila,omahame,,fi,1760,21,21,sd:8 kesk:6 kok:5 ps:2
+105,hyrynsalmi,Hyrynsalmi,Hyrynsalmi,kainuu,,fi,1783,19,19,kesk:13 sd:4 ps:2
+106,hyvinkaa,Hyvinkää,Hyvinge,keusote,1,fi,38336,51,51,sd:16 kok:13 kesk:5 ps:5 vas:5 vihr:5 kd:2
+108,hameenkyro,Hämeenkyrö,Tavastkyro,pirha,,fi,8285,31,31,sd:8 kok:7 kesk:6 ps:4 vas:3 vihr:2 kd:1
+109,hameenlinna,Hämeenlinna,Tavastehus,omahame,1,fi,56090,51,51,sd:18 kok:15 ps:5 kesk:4 vihr:4 vas:3 kd:2
+111,heinola,Heinola,Heinola,paijatha,1,fi,15499,37,37,sd:15 kok:10 ps:5 kesk:3 kd:2 vas:1 vihr:1
+139,ii,Ii,Ijo,pohde,,fi,7335,31,31,kesk:14 kok:7 vas:6 sd:2 ps:1 vihr:1
+140,iisalmi,Iisalmi,Idensalmi,pshva,1,fi,16720,43,43,kesk:17 kok:7 sd:7 ps:5 vas:4 vihr:2 kd:1
+142,iitti,Iitti,Itis,paijatha,,fi,5351,27,27,kesk:9 sd:8 AI:4 kok:4 ps:1 vihr:1
+143,ikaalinen,Ikaalinen,Ikalis,pirha,1,fi,5555,27,27,kesk:8 ps:6 sd:5 kok:4 VVI:2 kd:1 vihr:1
+145,ilmajoki,Ilmajoki,Ilmola,hyvaep,,fi,9602,35,35,kesk:14 kok:9 ps:5 sd:5 kd:2
+146,ilomantsi,Ilomantsi,Ilomants,siunsote,,fi,3889,21,21,kesk:10 sd:6 ps:2 vas:2 kd:1
+148,inari,Inari,Enare,lapha,,fi,6130,27,27,kesk:8 kok:6 sd:5 vas:3 vihr:3 kd:1 ps:1
+149,inkoo,Inkoo,Ingå,luvn,,sv+fi,4448,27,27,r:17 kok:4 vihr:3 sd:2 ps:1
+151,isojoki,Isojoki,Storå,hyvaep,,fi,1529,21,21,kesk:10 kok:6 ps:4 sd:1
+152,isokyro,Isokyrö,Storkyro,hyvaep,,fi,3479,27,27,kesk:14 kok:8 sd:3 kd:1 ps:1
+153,imatra,Imatra,Imatra,eksote,1,fi,20868,43,43,sd:15 vihr:12 kok:9 ps:4 kd:1 kesk:1 vas:1
+165,janakkala,Janakkala,Janakkala,omahame,,fi,12964,33,33,sd:10 kok:7 kesk:6 JnPoSi:4 kd:2 vihr:2 ps:1 vas:1
+167,joensuu,Joensuu,Joensuu,siunsote,1,fi,64984,59,59,sd:17 kesk:14 kok:10 vas:7 vihr:6 ps:3 kd:2
+169,jokioinen,Jokioinen,Jockis,omahame,,fi,3995,27,27,sd:9 kesk:7 vas:4 kok:3 ps:3 vihr:1
+171,joroinen,Joroinen,Jorois,pshva,,fi,3736,21,21,kesk:9 sd:7 kok:3 ps:2
+172,joutsa,Joutsa,Joutsa,hyvaks,,fi,3506,23,23,kesk:9 kok:6 sd:3 ps:2 vihr:2 kd:1
+176,juuka,Juuka,Juga,siunsote,,fi,3665,23,23,kesk:12 sd:6 kok:2 ps:2 kd:1
+177,juupajoki,Juupajoki,Juupajoki,pirha,,fi,1400,17,17,kok:5 sd:5 kesk:4 ps:2 kd:1
+178,juva,Juva,Juva,eloisa,,fi,4825,27,27,kesk:16 kok:4 sd:4 kd:2 vihr:1
+179,jyvaskyla,Jyväskylä,Jyväskylä,hyvaks,1,fi,121262,63,63,sd:16 kesk:11 kok:11 vihr:10 vas:9 kd:3 ps:3
+181,jamijarvi,Jämijärvi,Jämijärvi,satasote,,fi,1358,13,13,kesk:8 sd:3 kd:1 ps:1
+182,jamsa,Jämsä,Jämsä,hyvaks,1,fi,16116,31,31,sd:11 kesk:7 US:5 kok:4 ps:2 vas:1 vihr:1
+186,jarvenpaa,Järvenpää,Träskända,keusote,1,fi,37045,51,51,sd:16 kok:12 vihr:7 ps:5 Plus:3 kesk:3 vas:3 kd:2
+202,kaarina,Kaarina,S:t Karins,varha,1,fi,28473,51,51,kok:17 sd:14 vihr:8 kesk:3 ps:3 vas:3 kd:2 r:1
+204,kaavi,Kaavi,Kaavi,pshva,,fi,2250,17,17,kd:6 kesk:6 sd:3 sit:2
+205,kajaani,Kajaani,Kajana,kainuu,1,fi,29090,51,51,kesk:15 vas:9 kok:8 sd:8 ps:6 vihr:4 kd:1
+208,kalajoki,Kalajoki,Kalajoki,pohde,1,fi,9633,35,35,kesk:23 kok:5 vas:3 sd:2 kd:1 ps:1
+211,kangasala,Kangasala,Kangasala,pirha,,fi,26739,51,51,kok:13 sd:13 vihr:7 kesk:5 ps:5 kd:4 MeKa:2 vas:2
+213,kangasniemi,Kangasniemi,Kangasniemi,eloisa,,fi,4310,27,27,kesk:14 sd:6 kok:2 vihr:2 E54:1 kd:1 ps:1
+214,kankaanpaa,Kankaanpää,Kankaanpää,satasote,1,fi,10198,35,35,kesk:13 sd:8 ps:7 kok:4 kd:1 vas:1 vihr:1
+216,kannonkoski,Kannonkoski,Kannonkoski,hyvaks,,fi,1025,15,15,kesk:7 sd:6 kok:2
+217,kannus,Kannus,Kannus,soite,1,fi,4121,27,27,kesk:13 KSIT:5 sd:4 kok:2 ps:2 kd:1
+218,karijoki,Karijoki,Bötom,hyvaep,,fi,991,15,15,kesk:7 ps:4 kok:3 sd:1
+224,karkkila,Karkkila,Högfors,luvn,1,fi,6919,31,31,KS:9 vas:8 kok:6 sd:4 kesk:3 vihr:1
+226,karstula,Karstula,Karstula,hyvaks,,fi,3065,19,19,kesk:10 sd:5 kok:3 ps:1
+230,karvia,Karvia,Karvia,satasote,,fi,1828,21,21,kesk:10 kok:3 ps:3 sd:3 kd:1 vas:1
+231,kaskinen,Kaskinen,Kaskö,pohjanmaa,1,fi+sv,1015,17,17,r:5 sd:5 kok:4 ps:2 vas:1
+232,kauhajoki,Kauhajoki,Kauhajoki,hyvaep,1,fi,10248,35,35,kesk:13 kok:11 ps:6 sd:3 kd:1 vihr:1
+233,kauhava,Kauhava,Kauhava,hyvaep,1,fi,12157,37,37,kesk:17 kok:9 kd:4 ps:4 sd:3
+235,kauniainen,Kauniainen,Grankulla,luvn,1,fi+sv,7875,35,35,r:16 kok:12 vihr:3 sd:2 kd:1 ps:1
+236,kaustinen,Kaustinen,Kaustby,soite,,fi,3248,21,21,kesk:15 ps:4 sd:2
+239,keitele,Keitele,Keitele,pshva,,fi,1711,19,19,kesk:11 ps:3 sd:2 kd:1 kok:1 vas:1
+240,kemi,Kemi,Kemi,lapha,1,fi,15912,39,39,sd:17 vas:10 kok:6 kesk:4 ps:2
+241,keminmaa,Keminmaa,Keminmaa,lapha,,fi,6131,31,31,KemPar:13 kesk:10 vas:4 kok:2 E92:1 sd:1
+244,kempele,Kempele,Kempele,pohde,,fi,14352,39,39,kesk:16 kok:9 sd:9 ps:3 vas:1 vihr:1
+245,kerava,Kerava,Kervo,vakehyva,1,fi,30680,51,51,sd:15 kok:13 vas:6 vihr:6 kesk:4 ps:4 kd:2 r:1
+249,keuruu,Keuruu,Keuru,hyvaks,1,fi,7626,27,27,sd:9 kesk:8 kok:4 kd:3 ps:2 vihr:1
+250,kihnio,Kihniö,Kihniö,pirha,,fi,1444,17,17,kesk:7 ps:6 kd:3 kok:1
+256,kinnula,Kinnula,Kinnula,hyvaks,,fi,1177,13,13,KT:6 kesk:6 sd:1
+257,kirkkonummi,Kirkkonummi,Kyrkslätt,luvn,,fi+sv,32339,51,51,kok:14 r:11 vihr:7 sd:6 ProK:4 ps:4 kesk:2 vas:2 kd:1
+260,kitee,Kitee,Kides,siunsote,1,fi,8086,29,29,kesk:11 sd:9 kok:4 ps:3 kd:2
+261,kittila,Kittilä,Kittilä,lapha,,fi,5647,27,27,kesk:9 kok:6 vas:5 ps:3 sd:2 vihr:2
+263,kiuruvesi,Kiuruvesi,Kiuruvesi,pshva,1,fi,6068,29,29,kesk:16 liik:4 sd:3 kd:2 kok:2 ps:2
+265,kivijarvi,Kivijärvi,Kivijärvi,hyvaks,,fi,851,13,13,kesk:10 YLKP:2 kok:1
+271,kokemaki,Kokemäki,Kumo,satasote,1,fi,5651,27,27,kesk:9 sd:6 kok:4 ps:4 vas:3 kd:1
+272,kokkola,Kokkola,Karleby,soite,1,fi+sv,37500,43,43,kesk:11 sd:10 kok:7 ps:4 r:4 kd:3 vas:3 vihr:1
+273,kolari,Kolari,Kolari,lapha,,fi,3270,21,21,KKTYL:8 K21YL:6 kesk:4 vas:3
+275,konnevesi,Konnevesi,Konnevesi,hyvaks,,fi,2033,17,17,kesk:11 sd:3 kd:1 kok:1 vas:1
+276,kontiolahti,Kontiolahti,Kontiolax,siunsote,,fi,11415,35,35,kesk:13 sd:13 kok:5 ps:2 vihr:2
+280,korsnas,Korsnäs,Korsnäs,pohjanmaa,,sv+fi,1633,19,19,r:18 sd:1
+284,koski-tl,Koski Tl,Koskis,varha,,fi,1842,21,21,kesk:10 kok:3 ps:3 sd:3 vihr:2
+285,kotka,Kotka,Kotka,kymenhva,1,fi,42187,51,51,sd:19 kok:13 vas:7 ps:5 vihr:3 kesk:2 kd:1 r:1
+286,kouvola,Kouvola,Kouvola,kymenhva,1,fi,65878,59,59,sd:18 kok:15 kesk:10 ps:6 vihr:4 kd:3 vas:3
+287,kristiinankaupunki,Kristiinankaupunki,Kristinestad,pohjanmaa,1,sv+fi,5096,27,27,r:16 kok:6 kesk:2 sd:2 kd:1
+288,kruunupyy,Kruunupyy,Kronoby,pohjanmaa,,sv+fi,5001,27,27,r:19 kok:7 kd:1
+290,kuhmo,Kuhmo,Kuhmo,kainuu,1,fi,6487,27,27,kesk:15 sd:4 ps:3 kd:2 kok:2 vihr:1
+291,kuhmoinen,Kuhmoinen,Kuhmois,pirha,,fi,1804,21,21,kok:10 kesk:4 sd:4 AKu:2 ps:1
+297,kuopio,Kuopio,Kuopio,pshva,1,fi,102680,59,59,kesk:17 sd:14 kok:12 vihr:7 vas:4 ps:3 kd:2
+300,kuortane,Kuortane,Kuortane,hyvaep,,fi,2782,19,19,kesk:9 kok:7 ps:2 kd:1
+301,kurikka,Kurikka,Kurikka,hyvaep,1,fi,15959,43,43,kesk:21 kok:9 ps:6 sd:5 kd:1 vas:1
+304,kustavi,Kustavi,Gustavs,varha,,fi,864,15,15,kok:7 kesk:5 sit:2 sd:1
+305,kuusamo,Kuusamo,Kuusamo,pohde,1,fi,12170,39,39,kesk:18 kok:12 vihr:4 sd:3 ps:1 vas:1
+309,outokumpu,Outokumpu,Outokumpu,siunsote,1,fi,5275,27,27,kesk:12 sd:7 vas:3 kok:2 ps:2 kd:1
+312,kyyjarvi,Kyyjärvi,Kyyjärvi,hyvaks,,fi,936,13,13,kesk:10 kd:2 ps:1
+316,karkola,Kärkölä,Kärkölä,paijatha,,fi,3441,23,23,KÄRRY:10 sd:5 kesk:3 kok:3 ps:1 vas:1
+317,karsamaki,Kärsämäki,Kärsämäki,pohde,,fi,1865,21,21,kesk:15 ps:4 sd:2
+320,kemijarvi,Kemijärvi,Kemijärvi,lapha,1,fi,5966,27,27,kesk:7 YKY:6 ps:4 sd:3 vas:3 kd:2 kok:2
+322,kemionsaari,Kemiönsaari,Kimitoön,varha,,sv+fi,5404,27,27,r:12 sd:5 vas:5 kesk:3 FS:2
+398,lahti,Lahti,Lahtis,paijatha,1,fi,99299,59,59,sd:20 kok:15 ProL:5 kd:4 ps:4 vas:4 vihr:4 kesk:3
+399,laihia,Laihia,Laihela,pohjanmaa,,fi,5977,27,27,kesk:10 kok:9 sd:4 ps:2 vas:1 vihr:1
+400,laitila,Laitila,Letala,varha,1,fi,6597,31,31,kesk:15 kok:6 sd:4 LPYL:2 kd:2 ps:1 vihr:1
+402,lapinlahti,Lapinlahti,Lapinlahti,pshva,,fi,7331,31,31,kesk:14 ps:4 kd:3 sd:3 ML:2 kok:2 vas:2 vihr:1
+403,lappajarvi,Lappajärvi,Lappajärvi,hyvaep,,fi,2209,19,19,kesk:13 ps:3 kd:1 kok:1 sd:1
+405,lappeenranta,Lappeenranta,Villmanstrand,eksote,1,fi,60055,51,51,sd:17 kok:13 kesk:9 vihr:5 ps:3 vas:3 kd:1
+407,lapinjarvi,Lapinjärvi,Lappträsk,itauusimaa,,fi+sv,2032,21,21,r:9 kesk:5 kok:3 sd:3 ps:1
+408,lapua,Lapua,Lappo,hyvaep,1,fi,10996,35,35,kesk:14 kok:12 ps:3 sd:3 kd:2 liik:1
+410,laukaa,Laukaa,Laukas,hyvaks,,fi,13990,35,35,kesk:12 sd:11 kok:4 ps:4 vihr:2 kd:1 vas:1
+416,lemi,Lemi,Lemi,eksote,,fi,2281,21,21,kok:8 kesk:7 sd:5 ps:1
+418,lempaala,Lempäälä,Lempäälä,pirha,,fi,18735,43,43,kok:12 sd:10 kesk:8 ps:4 vihr:4 vas:3 kd:2
+420,leppavirta,Leppävirta,Leppävirta,pshva,,fi,7510,27,27,kesk:13 sd:7 kok:2 ps:2 vas:2 kd:1
+421,lestijarvi,Lestijärvi,Lestijärvi,soite,,fi,542,13,13,kesk:10 vas:2 sd:1
+422,lieksa,Lieksa,Lieksa,siunsote,1,fi,8687,35,35,kesk:13 sd:12 kok:4 ps:2 vas:2 kd:1 vihr:1
+423,lieto,Lieto,Lundo,varha,1,fi,16007,43,43,kok:11 kesk:10 sd:9 vihr:5 ps:4 kd:2 vas:2
+425,liminka,Liminka,Limingo,pohde,,fi,6593,35,35,kesk:19 ps:5 kok:4 sd:4 vas:2 vihr:1
+426,liperi,Liperi,Libelits,siunsote,,fi,9415,35,35,kesk:14 sd:10 kok:5 ps:3 kd:2 vihr:1
+430,loimaa,Loimaa,Loimaa,varha,1,fi,12670,33,33,kesk:11 kok:6 sd:5 MLYL:4 vas:3 ps:2 kd:1 vihr:1
+433,loppi,Loppi,Loppi,omahame,,fi,6213,27,27,kesk:9 kok:8 LopSit:4 sd:3 ps:1 vas:1 vihr:1
+434,loviisa,Loviisa,Lovisa,itauusimaa,1,fi+sv,12057,35,35,r:15 sd:8 kok:6 kesk:3 vas:2 vihr:1
+435,luhanka,Luhanka,Luhanka,hyvaks,,fi,629,15,15,kok:6 kesk:4 sd:3 kd:2
+436,lumijoki,Lumijoki,Lumijoki,pohde,,fi,1371,17,17,kesk:12 vas:3 E27:1 kok:1
+440,luoto,Luoto,Larsmo,pohjanmaa,,sv+fi,3846,27,27,kd:16 r:8 sd:3
+441,luumaki,Luumäki,Luumäki,eksote,,fi,3695,23,23,kesk:9 kok:8 sd:5 ps:1
+444,lohja,Lohja,Lojo,luvn,1,fi+sv,37256,51,51,sd:14 kok:12 ML:5 vihr:5 kesk:4 ps:4 vas:4 kd:2 r:1
+445,parainen,Parainen,Pargas,varha,1,sv+fi,12174,35,35,r:18 kok:7 sd:5 vas:2 vihr:2 ps:1
+475,maalahti,Maalahti,Malax,pohjanmaa,,sv+fi,4366,27,27,r:23 sd:4
+480,marttila,Marttila,S:t Mårtens,varha,,fi,1561,17,17,kesk:8 kok:6 ps:3
+481,masku,Masku,Masku,varha,,fi,7464,35,35,kok:12 sd:6 vihr:6 kesk:5 ps:5 vas:1
+483,merijarvi,Merijärvi,Merijärvi,pohde,,fi,757,13,13,kesk:11 kd:1 ps:1
+484,merikarvia,Merikarvia,Sastmola,satasote,,fi,2358,21,21,kesk:12 sd:5 kok:3 vas:1
+489,miehikkala,Miehikkälä,Miehikkälä,kymenhva,,fi,1490,17,17,kesk:12 kok:3 kd:1 sd:1
+491,mikkeli,Mikkeli,S:t Michel,eloisa,1,fi,42808,51,51,kesk:14 kok:14 sd:13 vihr:4 ps:3 vas:2 kd:1
+494,muhos,Muhos,Muhos,pohde,,fi,6426,27,27,kesk:13 ps:4 MuSiYL:3 vas:3 kok:2 sd:2
+495,multia,Multia,Multia,hyvaks,,fi,1179,17,17,kesk:10 sd:3 kd:1 kok:1 ps:1 vas:1
+498,muonio,Muonio,Muonio,lapha,,fi,1916,17,17,kesk:9 kok:3 sd:2 vas:2 kd:1
+499,mustasaari,Mustasaari,Korsholm,pohjanmaa,,sv+fi,15259,43,43,r:33 MSK:6 kd:2 ps:1 vihr:1
+500,muurame,Muurame,Muurame,hyvaks,,fi,8030,27,27,kesk:7 kok:7 sd:7 vihr:3 kd:1 ps:1 vas:1
+503,mynamaki,Mynämäki,Virmo,varha,,fi,6101,35,35,kesk:15 kok:6 ps:4 sd:4 vas:4 kd:1 vihr:1
+504,myrskyla,Myrskylä,Mörskom,itauusimaa,,fi+sv,1405,15,15,kesk:5 kok:5 r:2 sd:2 vihr:1
+505,mantsala,Mäntsälä,Mäntsälä,keusote,,fi,16217,43,43,kesk:12 kok:11 sd:11 ps:4 vas:2 vihr:2 kd:1
+507,mantyharju,Mäntyharju,Mäntyharju,eloisa,,fi,6053,27,27,kesk:12 kok:8 sit:4 sd:2 ps:1
+508,mantta-vilppula,Mänttä-Vilppula,Mänttä-Vilppula,pirha,1,fi,7841,31,31,sd:12 kesk:10 ps:4 kok:2 vas:2 vihr:1
+529,naantali,Naantali,Nådendal,varha,1,fi,16468,43,43,kok:19 sd:10 kesk:5 vihr:3 kd:2 ps:2 vas:2
+531,nakkila,Nakkila,Nakkila,satasote,,fi,4089,29,29,kesk:8 sd:7 vas:6 kok:5 ps:2 kd:1
+535,nivala,Nivala,Nivala,pohde,1,fi,7659,35,35,kesk:24 kok:4 ps:4 sd:1 vas:1 vihr:1
+536,nokia,Nokia,Nokia,pirha,1,fi,28651,43,43,kok:12 sd:11 vas:8 vihr:5 kesk:3 ps:3 kd:1
+538,nousiainen,Nousiainen,Nousis,varha,,fi,3598,19,19,PRO:6 kesk:4 kok:4 sd:3 ps:1 vas:1
+541,nurmes,Nurmes,Nurmes,siunsote,1,fi,7641,27,27,kesk:11 sd:7 ps:3 vas:3 kd:2 kok:1
+543,nurmijarvi,Nurmijärvi,Nurmijärvi,keusote,,fi,34801,51,51,kok:16 kesk:13 sd:10 vihr:5 ps:4 vas:2 kd:1
+545,narpio,Närpiö,Närpes,pohjanmaa,1,sv+fi,7538,35,35,r:31 sd:2 kd:1 kok:1
+560,orimattila,Orimattila,Orimattila,paijatha,1,fi,12551,33,33,kok:9 kesk:7 ps:6 sd:5 vihr:3 kd:2 vas:1
+561,oripaa,Oripää,Oripää,varha,,fi,1021,17,17,kesk:8 kok:4 vas:4 ps:1
+562,orivesi,Orivesi,Orivesi,pirha,1,fi,7346,31,31,kok:9 sd:9 kesk:6 ps:3 vas:2 kd:1 vihr:1
+563,oulainen,Oulainen,Oulainen,pohde,1,fi,5496,27,27,kesk:14 sd:5 kd:4 kok:2 ps:2
+564,oulu,Oulu,Uleåborg,pohde,1,fi,172133,67,67,kesk:15 kok:15 sd:13 vas:9 vihr:9 ps:5 kd:1
+576,padasjoki,Padasjoki,Padasjoki,paijatha,,fi,2335,21,21,kok:6 kesk:5 sd:5 KPY:2 ps:2 vihr:1
+577,paimio,Paimio,Pemar,varha,1,fi,8650,35,35,kesk:10 kok:9 sd:7 vihr:5 ps:2 kd:1 vas:1
+578,paltamo,Paltamo,Paltamo,kainuu,,fi,2548,21,21,kesk:13 vas:5 kok:2 kd:1
+580,parikkala,Parikkala,Parikkala,eksote,,fi,3769,21,21,PRY:9 kesk:7 kok:2 sd:2 kd:1
+581,parkano,Parkano,Parkano,pirha,1,fi,5078,27,27,kesk:10 sd:5 kok:4 ps:4 kd:3 vas:1
+583,pelkosenniemi,Pelkosenniemi,Pelkosenniemi,lapha,,fi,824,13,13,kesk:7 PPYL:3 vas:2 vihr:1
+584,perho,Perho,Perho,soite,,fi,1839,17,17,kesk:13 sd:2 kok:1 ps:1
+592,petajavesi,Petäjävesi,Petäjävesi,hyvaks,,fi,2821,19,19,kesk:10 sd:4 kok:2 kd:1 ps:1 vihr:1
+593,pieksamaki,Pieksämäki,Pieksämäki,eloisa,1,fi,14270,35,35,kesk:12 sd:8 PiPa:5 kok:5 ps:2 vihr:2 vas:1
+595,pielavesi,Pielavesi,Pielavesi,pshva,,fi,3373,21,21,kesk:12 APYL:4 vas:2 kok:1 ps:1 sd:1
+598,pietarsaari,Pietarsaari,Jakobstad,pohjanmaa,1,sv+fi,15509,43,43,r:17 sd:10 kd:5 PRO:3 vas:3 vihr:2 kesk:1 kok:1 ps:1
+599,pedersoren-kunta,Pedersören kunta,Pedersöre,pohjanmaa,,sv+fi,8152,35,35,r:18 kd:14 sd:3
+601,pihtipudas,Pihtipudas,Pihtipudas,hyvaks,,fi,3062,23,23,kesk:11 PP:7 sd:4 ps:1
+604,pirkkala,Pirkkala,Birkala,pirha,,fi,16337,43,43,kok:14 sd:12 vihr:6 kesk:5 kd:3 ps:2 vas:1
+607,polvijarvi,Polvijärvi,Polvijärvi,siunsote,,fi,3352,17,17,kesk:9 sd:6 ps:2
+608,pomarkku,Pomarkku,Påmark,satasote,,fi,1610,21,21,kesk:11 kok:5 vas:2 kd:1 ps:1 sd:1
+609,pori,Pori,Björneborg,satasote,1,fi,68771,59,59,sd:19 kok:14 vas:8 kesk:6 ps:5 vihr:5 kd:2
+611,pornainen,Pornainen,Borgnäs,keusote,,fi,3887,27,27,sd:9 kesk:8 kok:6 ps:3 liik:1
+614,posio,Posio,Posio,lapha,,fi,2563,17,17,kesk:14 kok:1 ps:1 vihr:1
+615,pudasjarvi,Pudasjärvi,Pudasjärvi,pohde,1,fi,5974,27,27,kesk:16 ps:5 sd:3 kok:2 vas:1
+616,pukkila,Pukkila,Pukkila,itauusimaa,,fi,1448,13,13,kesk:7 kok:5 sd:1
+619,punkalaidun,Punkalaidun,Punkalaidun,pirha,,fi,2232,17,17,kesk:7 sd:5 kok:4 ps:1
+620,puolanka,Puolanka,Puolanka,kainuu,,fi,2060,17,17,kesk:11 sit:4 kok:1 vas:1
+623,puumala,Puumala,Puumala,eloisa,,fi,1902,19,19,kesk:10 sd:4 kok:3 kd:1 ps:1
+624,pyhtaa,Pyhtää,Pyttis,kymenhva,,fi+sv,4084,27,27,kok:9 sd:6 kesk:4 ps:3 vihr:3 r:1 vas:1
+625,pyhajoki,Pyhäjoki,Pyhäjoki,pohde,,fi,2372,21,21,kesk:13 vas:5 kok:2 ps:1
+626,pyhajarvi,Pyhäjärvi,Pyhäjärvi,pohde,1,fi,3863,27,27,kesk:11 vas:8 kd:3 ps:3 sd:2
+630,pyhanta,Pyhäntä,Pyhäntä,pohde,,fi,1194,15,15,kesk:12 ps:2 sd:1
+631,pyharanta,Pyhäranta,Pyhäranta,varha,,fi,1582,19,19,YP:6 kok:6 sd:4 kesk:1 liik:1 ps:1
+635,palkane,Pälkäne,Pälkäne,pirha,,fi,5190,27,27,kok:9 sd:7 kesk:6 vihr:2 kd:1 ps:1 vas:1
+636,poytya,Pöytyä,Pöytyä,varha,,fi,6321,31,31,kesk:12 kok:10 sd:4 ps:3 vas:1 vihr:1
+638,porvoo,Porvoo,Borgå,itauusimaa,1,fi+sv,41167,51,51,r:16 sd:10 kok:9 vihr:7 kesk:3 vas:3 ps:2 kd:1
+678,raahe,Raahe,Brahestad,pohde,1,fi,18629,43,43,kesk:17 sd:8 vas:7 kok:5 ps:4 kd:1 vihr:1
+680,raisio,Raisio,Reso,varha,1,fi,20556,43,43,sd:14 kok:11 ps:5 vas:5 vihr:4 kesk:3 kd:1
+681,rantasalmi,Rantasalmi,Rantasalmi,eloisa,,fi,2736,19,19,kesk:11 sd:3 kok:2 kd:1 ps:1 vas:1
+683,ranua,Ranua,Ranua,lapha,,fi,2824,17,17,YKK:6 kesk:6 kok:4 sd:1
+684,rauma,Rauma,Raumo,satasote,1,fi,31925,43,43,sd:18 kok:10 kesk:6 ps:3 vas:3 vihr:2 kd:1
+686,rautalampi,Rautalampi,Rautalampi,pshva,,fi,2487,17,17,kesk:7 kok:4 sd:2 vihr:2 kd:1 ps:1
+687,rautavaara,Rautavaara,Rautavaara,pshva,,fi,1232,15,15,kesk:5 kd:3 sd:3 kok:2 vas:2
+689,rautjarvi,Rautjärvi,Rautjärvi,eksote,,fi,2631,17,17,sd:8 kesk:6 PRORjY:1 kok:1 ps:1
+691,reisjarvi,Reisjärvi,Reisjärvi,pohde,,fi,1990,17,17,kesk:14 VaReYL:1 kd:1 kok:1
+694,riihimaki,Riihimäki,Riihimäki,omahame,1,fi,23116,43,43,sd:14 kok:11 vas:7 kd:3 ps:3 vihr:3 kesk:2
+697,ristijarvi,Ristijärvi,Ristijärvi,kainuu,,fi,1000,15,15,kesk:8 kok:4 ps:1 sd:1 vas:1
+698,rovaniemi,Rovaniemi,Rovaniemi,lapha,1,fi,52668,51,51,kesk:14 sd:13 kok:10 ps:5 vas:5 vihr:4
+700,ruokolahti,Ruokolahti,Ruokolax,eksote,,fi,4076,27,27,kesk:13 sd:6 kok:5 ps:2 kd:1
+702,ruovesi,Ruovesi,Ruovesi,pirha,,fi,3457,21,21,Ruotu:6 kok:5 sd:3 RuoSit:2 kesk:2 vas:2 ps:1
+704,rusko,Rusko,Rusko,varha,,fi,4905,27,27,kesk:9 kok:9 sd:5 ps:2 vas:1 vihr:1
+707,raakkyla,Rääkkylä,Rääkkylä,siunsote,,fi,1704,17,17,kesk:9 vas:6 kok:1 ps:1
+710,raasepori,Raasepori,Raseborg,luvn,1,sv+fi,22323,43,43,r:21 sd:13 kok:4 vihr:3 vas:2
+729,saarijarvi,Saarijärvi,Saarijärvi,hyvaks,1,fi,7403,27,27,kesk:12 sd:6 ps:4 kok:2 kd:1 vas:1 vihr:1
+732,salla,Salla,Salla,lapha,,fi,2889,21,21,kesk:13 sd:3 vas:3 kok:1 ps:1
+734,salo,Salo,Salo,varha,1,fi,41981,51,51,sd:15 kesk:11 kok:11 ps:5 vihr:5 vas:3 kd:1
+738,sauvo,Sauvo,Sagu,varha,,fi,2353,21,21,kesk:10 kok:4 sd:3 ps:2 vas:1 vihr:1
+739,savitaipale,Savitaipale,Savitaipale,eksote,,fi,2718,21,21,kesk:8 ProSle:7 sd:2 kd:1 kok:1 ps:1 vihr:1
+740,savonlinna,Savonlinna,Nyslott,eloisa,1,fi,26887,43,43,kesk:13 sd:13 liik:7 kok:3 vihr:3 kd:2 ps:1 vas:1
+742,savukoski,Savukoski,Savukoski,lapha,,fi,837,13,13,kesk:6 R25S:3 kok:3 vihr:1
+743,seinajoki,Seinäjoki,Seinäjoki,hyvaep,1,fi,52641,51,51,kesk:17 kok:15 sd:8 kd:3 ps:3 vihr:3 vas:2
+746,sievi,Sievi,Sievi,pohde,,fi,3287,21,21,kesk:14 ps:4 kok:1 sd:1 vas:1
+747,siikainen,Siikainen,Siikais,satasote,,fi,1091,15,15,kesk:10 sd:4 ps:1
+748,siikajoki,Siikajoki,Siikajoki,pohde,,fi,3640,27,27,kesk:16 sd:3 vas:3 kok:2 ps:2 kd:1
+749,siilinjarvi,Siilinjärvi,Siilinjärvi,pshva,,fi,16502,43,43,kesk:20 sd:9 kok:6 vihr:4 ps:3 vas:1
+751,simo,Simo,Simo,lapha,,fi,2348,17,17,kesk:10 vas:3 kok:2 ps:2
+753,sipoo,Sipoo,Sibbo,itauusimaa,,fi+sv,17997,43,43,r:14 kok:12 kesk:5 sd:5 vihr:4 ps:3
+755,siuntio,Siuntio,Sjundeå,luvn,,fi+sv,4970,27,27,r:9 kok:7 sd:7 vihr:3 ps:1
+758,sodankyla,Sodankylä,Sodankylä,lapha,,fi,6796,27,27,kesk:9 kok:5 sit:4 ps:3 vas:3 vihr:2 sd:1
+759,soini,Soini,Soini,hyvaep,,fi,1484,17,17,kesk:10 kd:3 ps:2 kok:1 vas:1
+761,somero,Somero,Somero,varha,1,fi,6939,35,35,kesk:13 sd:8 SEYL:4 kok:4 ps:4 kd:1 vihr:1
+762,sonkajarvi,Sonkajärvi,Sonkajärvi,pshva,,fi,3051,21,21,kesk:9 sd:5 ps:4 kok:2 vas:1
+765,sotkamo,Sotkamo,Sotkamo,kainuu,,fi,8260,27,27,kesk:11 kok:5 kd:4 vas:4 ps:2 sd:1
+768,sulkava,Sulkava,Sulkava,eloisa,,fi,2061,19,19,kesk:9 sd:5 kok:4 kd:1
+777,suomussalmi,Suomussalmi,Suomussalmi,kainuu,,fi,6167,27,27,kesk:13 vas:7 kok:3 ps:2 sd:2
+778,suonenjoki,Suonenjoki,Suonenjoki,pshva,1,fi,5507,27,27,kesk:12 kd:4 sd:4 vas:3 kok:2 ps:2
+781,sysma,Sysmä,Sysmä,paijatha,,fi,3090,21,21,kesk:7 kok:6 AvoinS:5 sd:2 ps:1
+783,sakyla,Säkylä,Säkylä,satasote,,fi,5210,27,27,kesk:9 kok:9 sd:6 ps:2 vas:1
+785,vaala,Vaala,Vaala,pohde,,fi,2227,19,19,kesk:10 kok:3 vas:3 ps:2 kd:1
+790,sastamala,Sastamala,Sastamala,pirha,1,fi,19501,43,43,kesk:13 kok:11 sd:10 vas:3 kd:2 ps:2 r:1 vihr:1
+791,siikalatva,Siikalatva,Siikalatva,pohde,,fi,4048,23,23,kesk:17 sd:3 ps:2 vas:1
+831,taipalsaari,Taipalsaari,Taipalsaari,eksote,,fi,3725,27,27,kesk:10 TLY:7 sd:6 kok:3 vihr:1
+832,taivalkoski,Taivalkoski,Taivalkoski,pohde,,fi,3020,23,23,kesk:12 sd:6 TKENSI:4 ps:1
+833,taivassalo,Taivassalo,Tövsala,varha,,fi,1410,17,17,kesk:8 kok:6 ps:2 vas:1
+834,tammela,Tammela,Tammela,omahame,,fi,4826,27,27,kesk:9 kok:7 sd:6 MeTa:1 kd:1 ps:1 vas:1 vihr:1
+837,tampere,Tampere,Tammerfors,pirha,1,fi,216763,67,67,sd:20 kok:17 vihr:12 vas:8 ps:4 kesk:3 kd:2 r:1
+844,tervo,Tervo,Tervo,pshva,,fi,1231,17,17,kesk:10 sd:3 kok:2 kd:1 ps:1
+845,tervola,Tervola,Tervola,lapha,,fi,2281,17,17,kesk:7 SITERY:5 vas:5
+846,teuva,Teuva,Östermark,hyvaep,,fi,3885,27,27,kesk:13 kok:7 ps:2 sd:2 vas:2 kd:1
+848,tohmajarvi,Tohmajärvi,Tohmajärvi,siunsote,,fi,3324,23,23,kesk:12 sd:6 kok:5
+849,toholampi,Toholampi,Toholampi,soite,,fi,2185,17,17,kesk:13 kok:2 kd:1 sd:1
+850,toivakka,Toivakka,Toivakka,hyvaks,,fi,1858,21,21,kesk:10 sd:4 kd:2 kok:2 ps:2 vas:1
+851,tornio,Tornio,Torneå,lapha,1,fi,16748,43,43,kesk:22 sd:6 vas:6 kok:3 ps:3 KTY:1 TSY:1 kd:1
+853,turku,Turku,Åbo,varha,1,fi+sv,171482,67,67,sd:16 kok:15 vihr:11 vas:10 ps:6 kesk:4 r:3 kd:1 sit:1
+854,pello,Pello,Pello,lapha,,fi,2796,17,17,kesk:11 vas:4 ps:1 sd:1
+857,tuusniemi,Tuusniemi,Tuusniemi,pshva,,fi,2033,17,17,kesk:9 vas:3 kok:2 ps:1 sd:1 vihr:1
+858,tuusula,Tuusula,Tusby,keusote,,fi,33279,51,51,kok:14 TuPu:13 sd:10 ps:4 kesk:3 vihr:3 E279:1 kd:1 r:1 vas:1
+859,tyrnava,Tyrnävä,Tyrnävä,pohde,,fi,4289,27,27,kesk:14 kok:7 ps:2 sd:2 vas:2
+886,ulvila,Ulvila,Ulvsby,satasote,1,fi,9882,27,27,sd:10 kesk:6 kok:6 ps:2 vas:2 vihr:1
+887,urjala,Urjala,Urjala,pirha,,fi,3832,21,21,kesk:6 sd:6 kok:5 ps:2 vas:1 vihr:1
+889,utajarvi,Utajärvi,Utajärvi,pohde,,fi,2013,19,19,kesk:12 ps:3 sd:3 vas:1
+890,utsjoki,Utsjoki,Utsjoki,lapha,,fi,969,15,15,kesk:4 kok:4 kd:2 sd:2 vas:2 r:1
+892,uurainen,Uurainen,Uurainen,hyvaks,,fi,2597,21,21,kesk:11 ps:4 sd:4 kd:1 kok:1
+893,uusikaarlepyy,Uusikaarlepyy,Nykarleby,pohjanmaa,1,sv+fi,5750,27,27,r:22 sd:3 kd:1 ps:1
+895,uusikaupunki,Uusikaupunki,Nystad,varha,1,fi,12176,37,37,sd:15 kesk:9 kok:9 ps:2 vas:2
+905,vaasa,Vaasa,Vasa,pohjanmaa,1,fi+sv,56199,55,55,r:16 sd:13 kok:10 ps:4 vihr:4 kesk:3 vas:3 kd:2
+908,valkeakoski,Valkeakoski,Valkeakoski,pirha,1,fi,16832,43,43,sd:19 kok:10 ps:4 vas:4 kesk:3 vihr:2 kd:1
+915,varkaus,Varkaus,Varkaus,pshva,1,fi,16504,35,35,sd:18 kok:7 kesk:4 vas:3 kd:2 ps:1
+918,vehmaa,Vehmaa,Vemo,varha,,fi,1811,21,21,kesk:10 kok:3 sd:3 vas:3 liik:1 ps:1
+921,vesanto,Vesanto,Vesanto,pshva,,fi,1622,17,17,kesk:12 kok:2 sd:2 kd:1
+922,vesilahti,Vesilahti,Vesilahti,pirha,,fi,3475,21,21,kesk:7 kok:7 sd:3 ps:2 vihr:2
+924,veteli,Veteli,Vetil,soite,,fi,2393,21,21,kesk:13 ps:5 kd:1 kok:1 sd:1
+925,vierema,Vieremä,Vieremä,pshva,,fi,2763,21,21,kesk:11 VYL:5 kd:2 kok:1 ps:1 vihr:1
+927,vihti,Vihti,Vichtis,luvn,,fi,22840,43,43,kok:12 sd:12 kesk:9 vihr:4 ps:3 kd:1 r:1 vas:1
+931,viitasaari,Viitasaari,Viitasaari,hyvaks,1,fi,4950,27,27,kesk:10 sd:8 kok:3 ps:2 vas:2 E64:1 kd:1
+934,vimpeli,Vimpeli,Vindala,hyvaep,,fi,2184,19,19,kesk:10 kok:5 kd:2 vas:2
+935,virolahti,Virolahti,Vederlax,kymenhva,,fi,2462,15,15,kesk:8 ps:3 sd:2 kok:1 vihr:1
+936,virrat,Virrat,Virdois,pirha,1,fi,5271,27,27,kesk:8 VV:6 sd:5 ps:3 kok:2 vas:2 kd:1
+946,voyri,Vöyri,Vörå,pohjanmaa,,sv+fi,4905,27,27,r:26 sd:1
+976,ylitornio,Ylitornio,Övertorneå,lapha,,fi,3218,21,21,kesk:11 YPL:6 vas:3 sd:1
+977,ylivieska,Ylivieska,Ylivieska,pohde,1,fi,11736,35,35,kesk:17 sd:6 kok:5 ps:3 vihr:2 kd:1 vas:1
+980,ylojarvi,Ylöjärvi,Ylöjärvi,pirha,1,fi,25739,45,45,sd:12 kok:11 kesk:6 ps:5 vihr:4 vas:3 Kataja:2 kd:2
+981,ypaja,Ypäjä,Ypäjä,omahame,,fi,1872,21,21,kesk:10 kok:6 sd:3 ps:1 vihr:1
+989,ahtari,Ähtäri,Etseri,hyvaep,1,fi,4340,27,27,kesk:12 ps:6 sd:5 kok:2 kd:1 vas:1
+992,aanekoski,Äänekoski,Äänekoski,hyvaks,1,fi,14415,35,35,sd:12 kesk:7 vas:5 kd:3 vihr:3 kok:2 ps:2 MALT:1

@@ -34,6 +34,7 @@ mod people 'just/people.just'
 mod gym 'just/gym.just'
 mod db 'just/db.just'
 mod site 'just/site.just'
+mod scout 'just/scout.just'
 
 [private]
 default:

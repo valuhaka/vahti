@@ -23,9 +23,10 @@ pages and served by Cloudflare; the database is Postgres on Supabase.
 More in `docs/`: [plan.md](docs/plan.md) (progress and decisions),
 [deploy.md](docs/deploy.md) (hosting on Supabase and Cloudflare),
 [storage.md](docs/storage.md) (how the database is kept small),
-[stack.md](docs/stack.md) (the target design) and
-[budget.md](docs/budget.md) (the budget). The site has its own
-[site/README.md](site/README.md).
+[stack.md](docs/stack.md) (the target design),
+[budget.md](docs/budget.md) (the budget) and
+[municipalities/](docs/municipalities/README.md) (scouting the municipal
+councils). The site has its own [site/README.md](site/README.md).
 
 The sources:
 
