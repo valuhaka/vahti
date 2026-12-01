@@ -19,9 +19,16 @@ Eura at Säkylä's, Lapinjärvi at Kouvola's, Marttila at Pöytyä's,
 Miehikkälä at Virolahti's, Iitti and Nokia, both on Tweb) and takes the new
 term's council in Kaavi and the Finnish one in Pyhtää.
 
-**Off by default.** A run collects municipalities only when `VAHTI_KINDS`
-names them, because together they would take the database past Supabase's
-free 500 MB (below, and docs/storage.md):
+**A pilot by default, the rest when asked.** Together they would take the
+database past Supabase's free 500 MB (below, and docs/storage.md), so on 1
+December 2026 it was decided to stay on the free plan with a few cities:
+Helsinki, Espoo and Tampere (about a fifth of the voters, an estimated 25 MB
+to the end of 2026 and 15 MB a year) are marked `pilot: true` and collected
+by every run, and their councillors imported (`just people kuntavaalit
+--pilot`, which `just pipeline` runs). The others are collected only when
+`VAHTI_KINDS` names municipalities or they are named on the command line.
+To add a city to the pilot, add it to `PILOT` in
+`scripts/municipal_sources.py` and run the script again.
 
 ```
 VAHTI_KINDS=parliament,county,municipality just pipeline   # or put it in .env
@@ -34,7 +41,7 @@ In GitHub Actions the repository variable `VAHTI_KINDS` does the same.
 
 | | |
 |---|---|
-| Councillors | `just people kuntavaalit` imports [councillors-2025.csv](councillors-2025.csv) as council seats (`membership` source `election`, `pipeline/kuntavaalit_import.py`): every elected councillor, and the substitutes already in the database, with their party and their uuid from the CSV. `just pipeline` runs it when `VAHTI_KINDS` has `municipality`, after the county import, so councillors who are also county councillors or MPs are one person. A board's reference roster for step 3 includes the council's members, as for the counties. |
+| Councillors | `just people kuntavaalit` imports [councillors-2025.csv](councillors-2025.csv) as council seats (`membership` source `election`, `pipeline/kuntavaalit_import.py`): every elected councillor, and the substitutes already in the database, with their party and their uuid from the CSV. `just pipeline` runs it for the pilot, or for every municipality when `VAHTI_KINDS` has `municipality`, after the county import, so councillors who are also county councillors or MPs are one person. A board's reference roster for step 3 includes the council's members, as for the counties. |
 | Dynasty and CloudNC | The existing adapters. Swedish-language sites say "Protokoll" and "Föredragningslista"; the adapters now read those. |
 | Helsinki | `pipeline/adapters/ahjo.py` reads paatokset.hel.fi: the meeting pages, the minutes PDF and every decision page, which lists each vote's names ("Jaa-äänet: 41" and the names after it). The open Ahjo API (OpenAhjo) was shut down in December 2024 and the API behind paatokset.hel.fi needs a key, so this is a document adapter, not an API importer. Its test pages are hand-written: this cloud cannot reach the site, so the first live run (`just smoke run helsinki-valtuusto`) is its real test. |
 | Swedish minutes | Step 2's vote filter and the rules reader know "Omröstningsresultat", "ja-röster / nej-röster / blanka", "röstar ja", "Ja-röster: 7" with the names after it, and roll calls ending in JA, NEJ, BLANK, FRÅNVARANDE. The LLM prompt already reads Finnish and Swedish. Two gym cases (`synthetic-swedish-board-roll-call`, `synthetic-helsinki-two-votes`) cover them. |
@@ -43,9 +50,7 @@ In GitHub Actions the repository variable `VAHTI_KINDS` does the same.
 meetings and 113,000 agenda items from June 2025 to the end of 2026, about
 660 MB in the database and 400 MB a year after that, on top of the counties
 and Eduskunta (about 200 MB): about 860 MB, past the free plan's 500 MB.
-Supabase Pro (8 GB, $25 a month) holds it for years. Without Pro, collect a
-few municipalities by name (they stay in the database; later runs keep them
-up to date only if named again or with `VAHTI_KINDS`). Check the estimate
+Supabase Pro (8 GB, $25 a month) holds it for years; until then, the pilot. Check the estimate
 against `just prod db size` after the first municipalities: the board
 numbers are assumptions.
 

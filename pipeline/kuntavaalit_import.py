@@ -241,5 +241,9 @@ def fold_ballot_people(db, org: str, seated: people.Scope) -> int:
     return folded
 
 
+def pilot_municipalities() -> set[str]:
+    return {s.org for s in load_sources().values() if s.org_kind == "municipality" and s.pilot}
+
+
 def configured_municipalities() -> set[str]:
     return {s.org for s in load_sources().values() if s.org_kind == "municipality"}

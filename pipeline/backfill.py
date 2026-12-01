@@ -59,7 +59,8 @@ CONFIG_FILES = ("config/sources.yaml", "config/municipalities.yaml")
 
 # The organisation kinds collected when no source is named. Municipalities
 # are left out unless VAHTI_KINDS adds them: they would outgrow Supabase's
-# free plan (docs/storage.md).
+# free plan (docs/storage.md). Sources marked ``pilot`` (a few cities) are
+# collected anyway.
 DEFAULT_KINDS = ("parliament", "county")
 KINDS = ("parliament", "county", "municipality")
 
@@ -300,7 +301,9 @@ def main(argv: list[str] | None = None) -> int:
     sources = load_sources(args.config)
     kinds = (args.kind,) if args.kind else collected_kinds()
     wanted = args.sources or [
-        sid for sid, s in sources.items() if s.enabled and s.org_kind in kinds
+        sid
+        for sid, s in sources.items()
+        if s.enabled and (s.org_kind in kinds or (s.pilot and not args.kind))
     ]
     unknown = [s for s in wanted if s not in sources]
     if unknown:

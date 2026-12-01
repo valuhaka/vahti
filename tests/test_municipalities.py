@@ -176,3 +176,38 @@ def test_import_councillors(tmp_path):
     board = index.body_id(load_sources()["asikkala-hallitus"])
     board_names = {e.name for e in people.reference_roster(db, board, "2025-10-01")}
     assert "Mäkelä, Aino" in board_names
+
+
+def test_pilot_is_collected_by_default(monkeypatch):
+    from pipeline import backfill
+
+    monkeypatch.delenv("VAHTI_KINDS", raising=False)
+    pilot = {sid for sid, s in municipal().items() if s.pilot}
+    assert pilot == {
+        "helsinki-valtuusto", "helsinki-hallitus", "espoo-valtuusto", "espoo-hallitus",
+        "tampere-valtuusto", "tampere-hallitus",
+    }  # fmt: skip
+    assert kuntavaalit_import.pilot_municipalities() == {"helsinki", "espoo", "tampere"}
+    seen = []
+    monkeypatch.setattr(backfill, "LocalRawStore", lambda d: None)
+    monkeypatch.setattr(backfill.Index, "open", lambda d: None)
+
+    def collected(*argv):
+        seen.clear()
+        with pytest.raises(RuntimeError, match="stop"):
+            backfill.main(["--contact", "x@example.org", "--jobs", "1", *argv])
+        return {sid for sid, _ in seen}
+
+    # Selection happens before collecting; stop it there.
+    def stop(selected):
+        seen.extend(selected)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(backfill, "by_host", stop)
+    default = collected()
+    assert pilot <= default and "asikkala-valtuusto" not in default
+    assert "pirha-aluevaltuusto" in default
+    only_counties = collected("--kind", "county")
+    assert not pilot & only_counties
+    monkeypatch.setenv("VAHTI_KINDS", "municipality")
+    assert "asikkala-valtuusto" in collected()

@@ -13,8 +13,9 @@
 #
 # Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
 # else DATA_DIR/vahti.sqlite. Every pipeline recipe and the site follow it.
-# Municipal councils are collected only when VAHTI_KINDS names them
-# (VAHTI_KINDS=parliament,county,municipality); see docs/municipalities/README.md.
+# Municipal councils: a pilot of three cities always, the rest only when
+# VAHTI_KINDS names them (parliament,county,municipality); see
+# docs/municipalities/README.md.
 # VAHTI_DATABASE_URL, VAHTI_CONTACT, VAHTI_KINDS, DATA_DIR and BACKEND can go in .env
 # (KEY=value, no quotes); a variable already set in your shell wins over .env.
 # Keep the Supabase string out of both: put it in .env.supabase and use
@@ -77,6 +78,9 @@ pipeline *args: _contact _where
     if [[ "${VAHTI_KINDS:-}" == *municipality* ]]; then
       echo "== Members: the 2025 municipal councils (VAHTI_KINDS has municipality)"
       {{ PEOPLE }} kuntavaalit || exit 1
+    else
+      echo "== Members: the 2025 councils of the pilot municipalities"
+      {{ PEOPLE }} kuntavaalit --pilot || exit 1
     fi
     echo
     if [ -n "${SKIP_VOTES:-}" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"

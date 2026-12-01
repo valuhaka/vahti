@@ -86,16 +86,20 @@ HELSINKI = [
     },
 ]
 
+# Collected by default on the free database plan (pilot: true), decided on
+# 1 December 2026: the three largest cities, about a fifth of the voters.
+PILOT = ("helsinki", "espoo", "tampere")
+
 HEADER = """\
 # Municipal councils (valtuusto) and boards (hallitus) to collect. Made by
 # scripts/municipal_sources.py from the scouting draft
 # (docs/municipalities/sources-draft.yaml); edit that script, not this file,
 # and run it again. Same fields as sources.yaml, which explains them.
 #
-# These are collected only when VAHTI_KINDS includes "municipality" (or when
-# named on the command line, or with --kind municipality): see
-# docs/municipalities/README.md and docs/storage.md for why the default
-# leaves them out. Each council and board from 1 June 2025, when the councils
+# The rows marked pilot: true ({pilot}) are collected by default. The
+# rest are collected only when VAHTI_KINDS includes "municipality" (or when
+# named on the command line, or with --kind municipality): docs/storage.md
+# says why. Each council and board from 1 June 2025, when the councils
 # elected on 13 April 2025 took office.
 #
 # Left out of the draft: {dropped}.
@@ -143,6 +147,9 @@ def build() -> tuple[list[dict], list[str]]:
         "body_name_fi", "body_name_sv", "body_kind", "body_path", "since",
     ]  # fmt: skip
     rows = [{k: r[k] for k in order if r.get(k)} for r in rows]
+    for r in rows:
+        if r["org"] in PILOT:
+            r["pilot"] = True
     return rows, sorted(DROP)
 
 
@@ -151,7 +158,9 @@ def main() -> int:
     body = yaml.safe_dump(
         {"sources": rows}, allow_unicode=True, sort_keys=False, default_flow_style=False
     )
-    OUT.write_text(HEADER.format(dropped=", ".join(dropped)) + body, "utf-8")
+    OUT.write_text(
+        HEADER.format(dropped=", ".join(dropped), pilot=", ".join(PILOT)) + body, "utf-8"
+    )
     orgs = {r["org"] for r in rows}
     print(f"{OUT.relative_to(ROOT)}: {len(rows)} bodies in {len(orgs)} municipalities")
     return 0

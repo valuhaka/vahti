@@ -7,8 +7,8 @@
 # variable VAHTI_PIPELINE_SCHEDULE is "on". "Run workflow" in the Actions tab
 # works either way.
 #
-# Municipal councils are collected only when the repository variable
-# VAHTI_KINDS includes "municipality".
+# Municipal councils: the pilot (Helsinki, Espoo, Tampere) always; the rest
+# only when the repository variable VAHTI_KINDS includes "municipality".
 #
 # Secrets: VAHTI_DATABASE_URL (the Supabase session pooler string, the
 # writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).

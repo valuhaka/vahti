@@ -131,6 +131,11 @@ def main(argv: list[str] | None = None) -> int:
         help="only this municipality (slug, e.g. helsinki); repeatable. Default: every"
         " municipality in pipeline/config/municipalities.yaml",
     )
+    kv.add_argument(
+        "--pilot",
+        action="store_true",
+        help="only the municipalities marked pilot in municipalities.yaml",
+    )
     ls = sub.add_parser("list", help="list people")
     ls.add_argument("--org", help="organisation slug, e.g. pirha or eduskunta")
     ls.add_argument("--q", help="part of a name")
@@ -195,9 +200,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Linking {unlinked} voters to people first...", flush=True)
                 _print_stats("people", people.update(db))
             print("Importing the municipal councillors...", flush=True)
-            stats = kv.import_councillors(
-                index, rows, kv.municipality_slugs(), only=set(args.org) if args.org else None
-            )
+            only = set(args.org or ()) | (kv.pilot_municipalities() if args.pilot else set())
+            stats = kv.import_councillors(index, rows, kv.municipality_slugs(), only=only or None)
             _print_stats("election", stats)
             print("Linking ballots and deriving seats again...", flush=True)
             _print_stats("people", people.update(db))

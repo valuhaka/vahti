@@ -7,8 +7,9 @@
 # --since on the command line.
 #
 # Municipal councils and boards are in config/municipalities.yaml, made by
-# scripts/municipal_sources.py; they are collected only when VAHTI_KINDS
-# includes "municipality" (docs/municipalities/README.md).
+# scripts/municipal_sources.py; a pilot of three cities is collected by
+# default, the rest only when VAHTI_KINDS includes "municipality"
+# (docs/municipalities/README.md).
 #
 # platform: cloudnc, dynasty, tweb and ahjo (Helsinki) are document platforms (adapters in
 # pipeline/adapters/); eduskunta is a structured import (pipeline/eduskunta.py).

@@ -3,10 +3,10 @@
 # (docs/municipalities/sources-draft.yaml); edit that script, not this file,
 # and run it again. Same fields as sources.yaml, which explains them.
 #
-# These are collected only when VAHTI_KINDS includes "municipality" (or when
-# named on the command line, or with --kind municipality): see
-# docs/municipalities/README.md and docs/storage.md for why the default
-# leaves them out. Each council and board from 1 June 2025, when the councils
+# The rows marked pilot: true (helsinki, espoo, tampere) are collected by default. The
+# rest are collected only when VAHTI_KINDS includes "municipality" (or when
+# named on the command line, or with --kind municipality): docs/storage.md
+# says why. Each council and board from 1 June 2025, when the councils
 # elected on 13 April 2025 took office.
 #
 # Left out of the draft: enonkoski, eura, iitti, lapinjarvi, marttila, miehikkala, nokia, rantasalmi.
@@ -120,6 +120,7 @@ sources:
   body_kind: council
   body_path: /cgi/DREQUEST.PHP?page=meetings&id=1
   since: '2025-06-01'
+  pilot: true
 - id: espoo-hallitus
   org: espoo
   org_name_fi: Espoo
@@ -132,6 +133,7 @@ sources:
   body_kind: board
   body_path: /cgi/DREQUEST.PHP?page=meetings&id=182
   since: '2025-06-01'
+  pilot: true
 - id: eurajoki-valtuusto
   org: eurajoki
   org_name_fi: Eurajoki
@@ -2856,6 +2858,7 @@ sources:
   body_kind: council
   body_path: /fi-FI/Toimielimet/Kaupunginvaltuusto
   since: '2025-06-01'
+  pilot: true
 - id: tampere-hallitus
   org: tampere
   org_name_fi: Tampere
@@ -2868,6 +2871,7 @@ sources:
   body_kind: board
   body_path: /fi-FI/Toimielimet/Kaupunginhallitus
   since: '2025-06-01'
+  pilot: true
 - id: tervola-valtuusto
   org: tervola
   org_name_fi: Tervola
@@ -3312,6 +3316,7 @@ sources:
   body_kind: council
   body_path: kaupunginvaltuusto/02900
   since: '2025-06-01'
+  pilot: true
 - id: helsinki-hallitus
   org: helsinki
   org_name_fi: Helsinki
@@ -3324,3 +3329,4 @@ sources:
   body_kind: board
   body_path: kaupunginhallitus/00400
   since: '2025-06-01'
+  pilot: true
