@@ -551,8 +551,8 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
   points new projects there, and it needs no Worker code:
   `site/wrangler.jsonc` serves `site/dist` with `auto-trailing-slash` and
   the nearest `404.html` for unknown paths (one per language, new in the
-  build). Wrangler is pinned (4.163.0) and run through `npx` and
-  `cloudflare/wrangler-action`, so it is not a site dependency.
+  build). Wrangler is pinned (4.163.0) and run through `npx` (locally and
+  in the deploy workflow), so it is not a site dependency.
 - **Build in GitHub Actions, not Cloudflare's builder**, so the database
   string stays a GitHub secret and the build is the same `npm run build`
   as locally. `.github/workflows/deploy.yml` runs on site changes to
