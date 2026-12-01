@@ -78,9 +78,12 @@ def _date_from_slug(url: str) -> dt.date | None:
 
 def _status_from_label(text: str) -> str:
     low = text.lower()
-    if "pöytäkirja" in low:
-        return "minutes_unchecked" if "tarkastamaton" in low else "minutes"
-    if "esityslista" in low:
+    # Swedish-language sites (Pohjanmaa, Uusimaa) say Protokoll, "ojusterat"
+    # (unchecked) and Föredragningslista.
+    if "pöytäkirja" in low or "protokoll" in low:
+        unchecked = ("tarkastamaton", "ojusterat", "ojusterad", "ogranskat")
+        return "minutes_unchecked" if any(w in low for w in unchecked) else "minutes"
+    if "esityslista" in low or "föredragningslista" in low:
         return "agenda"
     return "unknown"
 

@@ -14,3 +14,7 @@ run *args: _contact
 # Live check of every county council
 counties *args: _contact
     {{ SMOKE }} --kind county "$@"
+
+# Live check of every municipal council and board
+municipalities *args: _contact
+    {{ SMOKE }} --kind municipality "$@"

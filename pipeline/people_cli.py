@@ -3,6 +3,7 @@
     vahti-people update                 link ballots to people, derive seats (offline)
     vahti-people eduskunta [--all]      fetch the MP roster, then update
     vahti-people aluevaalit [--file F]  county councillors and parties from the 2025 election
+    vahti-people kuntavaalit [--org O]  municipal councillors from the 2025 election
     vahti-people list [--org pirha] [--q name]
     vahti-people show <uuid | slug | eduskunta:1093>
     vahti-people merge <keep> <drop>    one human recorded as two people
@@ -115,6 +116,21 @@ def main(argv: list[str] | None = None) -> int:
         " DATA_DIR/elections/ is used, fetched from vaalit.fi the first time",
     )
     av.add_argument("--contact", default=os.environ.get("VAHTI_CONTACT"))
+    kv = sub.add_parser(
+        "kuntavaalit",
+        help="municipal councillors and their parties from the 2025 municipal election",
+    )
+    kv.add_argument(
+        "--file",
+        type=Path,
+        help="councillors CSV (default: docs/municipalities/councillors-2025.csv)",
+    )
+    kv.add_argument(
+        "--org",
+        action="append",
+        help="only this municipality (slug, e.g. helsinki); repeatable. Default: every"
+        " municipality in pipeline/config/municipalities.yaml",
+    )
     ls = sub.add_parser("list", help="list people")
     ls.add_argument("--org", help="organisation slug, e.g. pirha or eduskunta")
     ls.add_argument("--q", help="part of a name")
@@ -166,6 +182,23 @@ def main(argv: list[str] | None = None) -> int:
                 _print_stats("people", people.update(db))
             print("Importing the county councillors...", flush=True)
             _print_stats("election", elections.import_results(index, data))
+            print("Linking ballots and deriving seats again...", flush=True)
+            _print_stats("people", people.update(db))
+        elif args.command == "kuntavaalit":
+            from . import kuntavaalit_import as kv
+
+            rows = kv.read_csv(args.file or kv.COUNCILLORS_CSV)
+            unlinked = db.execute(
+                "SELECT COUNT(*) FROM roster_member WHERE person_id IS NULL"
+            ).fetchone()[0]
+            if unlinked:
+                print(f"Linking {unlinked} voters to people first...", flush=True)
+                _print_stats("people", people.update(db))
+            print("Importing the municipal councillors...", flush=True)
+            stats = kv.import_councillors(
+                index, rows, kv.municipality_slugs(), only=set(args.org) if args.org else None
+            )
+            _print_stats("election", stats)
             print("Linking ballots and deriving seats again...", flush=True)
             _print_stats("people", people.update(db))
         elif args.command == "list":

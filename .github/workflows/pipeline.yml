@@ -7,6 +7,9 @@
 # variable VAHTI_PIPELINE_SCHEDULE is "on". "Run workflow" in the Actions tab
 # works either way.
 #
+# Municipal councils are collected only when the repository variable
+# VAHTI_KINDS includes "municipality".
+#
 # Secrets: VAHTI_DATABASE_URL (the Supabase session pooler string, the
 # writing `postgres` user) and VAHTI_CONTACT (the address in the User-Agent).
 #
@@ -43,6 +46,10 @@ jobs:
     env:
       VAHTI_DATABASE_URL: ${{ secrets.VAHTI_DATABASE_URL }}
       VAHTI_CONTACT: ${{ secrets.VAHTI_CONTACT }}
+      # Which kinds of organisation to collect; empty means parliament and
+      # county. Set the repository variable to "parliament,county,municipality"
+      # to add the municipal councils (docs/municipalities/README.md).
+      VAHTI_KINDS: ${{ vars.VAHTI_KINDS }}
     steps:
       - name: Check the secrets are set
         run: |

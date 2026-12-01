@@ -70,11 +70,12 @@ def test_rules_baseline_on_committed_cases():
     report = gym.run(committed_cases(), RulesBackend())
     s = report.summary()
     by_id = {c.case_id: c for c in report.cases}
-    assert not by_id["synthetic-swedish-omrostning"].correct  # phrasing it does not know
+    # Found from "41 ja-röster, 32 nej-röster och 6 blanka röster"; no meaning.
+    assert by_id["synthetic-swedish-omrostning"].correct
     assert by_id["synthetic-earlier-handling-only"].correct  # board vote left out
     assert by_id["synthetic-no-vote-proposal-fell"].correct
     assert by_id["synthetic-cloudnc-two-votes"].correct
-    assert s["vote_precision"] == 1.0 and s["vote_recall"] < 1.0
+    assert s["vote_precision"] == 1.0 and s["vote_recall"] == 1.0
     # Its counts miss blank/absent in "äänin 50–29, 3 tyhjää, 7 poissa", and the
     # checks cannot see that: those wrong votes would be published.
     assert s["false_valid"] >= 1
@@ -170,7 +171,7 @@ def test_cli_run_json_and_fail_under(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "Cases fully right:" in text and "wrong but passed" in text
     report = json.loads(out.read_text())
-    assert report["backend"] == "rules:v2" and len(report["cases"]) >= 8
+    assert report["backend"] == "rules:v3" and len(report["cases"]) >= 8
     assert gym_main([*args, "--fail-under", "100"]) == 1
     assert gym_main([*args, "--case", "no-vote", "--fail-under", "100"]) == 0
 

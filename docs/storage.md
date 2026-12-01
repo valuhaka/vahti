@@ -1,5 +1,28 @@
 # Database storage
 
+## Municipal councils and boards, 1 December 2026
+
+The municipal pipeline is in (docs/municipalities/README.md): the councils
+and boards of 138 municipalities, 57% of the voters, from 1 June 2025.
+`scripts/scale_projection.py` now prints their size first:
+
+```
+Municipal councils and boards in pipeline/config/municipalities.yaml,
+1 June 2025 to the end of 2026
+  138 municipalities, 276 bodies: 8,778 meetings, 113,192 agenda items, 5,521 named votes
+  database: about 662 MB, then 409 MB a year; with the counties and Eduskunta (about 200 MB): 862 MB (free plan 500 MB)
+  requests: 365,911 (102 hours at one a second, 13 with 8 jobs); raw files 85 GB; vote candidates for step 3: 7,358
+```
+
+Boards are most of it: about 30 meetings a year against the council's 10
+(the projection below counted councils only). That does not fit the free
+plan beside the counties, so municipalities are collected only when
+`VAHTI_KINDS` includes `municipality`; the default stays Eduskunta and the
+counties, as decided on 25 November. Turning them on in production is the
+Supabase Pro decision below. The board numbers (12 items, a named vote in
+every other meeting) are assumptions: check them with `just prod db size`
+after the first municipalities.
+
 ## Scaling to every council since 2020, 25 November 2026
 
 The goal: Eduskunta, all 21 wellbeing county councils and all 308

@@ -94,6 +94,13 @@ def _summary(db: dbmod.Connection) -> str:
         if not elected:
             line += " (election results not imported: just people aluevaalit)"
         out.append(line)
+        municipal, councils = db.execute(
+            "SELECT count(*), count(DISTINCT organisation_id) FROM membership"
+            " WHERE organisation_kind = 'municipality' AND source = 'election'"
+            " AND role = 'member'"
+        ).fetchone()
+        if municipal:
+            out.append(f"Municipal councillors: {municipal} in {councils} councils")
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"

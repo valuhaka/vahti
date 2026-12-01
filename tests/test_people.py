@@ -546,9 +546,9 @@ def test_county_councillors_take_their_party_from_the_election(tmp_path):
     ]
     data = "\n".join(lines).encode("iso-8859-1")
     stats = elections.import_results(index, data)
-    assert stats == {"elected": 3, "deputies": 1, "people_created": 1}
+    assert stats == {"elected": 3, "deputies": 1, "people_created": 1, "party_spans": 4}
     stats2 = elections.import_results(index, data)  # idempotent
-    assert stats2 == {"elected": 3, "deputies": 1}
+    assert stats2 == {"elected": 3, "deputies": 1, "party_spans": 4}
     people.update(db)
 
     def party_seat(name):

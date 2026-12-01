@@ -3,11 +3,14 @@
 #
 # since: earliest meeting date to collect. Wellbeing-county councils from
 # their start on 1 March 2022 (both terms: the second, elected in April 2025,
-# started on 1 June 2025); Eduskunta from 1 January 2020. Municipal councils
-# wait for a larger database plan (docs/storage.md). Override with --since on
-# the command line.
+# started on 1 June 2025); Eduskunta from 1 January 2020. Override with
+# --since on the command line.
 #
-# platform: cloudnc, dynasty and tweb are document platforms (adapters in
+# Municipal councils and boards are in config/municipalities.yaml, made by
+# scripts/municipal_sources.py; they are collected only when VAHTI_KINDS
+# includes "municipality" (docs/municipalities/README.md).
+#
+# platform: cloudnc, dynasty, tweb and ahjo (Helsinki) are document platforms (adapters in
 # pipeline/adapters/); eduskunta is a structured import (pipeline/eduskunta.py).
 #
 # body_path locates the body on its platform. On Dynasty, a body_path without
