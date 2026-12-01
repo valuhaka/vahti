@@ -354,5 +354,6 @@ export const en: Dictionary = {
     openData: 'We use open data.',
     readMore: 'Read more.',
     repository: 'Source code on GitHub',
+    version: 'Version',
   },
 };

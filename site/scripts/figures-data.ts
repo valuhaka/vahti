@@ -25,11 +25,12 @@
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VERSION } from '../src/version.ts';
 
 const SITE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(SITE, 'data');
 const CONTACT = process.env.VAHTI_CONTACT ?? '';
-const HEADERS = { 'user-agent': `vahti-site/0.1${CONTACT ? ` (${CONTACT})` : ''}` };
+const HEADERS = { 'user-agent': `vahti-site/${VERSION}${CONTACT ? ` (${CONTACT})` : ''}` };
 
 const SEATING_URL = 'https://avoindata.eduskunta.fi/api/v1/tables/SeatingOfParliament/rows';
 const WFS_URL =

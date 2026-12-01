@@ -24,6 +24,7 @@ export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
   about: 'about',
 };
 import { html, raw, type SafeHtml } from './html.ts';
+import { VERSION } from '../version.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
 export function localePath(locale: Locale): string {
@@ -351,7 +352,10 @@ ${body}
 <footer class="site-footer">
 <div class="container">
 <p>${t.footer.openData} <a href="${aboutPath(locale)}">${t.footer.readMore}</a></p>
+<div class="footer-end">
 <a class="repo-link" href="${REPOSITORY}" rel="external" aria-label="${t.footer.repository}: valuhaka/vahti">valuhaka/vahti ${GITHUB_MARK}</a>
+${VERSION && html`<span class="site-version" title="${t.footer.version} ${VERSION}">v${VERSION}</span>`}
+</div>
 </div>
 </footer>
 </body>

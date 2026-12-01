@@ -357,6 +357,7 @@ export const fi = {
     openData: 'Käytämme avointa dataa.',
     readMore: 'Lue lisää.',
     repository: 'Lähdekoodi GitHubissa',
+    version: 'Versio',
   },
 } as const;
 
