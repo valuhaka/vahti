@@ -105,6 +105,11 @@ sources:
 prod +command:
     @bash scripts/prod.sh {{ just_executable() }} "$@"
 
+# Show the release number, or set it: just version 0.3.0 (pyproject.toml is the only place it is kept)
+[group('development')]
+version *new:
+    @if [ $# -eq 0 ]; then uv version --short; else uv version "$1"; fi
+
 # Install Python and dependencies from uv.lock
 [group('development')]
 setup:

@@ -5,6 +5,7 @@ import { renderAbout, sourceKey } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
 import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
 import { loadCountySources, parseCountySources } from '../src/sources.ts';
+import { VERSION, parseVersion } from '../src/version.ts';
 
 const REPO = new URL('../..', import.meta.url).pathname;
 
@@ -127,5 +128,23 @@ describe('sources', () => {
 
   it('reserves the about segment', () => {
     assert.ok(RESERVED_SEGMENTS.includes('about'));
+  });
+});
+
+describe('version', () => {
+  it('is read from pyproject.toml and shown in the footer', () => {
+    const pyproject = readFileSync(new URL('../../pyproject.toml', import.meta.url), 'utf8');
+    assert.equal(VERSION, parseVersion(pyproject));
+    assert.match(VERSION, /^\d+\.\d+\.\d+/);
+    for (const locale of ['fi', 'sv', 'en'] as const) {
+      assert.ok(renderLanding(locale).includes(`<span class="site-version" title="`), locale);
+      assert.ok(renderLanding(locale).includes(`>v${VERSION}</span>`), locale);
+    }
+  });
+
+  it('takes the [project] version, not another table’s', () => {
+    const text = '[tool.x]\nversion = "9"\n\n[project]\nname = "a"\nversion = "1.2.3"\n\n[tool.y]\nversion = "8"\n';
+    assert.equal(parseVersion(text), '1.2.3');
+    assert.throws(() => parseVersion('[tool.x]\nversion = "9"\n'));
   });
 });

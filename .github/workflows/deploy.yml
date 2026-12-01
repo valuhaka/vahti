@@ -65,6 +65,7 @@ jobs:
           cache-dependency-path: site/package-lock.json
 
       - name: Build from the database
+        id: build
         if: steps.ready.outputs.ok == 'true'
         working-directory: site
         env:
@@ -77,6 +78,7 @@ jobs:
         run: |
           npm ci
           npm run build
+          echo "define=$(node scripts/version.ts --define)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare
         id: wrangler
@@ -89,4 +91,6 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.163.0"
           workingDirectory: site
-          command: deploy
+          # The release number from pyproject.toml, for the footer of the pages
+          # the Worker renders (site/src/version.ts).
+          command: deploy --define '${{ steps.build.outputs.define }}'

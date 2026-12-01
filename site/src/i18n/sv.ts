@@ -353,5 +353,6 @@ export const sv: Dictionary = {
     openData: 'Vi använder öppna data.',
     readMore: 'Läs mer.',
     repository: 'Källkoden på GitHub',
+    version: 'Version',
   },
 };

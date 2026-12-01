@@ -11,13 +11,20 @@ from __future__ import annotations
 import logging
 import re
 import time
+from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urlsplit
 
 import httpx
 
 log = logging.getLogger(__name__)
 
-USER_AGENT_TEMPLATE = "VahtiBot/0.1 (+mailto:{contact})"
+try:
+    # The release number lives in pyproject.toml only (see site/src/version.ts).
+    VERSION = version("vahti-pipeline")
+except PackageNotFoundError:  # run from a checkout that was never installed
+    VERSION = "0"
+
+USER_AGENT_TEMPLATE = f"VahtiBot/{VERSION} (+mailto:{{contact}})"
 
 
 class RobotsDisallowed(Exception):

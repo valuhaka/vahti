@@ -1783,6 +1783,18 @@ details.more section {
   margin: 0;
 }
 
+.footer-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-left: auto;
+}
+
+.site-version {
+  font-variant-numeric: tabular-nums;
+}
+
 .repo-link {
   display: inline-flex;
   align-items: center;
