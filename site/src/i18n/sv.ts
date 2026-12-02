@@ -344,10 +344,8 @@ export const sv: Dictionary = {
     largestKey: 'Största parti i fullmäktige, antal kommuner',
     municipalCouncil: 'Fullmäktige',
     municipalCouncilEmpty: 'Ledamöterna i den här kommunens fullmäktige har inte importerats ännu.',
-    municipalMapNote: 'Färgen visar det största partiet i fullmäktige efter kommunalvalet 2025.',
-    municipalSources: 'Källor: Statistikcentralen (kommungränser, CC BY 4.0) och justitieministeriet (kommunalvalet 2025).',
     notCollected: 'Den här kommunens möten samlas inte in ännu. Ledamöterna kommer från resultatet av kommunalvalet 2025.',
-    sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdesgränser, CC BY 4.0) och justitieministeriet (välfärdsområdesvalet 2025).',
+    sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdes- och kommungränser, CC BY 4.0) och justitieministeriet (välfärdsområdes- och kommunalvalet 2025).',
   },
   search: {
     label: 'Sök omröstningar',

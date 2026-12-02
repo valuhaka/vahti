@@ -345,10 +345,8 @@ export const en: Dictionary = {
     largestKey: 'Largest party on the council, number of municipalities',
     municipalCouncil: 'Council',
     municipalCouncilEmpty: 'This municipality’s councillors have not been imported yet.',
-    municipalMapNote: 'The colour shows the largest party on the council after the 2025 municipal elections.',
-    municipalSources: 'Sources: Statistics Finland (municipal boundaries, CC BY 4.0) and the Ministry of Justice (2025 municipal elections).',
     notCollected: 'This municipality’s meetings are not collected yet. The councillors are from the 2025 municipal election results.',
-    sources: 'Sources: Eduskunta open data (seating), Statistics Finland (boundaries, CC BY 4.0) and the Ministry of Justice (2025 county elections).',
+    sources: 'Sources: Eduskunta open data (seating), Statistics Finland (county and municipal boundaries, CC BY 4.0) and the Ministry of Justice (2025 county and municipal elections).',
   },
   search: {
     label: 'Search votes',

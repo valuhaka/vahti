@@ -2270,7 +2270,8 @@ h2 .count {
 /* --- Kunnat: every municipality coloured by its council's largest party --- */
 .seat-figure .municipality { stroke: var(--page); stroke-width: 0.25; }
 .seat-figure.zoomed .municipality { stroke-width: 0.5; }
-.seat-figure .municipality.no-data { fill: var(--rule); }
+/* As on the county map: a municipality with no councillors yet is left white, its border drawn. */
+.seat-figure .municipality.no-data { fill: none; stroke: var(--rule-strong); stroke-width: 0.4; }
 .seat-figure .municipality.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 1 1; }
 .seat-figure .municipality.context { opacity: 0.35; }
 .seat-figure .municipality.selected { stroke: var(--text); stroke-width: 1.6; }

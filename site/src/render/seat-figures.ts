@@ -204,7 +204,7 @@ const overlaps = (b: readonly number[], v: readonly number[]) =>
 /**
  * Finland's municipalities, each coloured by the largest party on its
  * council (`councils` by organisation slug); a municipality with no
- * councillors yet is grey, Åland's are drawn dashed. Each with a page links
+ * councillors yet is left white, Åland's are drawn dashed. Each with a page links
  * to it. With `selected`, the map shows that municipality's county, the
  * municipality outlined, and the neighbouring counties' municipalities
  * faded.
