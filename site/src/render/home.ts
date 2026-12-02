@@ -229,9 +229,7 @@ function renderMunicipalityMapPage(locale: Locale, data: HomeData): string {
 ${
   regions.length > 0
     ? html`${regionSelect(data.regions, 'municipality', null, locale, t.levels.municipality.choose)}
-<p class="muted">${t.seats.municipalMapNote}</p>
-${largestLegend(councils, locale)}
-<p class="muted small">${t.seats.municipalSources}</p>`
+${largestLegend(councils, locale)}`
     : html`<p class="notice">${t.levels.empty}</p>`
 }
 </div>
