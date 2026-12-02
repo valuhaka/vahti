@@ -191,8 +191,8 @@ data/                       git-ignored, like every database file
   vahti.sqlite              the database, when VAHTI_DATABASE_URL is unset
 ```
 
-The database (Postgres, or `vahti.sqlite`) has the `organisation`, `body`, `meeting`, `document` and
-`run_log` tables from the stack doc's schema ([docs/stack.md](docs/stack.md)). Each `document` row points at
+The database (Postgres, or `vahti.sqlite`) has the `organisation`, `body`, `meeting`, `document`,
+`run_log` and `missing_file` tables from the stack doc's schema ([docs/stack.md](docs/stack.md)). Each `document` row points at
 its file through `r2_key` (the path under `data/`) and has `extracted_at` set
 to NULL, which is the queue for step 2. To look inside:
 
@@ -205,6 +205,14 @@ sqlite3 data/vahti.sqlite \
 
 The command exits with status 1 if any meeting failed; failed meetings are
 retried on the next run and the error is in `run_log.error`.
+
+A file the publisher's server says does not exist (404 or 410) does not fail
+the meeting: the rest is kept and the file goes in `missing_file`. A meeting
+under 60 days old is looked at again on later runs, in case the file is
+published late; after that the row stays with `gave_up_at` set, as a
+known gap. `just status` counts them per organisation, `just collect
+missing` lists each file, the Actions run summary shows the newest 50, and
+the meeting's page on the site says how many of its files were not available.
 
 ## Eduskunta votes
 

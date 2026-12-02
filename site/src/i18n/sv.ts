@@ -167,6 +167,8 @@ export const sv: Dictionary = {
     showText: 'Text',
     onlyCandidates: 'Visa bara möjliga omröstningar',
     vote: 'Omröstning',
+    missingOne: 'En fil från sammanträdet kunde inte hämtas från utgivarens webbplats.',
+    missingMany: '{n} filer från sammanträdet kunde inte hämtas från utgivarens webbplats.',
   },
   person: {
     indexTitle: 'Ledamöter',

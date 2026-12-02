@@ -10,7 +10,7 @@ later without touching the adapters.
 ``Index`` wraps the database every stage reads and writes: Postgres
 (Supabase) when ``VAHTI_DATABASE_URL`` is set, else ``data/vahti.sqlite``
 (see ``pipeline/db.py``). It holds the scraper's tables (organisation, body,
-meeting, document, run_log), the build step 2 tables (extraction,
+meeting, document, run_log, missing_file), the build step 2 tables (extraction,
 agenda_item) and the shared ``vote`` table with its packed ballots
 (``pipeline/rosters.py``). Extracted page text is in the local text store,
 not here (``pipeline/text_store.py``). Columns
@@ -29,7 +29,7 @@ from pathlib import Path
 
 from . import db as dbmod
 from . import item_text, rosters, text_store
-from .adapters.base import FetchedDocument, Meeting, Source
+from .adapters.base import DocumentRef, FetchedDocument, Meeting, Source
 
 _EXT_BY_TYPE = {
     "application/pdf": "pdf",
@@ -227,6 +227,23 @@ CREATE TABLE IF NOT EXISTS run_log (
   parsed INTEGER NOT NULL DEFAULT 0,
   failed INTEGER NOT NULL DEFAULT 0,
   error TEXT
+);
+-- Files a meeting links to that the publisher's server says do not exist
+-- (404 or 410), one row per meeting and URL (pipeline/backfill.py). A recent
+-- meeting is looked at again on later runs; ``gave_up_at`` is set once it is
+-- older than RETRY_MISSING_DAYS and is no longer retried. The row is deleted
+-- when a later run gets the file or the meeting no longer links to it.
+CREATE TABLE IF NOT EXISTS missing_file (
+  id INTEGER PRIMARY KEY,
+  meeting_id INTEGER NOT NULL REFERENCES meeting(id),
+  kind TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  title TEXT,
+  http_status INTEGER,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL,
+  gave_up_at TEXT,
+  UNIQUE (meeting_id, source_url)
 );
 -- People (pipeline/people.py). A person is one human across every source:
 -- an MP from Eduskunta's roster, or a councillor first seen as a name in
@@ -508,4 +525,41 @@ class Index:
             "UPDATE run_log SET finished_at=?, fetched=?, parsed=?, failed=?, error=? WHERE id=?",
             (_now(), fetched, parsed, failed, error, run_id),
         )
+        self.db.commit()
+
+    def record_missing(
+        self,
+        meeting_id: int,
+        missing: list[tuple[DocumentRef, int]],
+        *,
+        gave_up: bool,
+    ) -> None:
+        """Note the files of a meeting that were not found on this visit, as
+        (ref, HTTP status) pairs. Rows for files not in ``missing`` are
+        deleted: the file has arrived, is already held, or is no longer
+        linked."""
+        now = _now()
+        urls = [ref.source_url for ref, _ in missing]
+        sql = "DELETE FROM missing_file WHERE meeting_id = ?"
+        if urls:
+            sql += f" AND source_url NOT IN ({', '.join('?' * len(urls))})"
+        self.db.execute(sql, (meeting_id, *urls))
+        for ref, status in missing:
+            self.db.execute(
+                "INSERT INTO missing_file (meeting_id, kind, source_url, title, http_status,"
+                " first_seen, last_seen, gave_up_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(meeting_id, source_url) DO UPDATE SET kind=excluded.kind,"
+                " title=excluded.title, http_status=excluded.http_status,"
+                " last_seen=excluded.last_seen, gave_up_at=excluded.gave_up_at",
+                (
+                    meeting_id,
+                    ref.kind,
+                    ref.source_url,
+                    ref.title,
+                    status,
+                    now,
+                    now,
+                    now if gave_up else None,
+                ),
+            )
         self.db.commit()
