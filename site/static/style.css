@@ -2328,7 +2328,7 @@ h2 .count {
 .seat-figure .seat.board,
 .seat-figure.council-seats .seat.board,
 .seat-figure.hall.linked a:hover .seat.board { stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.seat-legend .swatch.board { box-shadow: 0 0 0 2px var(--text); margin: 0 2px; }
+.seat-legend .swatch.board { background: none; box-shadow: inset 0 0 0 2px var(--text); }
 .board-also { margin: 8px 0 0; }
 .seat-figure.council-seats a:hover .seat,
 .seat-figure.council-seats a:focus .seat { stroke: var(--text); stroke-width: 2; }

@@ -173,7 +173,7 @@ test('councillors on the board are flagged, board members from outside listed ap
   assert.equal(svg.match(/class="seat"/g)?.length, 2);
   assert.match(svg, /<circle class="seat board"[^>]*><title>P1 \(KOK\), aluehallitus</);
   const legend = seatLegend(council, 'fi', undefined, { label: 'Aluehallitus', note: 'n' }).__html;
-  assert.match(legend, /class="swatch board" style="background:linear-gradient\(to right, #006288 0% 100%\)"><\/span>Aluehallitus <span class="muted">1</);
+  assert.match(legend, /<span class="swatch board"><\/span>Aluehallitus <span class="muted">1</);
 });
 
 test('the hall outlines the ministers in their own seats', () => {
