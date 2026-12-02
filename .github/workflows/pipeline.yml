@@ -115,6 +115,11 @@ jobs:
             echo '```'
             just status 2>&1 | tail -n 40
             echo '```'
+            echo
+            echo '### Files the publishers did not have (newest 50)'
+            echo '```'
+            just collect missing --limit 50 2>&1
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ steps.backfill.outcome }}" = "failure" ]; then
             echo "::warning::Some meetings failed to collect; see run_log.error. They are retried next run."

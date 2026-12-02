@@ -210,7 +210,7 @@ class DynastyAdapter:
         self,
         meeting: Meeting,
         skip: Callable[[str], bool] = lambda url: False,
-        on_missing: Callable[[DocumentRef], None] | None = None,
+        on_missing: Callable[[DocumentRef, int], None] | None = None,
     ) -> Iterator[FetchedDocument]:
         """Yield the meeting page, the whole PDF, every item page and every
         attachment. ``skip(url)`` avoids re-downloading files already held;

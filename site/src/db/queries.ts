@@ -80,18 +80,23 @@ const MEETING_COLUMNS = `m.id,
             m.source_url,
             m.listed_status`;
 
-type MeetingRow = Omit<MeetingSummary, 'items' | 'vote_candidates' | 'votes'> & {
+type MeetingRow = Omit<MeetingSummary, 'items' | 'vote_candidates' | 'votes' | 'missing_files'> & {
   items: number | string | null;
   vote_candidates: number | string | null;
   votes: number | string | null;
+  missing_files: number | string | null;
 };
 
 function toMeeting(row: MeetingRow): MeetingSummary {
+  const { missing_files, ...rest } = row;
+  const missing = Number(missing_files ?? 0);
   return {
-    ...row,
+    ...rest,
     items: Number(row.items ?? 0),
     vote_candidates: Number(row.vote_candidates ?? 0),
     votes: Number(row.votes ?? 0),
+    // Only where something is missing, so the meeting data stays as small as before.
+    ...(missing > 0 ? { missing_files: missing } : {}),
   };
 }
 
@@ -118,15 +123,22 @@ export async function listMeetings(db: SqlClient): Promise<MeetingSummary[]> {
                  WHERE v.status <> 'rejected'
                  GROUP BY ai.meeting_id) vc ON vc.meeting_id = m.id`
     : '';
+  const hasMissing = await db.hasTable('missing_file');
+  const missingCounts = hasMissing
+    ? `LEFT JOIN (SELECT meeting_id, COUNT(*) AS missing_files
+                  FROM missing_file GROUP BY meeting_id) mc ON mc.meeting_id = m.id`
+    : '';
   const rows = await db.all<MeetingRow>(
     `SELECT ${MEETING_COLUMNS},
             ${hasItems ? 'ic.items, ic.vote_candidates' : '0 AS items, 0 AS vote_candidates'},
-            ${hasVotes ? 'vc.votes' : '0 AS votes'}
+            ${hasVotes ? 'vc.votes' : '0 AS votes'},
+            ${hasMissing ? 'mc.missing_files' : '0 AS missing_files'}
        FROM meeting m
        JOIN body b ON b.id = m.body_id
        JOIN organisation o ON o.id = b.organisation_id
        ${itemCounts}
        ${voteCounts}
+       ${missingCounts}
       ORDER BY m.held_on DESC, m.id DESC`,
   );
   return rows.map(toMeeting);
