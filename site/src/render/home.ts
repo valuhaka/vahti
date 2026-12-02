@@ -8,6 +8,7 @@ import { peek } from './card-table.ts';
 import type { Interest } from '../interest.ts';
 import type { CountyMapFile, FigureSeat, MunicipalityMapFile } from '../seat-figures.ts';
 import {
+  boardAlso,
   councilFigure,
   countyFigure,
   largestLegend,
@@ -33,14 +34,14 @@ export interface HomeData {
    * the map and the region drop-down only, and a county's page shows the
    * map with the county picked out and its council.
    */
-  counties?: { map: CountyMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]> };
+  counties?: { map: CountyMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]>; outsiders?: ReadonlyMap<string, readonly FigureSeat[]> };
   /**
    * The municipal map and each municipal council's councillors by slug.
    * With them, the Kunnat page is the map, coloured by each council's
    * largest party, and a municipality's page shows its county on the map
    * and its council.
    */
-  municipalities?: { map: MunicipalityMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]> };
+  municipalities?: { map: MunicipalityMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]>; outsiders?: ReadonlyMap<string, readonly FigureSeat[]> };
   /** Eduskunta's seats in seat-number order, for the hall figure on its page. */
   parliament?: readonly FigureSeat[] | null;
 }
@@ -193,7 +194,7 @@ function isMapPage(data: HomeData, scope: Scope): boolean {
 /**
  * Under a municipality's heading: its county on the municipal map, this
  * municipality outlined and every one coloured by its council's largest
- * party, and the council, a square per councillor, with its colour key.
+ * party, and the council as a half circle, its board in front, with its colour key.
  */
 function municipalityOverview(data: HomeData, region: Region, locale: Locale): SafeHtml {
   const t = getDictionary(locale).seats;
@@ -206,8 +207,9 @@ function municipalityOverview(data: HomeData, region: Region, locale: Locale): S
 <h2 id="council-heading">${t.municipalCouncil} ${seats.length > 0 && html`<span class="muted count">${formatNumber(seats.length, locale)}</span>`}</h2>
 ${
   seats.length > 0
-    ? html`${councilFigure(seats, locale, `${t.municipalCouncil}: ${localisedName(region, locale)}`, t.localLists)}
-${seatLegend(seats, locale, t.localLists)}`
+    ? html`${councilFigure(seats, locale, `${t.municipalCouncil}: ${localisedName(region, locale)}`, { noParty: t.localLists, board: t.municipalBoard })}
+${seatLegend(seats, locale, t.localLists, { label: t.municipalBoard, note: t.boardNote })}
+${boardAlso(data.municipalities!.outsiders?.get(region.slug) ?? [], locale, t.localLists)}`
     : html`<p class="muted">${t.municipalCouncilEmpty}</p>`
 }
 </div>
@@ -247,7 +249,7 @@ ${municipalityFigure(map, councils, locale, { pages })}
 
 /**
  * Under a county's heading: the map of the counties with this one picked
- * out (each county linking to its page), and the county's council, a square
+ * out (each county linking to its page), and the county's council, a seat
  * per councillor, with its colour key.
  */
 function countyOverview(data: HomeData, region: Region, locale: Locale): SafeHtml {
@@ -261,8 +263,9 @@ function countyOverview(data: HomeData, region: Region, locale: Locale): SafeHtm
 <h2 id="council-heading">${t.council} ${seats.length > 0 && html`<span class="muted count">${formatNumber(seats.length, locale)}</span>`}</h2>
 ${
   seats.length > 0
-    ? html`${councilFigure(seats, locale, `${t.council}: ${localisedName(region, locale)}`)}
-${seatLegend(seats, locale)}`
+    ? html`${councilFigure(seats, locale, `${t.council}: ${localisedName(region, locale)}`, { board: t.countyBoard })}
+${seatLegend(seats, locale, undefined, { label: t.countyBoard, note: t.boardNote })}
+${boardAlso(data.counties!.outsiders?.get(region.slug) ?? [], locale)}`
     : html`<p class="muted">${t.councilEmpty}</p>`
 }
 </div>
@@ -369,7 +372,7 @@ export function renderHome(locale: Locale, data: HomeData, scope: Scope): string
     data.parliament.length > 0 &&
     html`<div class="hall-figure">
 ${parliamentFigure(data.parliament, locale)}
-${seatLegend(data.parliament, locale)}
+${seatLegend(data.parliament, locale, undefined, { label: getDictionary(locale).seats.ministers, note: getDictionary(locale).seats.ministersNote })}
 </div>`;
 
   const body = html`<section class="page-head${hall ? ' parliament-head' : ''}" aria-labelledby="hero-heading">
