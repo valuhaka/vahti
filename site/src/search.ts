@@ -24,6 +24,8 @@
  * it bundle fragments into shared files past SEARCH_MAX_FRAGMENTS, so the
  * index stays a few thousand files however many votes there are.
  */
+import { regionNames } from './aliases.ts';
+import { fold } from './client/fold.ts';
 import type { Region, VoteSummary } from './db/index.ts';
 import { LOCALES, localisedName } from './i18n/index.ts';
 import { levelOf } from './levels.ts';
@@ -61,8 +63,10 @@ export function searchRecord(vote: VoteSummary, region: Region | undefined): Sea
     vote.no_means,
     vote.body_fi,
     vote.body_sv,
-    vote.organisation_fi,
-    vote.organisation_sv,
+    // The place by every name (src/aliases.ts), also folded, so "soadegilli" finds Soađegilli.
+    ...regionNames({ slug: vote.organisation_slug, name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }).flatMap(
+      (n) => (fold(n) === n.toLowerCase() ? [n] : [n, fold(n)]),
+    ),
   ]
     .filter((s): s is string => Boolean(s?.trim()))
     // The label may repeat the item title; Pagefind counts a word once per record anyway.

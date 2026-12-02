@@ -6,6 +6,7 @@
  * here, so without JavaScript the whole list is shown and no dead control
  * appears.
  */
+import { matches } from './fold.ts';
 
 const form = document.querySelector<HTMLFormElement>('form[data-person-filter]');
 const rows = [...document.querySelectorAll<HTMLTableRowElement>('table.filtered-votes tbody tr:not(.empty)')];
@@ -15,7 +16,7 @@ if (form) {
   const output = form.querySelector<HTMLOutputElement>('output');
   const apply = () => {
     const data = new FormData(form);
-    const q = String(data.get('q') ?? '').trim().toLowerCase();
+    const q = String(data.get('q') ?? '');
     const body = String(data.get('body') ?? '');
     const choice = String(data.get('choice') ?? '');
     const against = data.get('against') !== null;
@@ -23,7 +24,7 @@ if (form) {
     for (const row of rows) {
       const d = row.dataset;
       const match =
-        (!q || (d.text ?? '').includes(q)) &&
+        matches(d.text ?? '', q) &&
         (!body || d.body === body) &&
         (!choice || d.choice === choice) &&
         (!against || d.against === '1');

@@ -75,13 +75,8 @@ pipeline *args: _contact _where
     echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"
     {{ PEOPLE }} eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; {{ PEOPLE }} update || exit 1; }
     {{ PEOPLE }} aluevaalit || elections="failed"
-    if [[ "${VAHTI_KINDS:-}" == *municipality* ]]; then
-      echo "== Members: the 2025 municipal councils (VAHTI_KINDS has municipality)"
-      {{ PEOPLE }} kuntavaalit || exit 1
-    else
-      echo "== Members: the 2025 councils of the pilot municipalities"
-      {{ PEOPLE }} kuntavaalit --pilot || exit 1
-    fi
+    echo "== Members: the 2025 municipal councils (offline, from docs/municipalities/)"
+    {{ PEOPLE }} kuntavaalit || exit 1
     echo
     if [ -n "${SKIP_VOTES:-}" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"
     else echo "== 3/3 Extract votes ({{ BACKEND }})"; {{ VOTES }} extract {{ VOTE_BACKEND }} || exit 1; fi

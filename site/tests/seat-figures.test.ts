@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HALL_ROWS, HALL_SECTORS, blockSize, byParty, hallLayout, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
+import { HALL_ROWS, HALL_SECTORS, blockSize, boardOutsiders, byParty, councilLayout, councilSeats, hallLayout, largestParty, loadFigureData, partyColour, placeBlocks, type FigureSeat } from '../src/seat-figures.ts';
+import { councilFigure, largestLegend, municipalityFigure, parliamentFigure, seatLegend } from '../src/render/seat-figures.ts';
+import { PartyBook } from '../src/parties.ts';
+import type { Person, PersonSeat } from '../src/db/index.ts';
 
 const DATA = fileURLToPath(new URL('../data', import.meta.url));
 
@@ -72,4 +75,130 @@ test('seats sort left to right by party, no party last', () => {
   ];
   assert.deepEqual(byParty(seats).map((s) => s.name), ['C', 'B', 'A']);
   assert.equal(partyColour(null), '#d6dadd');
+});
+
+const party = (slug: string) => ({ slug, name_fi: slug, name_sv: null, name_en: null, abbreviation_fi: slug.toUpperCase(), abbreviation_sv: null });
+const seat = (slug: string | null): FigureSeat => ({ name: 'X', slug: null, party: slug ? party(slug) : null, seat: null });
+
+test('the largest party is the one with most seats, a local list being none', () => {
+  assert.equal(largestParty([]), null);
+  const top = largestParty(['kok', 'sdp', 'kok', null].map(seat));
+  assert.equal(top?.party?.slug, 'kok');
+  assert.equal(top?.seats, 2);
+  assert.equal(largestParty([null, null, 'kok'].map(seat))?.party, null);
+});
+
+test('the municipal map holds every municipality, Åland without a page', () => {
+  const { municipalities } = loadFigureData(DATA);
+  assert.ok(municipalities);
+  const slugs = municipalities.regions.map((r) => r.slug).filter((s) => s !== null);
+  assert.equal(new Set(slugs).size, slugs.length);
+  assert.ok(slugs.length >= 290 && slugs.includes('helsinki') && slugs.includes('inari'));
+  // Åland's municipalities are drawn, with no slug and no county.
+  const outside = municipalities.regions.filter((r) => r.slug === null);
+  assert.ok(outside.length > 10 && outside.every((r) => r.county === null));
+});
+
+test('municipalities are coloured by their largest party and link to their pages', () => {
+  const { municipalities: map } = loadFigureData(DATA);
+  assert.ok(map);
+  const councils = new Map([
+    ['tampere', ['kok', 'kok', 'sdp'].map(seat)],
+    ['inari', ['kesk', null].map(seat)],
+  ]);
+  const out = municipalityFigure(map, councils, 'fi', { pages: new Set(['tampere']) }).__html;
+  assert.match(out, /<a href="[^"]*tampere[^"]*" data-region="tampere"><path class="municipality has-page" d="[^"]+" style="fill:#[0-9a-f]{6}"><title>Tampere: [^<]*KOK 2\/3<\/title>/);
+  // Inari has councillors but no page: coloured, not linked.
+  assert.doesNotMatch(out, /data-region="inari"/);
+  assert.match(out, /class="municipality no-data/);
+  assert.match(out, /class="municipality outside/);
+
+  const zoomed = municipalityFigure(map, councils, 'fi', { selected: 'tampere' }).__html;
+  assert.match(zoomed, /class="seat-figure municipalities zoomed"/);
+  assert.match(zoomed, /class="municipality selected has-page"/);
+  // Zoomed on Pirkanmaa: Inari, in Lapland, is out of view.
+  assert.doesNotMatch(zoomed, /Inari/);
+  const legend = largestLegend(councils, 'fi').__html;
+  assert.match(legend, /KOK<\/a> <span class="muted">1</);
+});
+
+test('the ministers sit in a band between the Speaker and the front row', () => {
+  const { seats, r, band } = hallLayout(600, 20);
+  assert.ok(band);
+  assert.equal(band.seats.length, 20);
+  assert.match(band.path, /^M[\d. ]+A[\d. ]+L[\d. ]+A[\d. ]+Z$/);
+  // No band seat overlaps a seat of the hall or another band seat.
+  const all = [...seats, ...band.seats];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    assert.ok(Math.hypot(all[i]!.x - all[j]!.x, all[i]!.y - all[j]!.y) > 2 * r * 1.1, `${i} ${j}`);
+  }
+  assert.equal(hallLayout(600).band, null);
+});
+
+test('a council is a half circle with its board in the front rows', () => {
+  for (const [n, board] of [[13, 7], [59, 13], [85, 15], [27, 0], [1, 1]] as const) {
+    const L = councilLayout(n, board);
+    assert.equal(L.seats.length, n);
+    assert.equal(L.band === null, board === 0);
+    const centre = { x: L.width / 2, y: L.width / 2 };
+    const dist = L.seats.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y));
+    // Every board seat is nearer the centre than every other seat.
+    if (board > 0 && board < n) assert.ok(Math.max(...dist.slice(0, board)) < Math.min(...dist.slice(board)), `${n} ${board}`);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      assert.ok(Math.hypot(L.seats[i]!.x - L.seats[j]!.x, L.seats[i]!.y - L.seats[j]!.y) > 2 * L.r, `${n}: ${i} ${j}`);
+    }
+  }
+});
+
+const seatIn = (org: string, body_kind: string, extra: Partial<PersonSeat> = {}): PersonSeat => ({
+  organisation_slug: org,
+  organisation_kind: 'county',
+  organisation_fi: org,
+  organisation_sv: null,
+  body_fi: body_kind,
+  body_sv: null,
+  body_kind,
+  role: 'member',
+  title: null,
+  constituency_fi: null,
+  constituency_sv: null,
+  party: null,
+  starts_on: null,
+  ends_on: null,
+  source: body_kind === 'council' ? 'election' : 'ballots',
+  ...extra,
+});
+const person = (id: number, partySlug: string, seats: PersonSeat[]) =>
+  ({ id, slug: `p${id}`, display_name: `P${id}`, party: party(partySlug), seats, identifiers: [] }) as unknown as Person;
+
+test('councillors on the board are flagged, board members from outside listed apart', () => {
+  const people = [
+    person(1, 'kok', [seatIn('pirha', 'council'), seatIn('pirha', 'board')]),
+    person(2, 'sdp', [seatIn('pirha', 'council')]),
+    person(3, 'ps', [seatIn('pirha', 'board')]),
+    // A board seat that ended, and a deputy's, are not counted.
+    person(4, 'kesk', [seatIn('pirha', 'council'), seatIn('pirha', 'board', { ends_on: '2025-10-01' })]),
+    person(5, 'vas', [seatIn('pirha', 'council', { role: 'deputy' }), seatIn('pirha', 'board', { role: 'deputy' })]),
+  ];
+  const book = new PartyBook([]);
+  const council = councilSeats(people, book).get('pirha')!;
+  assert.deepEqual(council.map((s) => [s.name, Boolean(s.board)]).sort(), [['P1', true], ['P2', false], ['P4', false]]);
+  assert.deepEqual(boardOutsiders(people, book).get('pirha')!.map((s) => s.name), ['P3']);
+
+  const svg = councilFigure(council, 'fi', 'Aluevaltuusto', { board: 'Aluehallitus' }).__html;
+  assert.equal(svg.match(/class="band-outline"/g)?.length, 1);
+  assert.match(svg, /P1 \(KOK\), aluehallitus</);
+  const legend = seatLegend(council, 'fi', undefined, { label: 'Aluehallitus', note: 'n' }).__html;
+  assert.match(legend, /class="swatch band" style="background:linear-gradient\(to right, #006288 0% 100%\)"><\/span>Aluehallitus <span class="muted">1</);
+});
+
+test('the hall shows the ministers in front and fades their own seats', () => {
+  const { seating } = loadFigureData(DATA);
+  assert.ok(seating);
+  const seats: FigureSeat[] = seating.seats.map((s) => ({ name: s.name, slug: null, party: s.party ? party(s.party.toLowerCase()) : null, seat: s.seat, board: s.minister }));
+  const ministers = seats.filter((s) => s.board && s.seat !== 0).length;
+  const out = parliamentFigure(seats, 'fi').__html;
+  assert.equal(out.match(/fill-opacity="0.5"/g)?.length, ministers);
+  assert.equal(out.match(/<title>Ministerit: /g)?.length, ministers);
+  assert.equal(out.match(/class="band-outline"/g)?.length, 1);
 });

@@ -24,8 +24,11 @@ database past Supabase's free 500 MB (below, and docs/storage.md), so on 1
 December 2026 it was decided to stay on the free plan with a few cities:
 Helsinki, Espoo and Tampere (about a fifth of the voters, an estimated 25 MB
 to the end of 2026 and 15 MB a year) are marked `pilot: true` and collected
-by every run, and their councillors imported (`just people kuntavaalit
---pilot`, which `just pipeline` runs). The others are collected only when
+by every run. The councillors of all 292 municipalities are imported
+whatever is collected (`just people kuntavaalit`, which `just pipeline`
+runs): it is a CSV in the repository, needs no fetching, and gives
+the site's municipal map and every municipality a page with its council.
+The others are collected only when
 `VAHTI_KINDS` names municipalities or they are named on the command line.
 To add a city to the pilot, add it to `PILOT` in
 `scripts/municipal_sources.py` and run the script again.
@@ -41,7 +44,7 @@ In GitHub Actions the repository variable `VAHTI_KINDS` does the same.
 
 | | |
 |---|---|
-| Councillors | `just people kuntavaalit` imports [councillors-2025.csv](councillors-2025.csv) as council seats (`membership` source `election`, `pipeline/kuntavaalit_import.py`): every elected councillor, and the substitutes already in the database, with their party and their uuid from the CSV. `just pipeline` runs it for the pilot, or for every municipality when `VAHTI_KINDS` has `municipality`, after the county import, so councillors who are also county councillors or MPs are one person. A board's reference roster for step 3 includes the council's members, as for the counties. |
+| Councillors | `just people kuntavaalit` imports [councillors-2025.csv](councillors-2025.csv) as council seats (`membership` source `election`, `pipeline/kuntavaalit_import.py`): every elected councillor, and the substitutes already in the database, with their party and their uuid from the CSV. `just pipeline` runs it for every municipality, collected or not (one not in the config gets its organisation and council, marked not collected), after the county import, so councillors who are also county councillors or MPs are one person. A board's reference roster for step 3 includes the council's members, as for the counties. |
 | Dynasty and CloudNC | The existing adapters. Swedish-language sites say "Protokoll" and "Föredragningslista"; the adapters now read those. |
 | Helsinki | `pipeline/adapters/ahjo.py` reads paatokset.hel.fi: the meeting pages, the minutes PDF and every decision page, which lists each vote's names ("Jaa-äänet: 41" and the names after it). The open Ahjo API (OpenAhjo) was shut down in December 2024 and the API behind paatokset.hel.fi needs a key, so this is a document adapter, not an API importer. Its test pages are hand-written: this cloud cannot reach the site, so the first live run (`just smoke run helsinki-valtuusto`) is its real test. |
 | Swedish minutes | Step 2's vote filter and the rules reader know "Omröstningsresultat", "ja-röster / nej-röster / blanka", "röstar ja", "Ja-röster: 7" with the names after it, and roll calls ending in JA, NEJ, BLANK, FRÅNVARANDE. The LLM prompt already reads Finnish and Swedish. Two gym cases (`synthetic-swedish-board-roll-call`, `synthetic-helsinki-two-votes`) cover them. |
