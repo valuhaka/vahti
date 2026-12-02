@@ -8,6 +8,18 @@ export const en: Dictionary = {
     previewAlt:
       "Vahti's front page: How do your representatives vote? Parliament, wellbeing services counties, municipalities, parties and representatives.",
   },
+  seo: {
+    website: 'Vahti collects the votes in Finland’s Parliament, wellbeing services counties and municipalities from their minutes, and who voted how.',
+    level: '{name}: meetings, votes and who voted how, from the minutes.',
+    region: '{name}: council and board meetings, votes, and councillors by party.',
+    person: '{name}: seats and votes from the minutes.',
+    personParty: '{name} ({party}): seats and votes from the minutes.',
+    party: '{name}: representatives and how the party votes in Parliament, the counties and the municipalities.',
+    parties: 'The parties: seats in Parliament and the councils, and how each party votes.',
+    people: 'Every decision-maker in Vahti: MPs and councillors, searchable by name, party and area.',
+    meeting: '{name}: agenda, votes and named ballots.',
+    about: 'What Vahti is, where its data comes from, and how votes are read from the minutes.',
+  },
   nav: {
     menu: 'Menu',
     skipToContent: 'Skip to content',

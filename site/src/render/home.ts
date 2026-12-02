@@ -241,6 +241,7 @@ ${municipalityFigure(map, councils, locale, { pages })}
     locale,
     title,
     body,
+    description: t.seo.level.replace('{name}', title),
     scripts: regions.length > 0 ? ['region-select', 'county-map'] : [],
     section: 'municipality',
     pathFor: (l) => levelPath(l, 'municipality'),
@@ -311,6 +312,7 @@ ${countyFigure(map, councils, locale, { pages })}
     locale,
     title,
     body,
+    description: t.seo.level.replace('{name}', title),
     scripts: regions.length > 0 ? ['county-map'] : [],
     section: 'county',
     pathFor: (l) => levelPath(l, 'county'),
@@ -411,6 +413,7 @@ ${peek(meetings, locale, { title: `${title}: ${t.meetings.heading}` })}
     title,
     body,
     scripts,
+    description: (scope.kind === 'region' ? t.seo.region : t.seo.level).replace('{name}', title),
     section: level ?? undefined,
     pathFor: scope.kind === 'region' ? (l) => regionPath(l, scope.region.slug) : (l) => levelPath(l, scope.level),
   });
