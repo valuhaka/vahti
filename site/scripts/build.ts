@@ -40,6 +40,7 @@ import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.
 import { interestScores } from '../src/interest.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
 import {
+  HSTS,
   RESERVED_SEGMENTS,
   redirectRules,
   aboutFile,
@@ -349,6 +350,12 @@ export async function build(): Promise<void> {
   // The old addresses (/meetings/12/, /party/, /parliament/, /wellbeing-counties/, ...) redirect to the new ones.
   const redirects = redirectRules();
   await write('_redirects', `${redirects.join('\n')}\n`);
+
+  // HSTS: once a browser has had a page over https, it asks for https://havain.org
+  // itself and never tries plain http again. Browsers ignore it on http, so the
+  // first visit's http -> https redirect is Cloudflare's "Always Use HTTPS"
+  // (docs/deploy.md). The Worker sends the same header on its pages.
+  await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
 
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);
