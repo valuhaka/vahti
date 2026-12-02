@@ -1,7 +1,7 @@
-import { getDictionary, type Locale } from '../i18n/index.ts';
+import { LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
 import type { Party } from '../db/index.ts';
 import { html, raw, type SafeHtml } from './html.ts';
-import { layout, levelPath, localePath, partiesPath, peoplePath } from './layout.ts';
+import { absolute, layout, levelPath, localePath, partiesPath, peoplePath } from './layout.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { searchBox } from './search.ts';
 import type { Level } from '../levels.ts';
@@ -130,5 +130,28 @@ ${cards.map(
 `,
 )}</ul>
 </section>`;
-  return layout({ locale, title: t.home.title, body, section: 'home', pathFor: localePath, scripts: ['search'] });
+  return layout({
+    locale,
+    title: t.home.title,
+    body,
+    section: 'home',
+    pathFor: localePath,
+    scripts: ['search'],
+    description: t.seo.website,
+    structuredData: [
+      {
+        '@type': 'WebSite',
+        name: t.site.name,
+        url: absolute(localePath(locale)),
+        inLanguage: LOCALE_TAGS[locale],
+        description: t.seo.website,
+        // The front page's search box starts from ?q= (src/client/search.ts).
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: { '@type': 'EntryPoint', urlTemplate: `${absolute(localePath(locale))}?q={search_term_string}` },
+          'query-input': 'required name=search_term_string',
+        },
+      },
+    ],
+  });
 }

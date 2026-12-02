@@ -224,6 +224,7 @@ ${votesSection(data, locale)}`;
     locale,
     title: name,
     body,
+    description: getDictionary(locale).seo.party.replace('{name}', name),
     scripts: ['table-sort', 'peek', ...(data.votes.length > 0 ? ['person-filter'] : [])],
     breadcrumbs: [
       { href: partiesPath(locale), label: q.indexTitle },
@@ -316,7 +317,7 @@ ${
   html`<section class="seat-figures" aria-labelledby="hall-heading">
 <h2 id="hall-heading">${t.parliamentTitle}</h2>
 ${parliamentFigure(hall, locale, levelPath(locale, 'parliament'))}
-${seatLegend(hall, locale)}
+${seatLegend(hall, locale, undefined, { label: t.ministers, note: t.ministersNote })}
 </section>`
 }
 ${
@@ -355,6 +356,7 @@ ${rows.length === 0 ? html`<p class="muted">${q.indexEmpty}</p>` : partiesTable(
     locale,
     title: q.indexTitle,
     body,
+    description: getDictionary(locale).seo.parties,
     scripts: all.length > 0 ? ['table-sort'] : [],
     pathFor: partiesPath,
   });

@@ -1,12 +1,75 @@
-# Municipal councils: scouting, December 2026
+# Municipal councils
 
-What it would take to add Finland's municipal councils (kunnanvaltuustot)
-and boards (kunnanhallitukset) to Vahti: who sits on them, which meetings
-to collect, and where each municipality publishes its minutes. Nothing here
-is collected or imported yet; every file is made by a script that can be
-run again (`just scout`, or one step: `just scout councillors`).
+Finland's municipal councils (kunnanvaltuustot) and boards
+(kunnanhallitukset) in Vahti: who sits on them, which meetings to collect,
+and where each municipality publishes its minutes. The scouting below (1
+December 2026) made the files in this folder; every one is made by a script
+that can be run again (`just scout`, or one step: `just scout councillors`).
+The pipeline now collects what it found collectable, when asked to.
 
-## In short
+## Collecting them
+
+[pipeline/config/municipalities.yaml](../../pipeline/config/municipalities.yaml)
+has the council and the board of 138 municipalities with 57% of the voters:
+137 on Dynasty or CloudNC (45%) and Helsinki (12%). It is made from
+[sources-draft.yaml](sources-draft.yaml) by `scripts/municipal_sources.py`,
+which leaves out 8 municipalities whose website pointed the scouting at a
+neighbour's or a county's site (Enonkoski and Rantasalmi at Savonlinna's,
+Eura at Säkylä's, Lapinjärvi at Kouvola's, Marttila at Pöytyä's,
+Miehikkälä at Virolahti's, Iitti and Nokia, both on Tweb) and takes the new
+term's council in Kaavi and the Finnish one in Pyhtää.
+
+**A pilot by default, the rest when asked.** Together they would take the
+database past Supabase's free 500 MB (below, and docs/storage.md), so on 1
+December 2026 it was decided to stay on the free plan with a few cities:
+Helsinki, Espoo and Tampere (about a fifth of the voters, an estimated 25 MB
+to the end of 2026 and 15 MB a year) are marked `pilot: true` and collected
+by every run. The councillors of all 292 municipalities are imported
+whatever is collected (`just people kuntavaalit`, which `just pipeline`
+runs): it is a CSV in the repository, needs no fetching, and gives
+the site's municipal map and every municipality a page with its council.
+The others are collected only when
+`VAHTI_KINDS` names municipalities or they are named on the command line.
+To add a city to the pilot, add it to `PILOT` in
+`scripts/municipal_sources.py` and run the script again.
+
+```
+VAHTI_KINDS=parliament,county,municipality just pipeline   # or put it in .env
+just collect municipalities                                 # step 1 only
+just collect new helsinki-valtuusto espoo-valtuusto         # some of them
+just smoke municipalities                                   # live check, nothing stored
+```
+
+In GitHub Actions the repository variable `VAHTI_KINDS` does the same.
+
+| | |
+|---|---|
+| Councillors | `just people kuntavaalit` imports [councillors-2025.csv](councillors-2025.csv) as council seats (`membership` source `election`, `pipeline/kuntavaalit_import.py`): every elected councillor, and the substitutes already in the database, with their party and their uuid from the CSV. `just pipeline` runs it for every municipality, collected or not (one not in the config gets its organisation and council, marked not collected), after the county import, so councillors who are also county councillors or MPs are one person. A board's reference roster for step 3 includes the council's members, as for the counties. |
+| Dynasty and CloudNC | The existing adapters. Swedish-language sites say "Protokoll" and "Föredragningslista"; the adapters now read those. |
+| Helsinki | `pipeline/adapters/ahjo.py` reads paatokset.hel.fi: the meeting pages, the minutes PDF and every decision page, which lists each vote's names ("Jaa-äänet: 41" and the names after it). The open Ahjo API (OpenAhjo) was shut down in December 2024 and the API behind paatokset.hel.fi needs a key, so this is a document adapter, not an API importer. Its test pages are hand-written: this cloud cannot reach the site, so the first live run (`just smoke run helsinki-valtuusto`) is its real test. |
+| Swedish minutes | Step 2's vote filter and the rules reader know "Omröstningsresultat", "ja-röster / nej-röster / blanka", "röstar ja", "Ja-röster: 7" with the names after it, and roll calls ending in JA, NEJ, BLANK, FRÅNVARANDE. The LLM prompt already reads Finnish and Swedish. Two gym cases (`synthetic-swedish-board-roll-call`, `synthetic-helsinki-two-votes`) cover them. |
+
+**Size.** `uv run python scripts/scale_projection.py` estimates 8,800
+meetings and 113,000 agenda items from June 2025 to the end of 2026, about
+660 MB in the database and 400 MB a year after that, on top of the counties
+and Eduskunta (about 200 MB): about 860 MB, past the free plan's 500 MB.
+Supabase Pro (8 GB, $25 a month) holds it for years; until then, the pilot. Check the estimate
+against `just prod db size` after the first municipalities: the board
+numbers are assumptions.
+
+**Not done yet.** The remaining 43%: Tweb (Vantaa, Oulu...), the 33
+Dynasty and CloudNC hosts that refused the cloud, Turku and the other
+own-site archives. Committees. Board members from the scouting's
+[boards-2025.csv](boards-2025.csv) are not imported: the minutes' attendance
+gives them, as for the county boards. Parainen lists two councils
+("Kaupunginvaltuusto", id 66, and "Valtuusto", id 35345); the config takes
+the first, and the smoke test will show whether it has meetings since June
+2025. The site already has a municipalities level; check its pages once
+the first municipalities are in.
+
+## Scouting, December 2026
+
+### In short
 
 - **Councillors are ready.** All 8,586 councillors elected on 13 April 2025
   in the 292 mainland municipalities, and their 7,731 substitutes, with
@@ -31,7 +94,7 @@ run again (`just scout`, or one step: `just scout councillors`).
   importer of its own, which makes 59%. Most of the rest is on Tweb, whose
   hosts refuse cloud addresses and often disallow crawlers.
 
-## Files
+### Files
 
 | File | One row per | Made by |
 |---|---|---|
@@ -47,7 +110,7 @@ run again (`just scout`, or one step: `just scout councillors`).
 Åland's 16 municipalities are not here: they hold their own elections (last
 in October 2023) and are not in the Ministry of Justice's files.
 
-## Councillors and their ids
+### Councillors and their ids
 
 The source is the Ministry of Justice's result service for the municipal
 elections of 13 April 2025 (tulospalvelu.vaalit.fi/KV-2025), the same
@@ -91,7 +154,7 @@ The rest, 14,831 rows, are new uuids. Existing people come from
 havain.org's open data dump (`/data/vahti.sqlite.gz`), so the script needs
 no database.
 
-## Boards (kunnanhallitus)
+### Boards (kunnanhallitus)
 
 A board has 7 to 15 members and a personal deputy for each, elected by the
 council for two years at a time (the first half of this term runs to
@@ -118,7 +181,7 @@ whose deputy, and `just people update` already turns ballots and attendance
 into seats. Once boards are collected, their membership follows from the
 meetings, with the election file supplying each person's party.
 
-## What to gather: meeting types
+### What to gather: meeting types
 
 As for the counties (aluevaltuusto and aluehallitus), two kinds of meeting:
 
@@ -141,7 +204,7 @@ Collecting boards as well as councils roughly triples the municipal meeting
 count assumed in [docs/storage.md](../storage.md) (10 council meetings a
 year): about 10 + 30 meetings a year per municipality.
 
-## Where each municipality publishes
+### Where each municipality publishes
 
 `just scout sources` finds each municipality's website (`<name>.fi`, a few
 by hand), reads the front page and up to eight pages about decision-making,
@@ -183,16 +246,11 @@ Jyväskylä (CloudNC), Vantaa (Tweb, no robots.txt), Oulu (Tweb, disallowed),
 Turku (its own archive), Kuopio, Lahti, Kouvola, Joensuu and Salo (Dynasty),
 Pori and Rovaniemi (CloudNC, not reached from here).
 
-## Suggested next steps
+### Suggested next steps
 
-1. Import the councillors into the database (`membership` rows with source
-   `election` for each municipality's council, as `pipeline/elections.py`
-   does for the counties), so the vote extractor has every name.
-2. Pick a pilot from `sources-draft.yaml`, for example the 20 largest
-   municipalities that are collectable now, copy their rows into
-   `pipeline/config/sources.yaml`, and check the size estimate in
-   docs/storage.md against real meetings before going wider.
-3. Run `just scout sources --recheck` from a Finnish network for the 101
+1. ~~Import the councillors~~ and ~~collect the collectable ones~~: done,
+   above.
+2. Run `just scout sources --recheck` from a Finnish network for the 101
    hosts that refused the cloud, and save real Tweb pages into
    `tests/fixtures/tweb/` (the same open item as the county Tweb sites).
-4. Write a Helsinki importer for the Ahjo open API.
+3. ~~Write a Helsinki importer~~: done, as a document adapter (above).

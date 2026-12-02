@@ -216,6 +216,7 @@ ${data.dumps && dataSection(data.dumps, locale)}
     locale,
     title: a.title,
     body,
+    description: getDictionary(locale).seo.about,
     scripts: data.counties ? ['table-sort'] : [],
     pathFor: aboutPath,
   });

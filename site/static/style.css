@@ -444,7 +444,8 @@ main:has(> .home-head) {
 }
 
 input[type='search'],
-select {
+select,
+.combo-input {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--control-border);
@@ -459,13 +460,15 @@ input[type='search']::placeholder {
 }
 
 input[type='search']:focus-visible,
-select:focus-visible {
+select:focus-visible,
+.combo-input:focus-visible {
   outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);
 }
 
-select {
+select,
+.combo-input {
   appearance: none;
   width: 100%;
   padding-right: 36px;
@@ -1671,7 +1674,8 @@ main > .hero {
   min-width: 0;
 }
 
-.vote-filters select {
+.vote-filters select,
+.vote-filters .combo {
   width: auto;
   max-width: 100%;
   flex: 0 1 auto;
@@ -1714,7 +1718,8 @@ main:has(> .home-head .search-results:not([hidden])) {
   font-size: 20px;
 }
 
-.search-form select {
+.search-form select,
+.search-form .combo {
   flex: 0 0 auto;
   width: auto;
 }
@@ -1741,7 +1746,8 @@ main:has(> .home-head .search-results:not([hidden])) {
     flex-wrap: wrap;
   }
 
-  .search-form select {
+  .search-form select,
+  .search-form .combo {
     flex: 1 1 100%;
   }
 }
@@ -2267,6 +2273,31 @@ h2 .count {
   .county-map-head { grid-template-columns: minmax(0, 1fr); }
   .county-map-head .seat-figure.counties svg { width: 100%; height: auto; margin: 0 auto; }
 }
+/* --- Kunnat: every municipality coloured by its council's largest party --- */
+.seat-figure .municipality { stroke: var(--page); stroke-width: 0.25; }
+.seat-figure.zoomed .municipality { stroke-width: 0.5; }
+/* As on the county map: a municipality with no councillors yet is left white, its border drawn. */
+.seat-figure .municipality.no-data { fill: none; stroke: var(--rule-strong); stroke-width: 0.4; }
+.seat-figure .municipality.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 1 1; }
+.seat-figure .municipality.context { opacity: 0.35; }
+.seat-figure .municipality.selected { stroke: var(--text); stroke-width: 1.6; }
+.seat-figure a:hover .municipality,
+.seat-figure a:focus .municipality,
+.seat-figure a.hover .municipality { stroke: var(--text); stroke-width: 1; opacity: 1; }
+.seat-figure.zoomed a:hover .municipality,
+.seat-figure.zoomed a:focus .municipality { stroke-width: 1.6; }
+.county-map-head .seat-figure.municipalities svg {
+  width: auto;
+  max-width: 100%;
+  height: min(calc(100vh - 140px), 820px);
+  margin: 0 0 0 auto;
+}
+.municipality-map-head .region-select { margin-bottom: 8px; }
+.municipality-map-head .seat-legend { margin-bottom: 12px; }
+.small { font-size: 0.85rem; }
+@media (max-width: 720px) {
+  .county-map-head .seat-figure.municipalities svg { width: 100%; height: auto; margin: 0 auto; }
+}
 /* Eduskunta's page: the hall beside the heading, the colour key under it. */
 .parliament-head { align-items: flex-start; }
 .parliament-head .hall-figure { flex: 0 1 420px; min-width: 260px; }
@@ -2281,6 +2312,10 @@ h2 .count {
 .county-overview h2 { margin-top: 0; }
 .seat-figure.council-seats svg { max-width: 420px; }
 .seat-figure.council-seats .seat { stroke: none; }
+/* The front band (ministers, the board): one bold line around the band, not around each seat. */
+.seat-figure .band-outline { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.seat-legend .swatch.band { border-radius: 2px; box-shadow: 0 0 0 2px var(--text); width: 0.9em; height: 0.9em; margin: 0 2px; }
+.board-also { margin: 8px 0 0; }
 .seat-figure.council-seats a:hover .seat,
 .seat-figure.council-seats a:focus .seat { stroke: var(--text); stroke-width: 2; }
 @media (max-width: 640px) {
@@ -2343,3 +2378,36 @@ h2 .count {
     padding-left: 20px;
   }
 }
+
+/* --- Drop-downs you can type into (src/client/combo-select.ts) --- */
+.combo { position: relative; width: 100%; }
+.combo .combo-native { display: none; }
+.vote-filters .combo .combo-input,
+.search-form .combo .combo-input { width: auto; max-width: 100%; }
+.combo.open .combo-input { border-color: var(--focus); }
+.combo-input { cursor: text; text-overflow: ellipsis; }
+.combo-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 2px);
+  left: 0;
+  min-width: 100%;
+  max-width: min(420px, 90vw);
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--page);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.combo-list[hidden] { display: none; }
+.combo-list li { padding: 6px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-list li[hidden] { display: none; }
+.combo-list li[aria-selected='true'] { font-weight: 600; }
+.combo-list li.active { background: var(--link); color: var(--page); }
+.combo-list .combo-group { cursor: default; color: var(--muted); font-size: 0.85em; padding-top: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.combo-list .combo-empty { cursor: default; color: var(--muted); }

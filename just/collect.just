@@ -23,3 +23,7 @@ history *args: _contact
 # Every wellbeing-county council that has an adapter
 counties *args: _contact
     {{ BACKFILL }} --kind county "$@"
+
+# Every municipal council and board (pipeline/config/municipalities.yaml)
+municipalities *args: _contact
+    {{ BACKFILL }} --kind municipality "$@"

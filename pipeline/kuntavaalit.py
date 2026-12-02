@@ -1,7 +1,8 @@
 """Municipal councillors and their parties from the 2025 municipal election.
 
 A scouting step for the municipal councils (docs/municipalities/): nothing
-here writes to the database yet. It reads the Ministry of Justice's result
+here writes to the database (pipeline/kuntavaalit_import.py imports the CSV
+it writes). It reads the Ministry of Justice's result
 files for the municipal elections of 13 April 2025 (kuntavaalit, held on the
 same day as the county elections) from
 https://tulospalvelu.vaalit.fi/KV-2025/fi/ladattavat_tiedostot.html and
