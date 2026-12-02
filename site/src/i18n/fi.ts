@@ -137,6 +137,7 @@ export const fi = {
     data: 'Kaikki sivuston tiedot voi ladata kerralla: äänestykset, jokaisen edustajan ääni, kokoukset, asiakohdat tekstineen ja edustajat. Tiedostot luodaan uudelleen aina, kun sivusto päivittyy.',
     dataFormats: 'CSV-tiedostot ovat UTF-8-muotoisia ja gzip-pakattuja; SQLite-tiedostossa ovat kaikki taulut yhdessä. Sarakkeiden kuvaukset ovat tiedostossa {index}.',
     dataRows: 'riviä',
+    dataLicense: 'Aineisto julkaistaan {license} -lisenssillä: sitä saa käyttää vapaasti, kun lähteeksi mainitaan Vahti (havain.org).',
   },
   parliament: {
     intro:
