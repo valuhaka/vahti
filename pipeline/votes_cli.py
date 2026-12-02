@@ -11,12 +11,12 @@ that may reach the network (through the agent CLI's own login).
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 
 from . import db as dbmod
 from . import extract_votes, filter_votes
+from .console import setup_logging
 from .explain import explain
 from .llm_backends import BACKENDS, make_backend
 from .raw_store import Index
@@ -156,10 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ls.add_argument("--limit", type=int)
 
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(levelname)s %(name)s: %(message)s",
-    )
+    setup_logging(args.verbose)
     if args.cmd == "check":
         return _check(args)
     if not dbmod.exists(args.data_dir):

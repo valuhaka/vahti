@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass, field
 
 from . import item_text, text_store
+from .console import Progress
 from .db import Connection
 
 _PHRASES = re.compile(
@@ -116,25 +117,27 @@ def run(db: Connection) -> FilterStats:
         # Items imported from structured data already have their votes.
         " WHERE ai.source != 'api'"
     ).fetchall()
-    for item in items:
-        terms = vote_terms(item_text.of(item))
-        att_ids = []
-        for att in _attachments(db, item["meeting_id"], item["section_no"]):
-            found = vote_terms(att["text"] or "")
-            if found:
-                att_ids.append(att["id"])
-                terms += [t for t in found if t not in terms]
-        for att_id in att_ids:
-            text_store.share(db, att_id)  # for step 3 on a machine without the raw files
-        candidate = 1 if terms else 0
-        db.execute(
-            "UPDATE agenda_item SET vote_candidate = ?, vote_terms = ?, vote_attachment_ids = ?"
-            " WHERE id = ?",
-            (candidate, json.dumps(terms, ensure_ascii=False), json.dumps(att_ids), item["id"]),
-        )
-        stats.items += 1
-        stats.candidates += candidate
-        if candidate:
-            stats.by_meeting[item["held_on"]] = stats.by_meeting.get(item["held_on"], 0) + 1
+    with Progress("filter", len(items), "agenda items") as progress:
+        for item in items:
+            terms = vote_terms(item_text.of(item))
+            att_ids = []
+            for att in _attachments(db, item["meeting_id"], item["section_no"]):
+                found = vote_terms(att["text"] or "")
+                if found:
+                    att_ids.append(att["id"])
+                    terms += [t for t in found if t not in terms]
+            for att_id in att_ids:
+                text_store.share(db, att_id)  # for step 3 on a machine without the raw files
+            candidate = 1 if terms else 0
+            db.execute(
+                "UPDATE agenda_item SET vote_candidate = ?, vote_terms = ?, vote_attachment_ids = ?"
+                " WHERE id = ?",
+                (candidate, json.dumps(terms, ensure_ascii=False), json.dumps(att_ids), item["id"]),
+            )
+            stats.items += 1
+            stats.candidates += candidate
+            if candidate:
+                stats.by_meeting[item["held_on"]] = stats.by_meeting.get(item["held_on"], 0) + 1
+            progress.step()
     db.commit()
     return stats

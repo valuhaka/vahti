@@ -249,13 +249,18 @@ class EduskuntaImporter:
         each with a different page size so that the page boundaries move, add
         the rows the earlier ones missed. Stops when ``expected`` rows (the
         vote's ``AanestysTulosYhteensa``) are held, when ``expected`` is
-        unknown after one pass, or after ``MEMBER_PASSES`` passes; ``check``
-        then flags a vote that is still short.
+        unknown after one pass, after two passes in a row add no row, or
+        after ``MEMBER_PASSES`` passes; ``check`` then flags a vote that is
+        still short. Some votes are short in the open data itself (vote
+        49119, December 2026: 199 members stated, 198 rows under every page
+        size, one absent member missing), so paging longer would not help.
         """
         p = self.per_page
         sizes = list(dict.fromkeys(max(1, n) for n in (p, p - 1, p // 2, p - 3, p // 3, p - 7)))
         seen: dict[str, dict] = {}
+        stalled = 0  # passes in a row that added no row
         for attempt in range(MEMBER_PASSES):
+            before = len(seen)
             per_page = sizes[attempt % len(sizes)]
             for row in self.table_rows(
                 source, "SaliDBAanestysEdustaja", "AanestysId", aanestys_id, per_page=per_page
@@ -264,14 +269,18 @@ class EduskuntaImporter:
                 seen.setdefault(key or f"row{len(seen)}", row)
             if expected is None or len(seen) >= expected:
                 break
-            log.info(
+            stalled = stalled + 1 if attempt and len(seen) == before else 0
+            if stalled >= 2:
+                break
+            log.debug(
                 "Vote %s: %d of %d member rows after pass %d, paging again",
                 aanestys_id, len(seen), expected, attempt + 1,
             )  # fmt: skip
-        else:
+        if expected is not None and len(seen) < expected:
             log.warning(
-                "Vote %s: only %d of %d member rows after %d passes",
-                aanestys_id, len(seen), expected, MEMBER_PASSES,
+                "Vote %s: the open data has %d member rows for %d members (%d passes);"
+                " stored marked for review",
+                aanestys_id, len(seen), expected, attempt + 1,
             )  # fmt: skip
         return sorted(seen.values(), key=lambda r: _int(r.get("EdustajaId")) or 0)
 

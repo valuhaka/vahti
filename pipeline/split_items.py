@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass
 
 from . import item_text, text_store
+from .console import Progress
 from .db import Connection, Row
 
 # A § heading at the start of a line: "§ 104 Title", "§104", "104 § Title".
@@ -270,7 +271,10 @@ def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
 
 def run(db: Connection) -> SplitStats:
     stats = SplitStats()
-    for (meeting_id,) in db.execute("SELECT id FROM meeting ORDER BY held_on, id").fetchall():
-        split_meeting(db, meeting_id, stats)
+    meetings = db.execute("SELECT id FROM meeting ORDER BY held_on, id").fetchall()
+    with Progress("split", len(meetings), "meetings") as progress:
+        for (meeting_id,) in meetings:
+            split_meeting(db, meeting_id, stats)
+            progress.step()
     db.commit()
     return stats

@@ -6,12 +6,12 @@ Works only on files already in the raw store, so it needs no network.
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 
 from . import db as dbmod
 from . import extract_text, filter_votes, split_items
+from .console import setup_logging
 from .raw_store import Index
 
 
@@ -83,10 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     p_c.add_argument("--limit", type=int)
 
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(levelname)s %(name)s: %(message)s",
-    )
+    setup_logging(args.verbose)
     if not dbmod.exists(args.data_dir):
         print(f"No index at {dbmod.describe(args.data_dir)}. Run `just pipeline` first.",
               file=sys.stderr)  # fmt: skip
