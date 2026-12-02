@@ -8,16 +8,7 @@
  * in step as the filters change. Without JavaScript the form stays hidden
  * and the whole list is shown.
  */
-
-/** Lowercase ASCII words, the same as foldName on the server. */
-function fold(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
+import { fold } from './fold.ts';
 
 const form = document.querySelector<HTMLFormElement>('form[data-people-filter]');
 const rows = [...document.querySelectorAll<HTMLTableRowElement>('table.people-table tbody tr')];

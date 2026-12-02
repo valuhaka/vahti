@@ -399,8 +399,10 @@ describe('levels', () => {
     assert.match(page, /<title>Hyvinvointialueet · Vahti<\/title>/);
     assert.match(page, /<a href="\/hyvinvointialueet\/" aria-current="page">Hyvinvointialueet<\/a>/);
     assert.match(page, /<option value="\/hyvinvointialueet\/" selected>Kaikki hyvinvointialueet<\/option>/);
-    assert.match(page, /<option value="\/luvn\/">Länsi-Uudenmaan hyvinvointialue<\/option>/);
+    assert.match(page, /<option value="\/luvn\/" data-aliases="Västra Nylands välfärdsområde">Länsi-Uudenmaan hyvinvointialue<\/option>/);
     assert.doesNotMatch(page, /<option value="\/eduskunta\/"/);
+    // Its drop-down can be typed into.
+    assert.match(page, /<script type="module" src="\/assets\/combo-select.js"><\/script>\n<\/head>/);
     assert.doesNotMatch(page, /<optgroup/);
     assert.match(page, /<dt>Kokoukset<\/dt><dd>2<\/dd>/);
     assert.match(page, /href="\/kokoukset\/9\/"/);
@@ -450,7 +452,7 @@ describe('levels', () => {
     const page = renderHome('sv', data, { kind: 'region', region: luvn });
     assert.match(page, /<a href="\/sv\/hyvinvointialueet\/" aria-current="page">Välfärdsområden<\/a>/);
     assert.match(page, /<option value="\/sv\/hyvinvointialueet\/">Alla välfärdsområden<\/option>/);
-    assert.match(page, /<option value="\/sv\/luvn\/" selected>Västra Nylands välfärdsområde<\/option>/);
+    assert.match(page, /<option value="\/sv\/luvn\/" data-aliases="Länsi-Uudenmaan hyvinvointialue" selected>Västra Nylands välfärdsområde<\/option>/);
     assert.doesNotMatch(page, /<option value="\/sv\/eduskunta\/"/);
   });
 
@@ -486,7 +488,7 @@ describe('levels', () => {
     assert.equal(renderVoteRest('fi', counties, { kind: 'level', level: 'county' }), null);
 
     const region = renderHome('fi', counties, { kind: 'region', region: luvn });
-    assert.match(region, /<option value="\/luvn\/" selected>/);
+    assert.match(region, /<option value="\/luvn\/"[^>]* selected>/);
     assert.match(region, /<path class="county selected has-page"/);
     assert.match(region, /<h2 id="council-heading">Aluevaltuusto <span class="muted count">1<\/span><\/h2>/);
     assert.match(region, /<a href="\/edustajat\/aino-esimerkki\/"><rect class="seat"/);
@@ -704,8 +706,8 @@ describe('representative page', () => {
     assert.match(page, /<tr data-search="pekka hakkinen[^"]*" data-party="" data-areas="pirha" data-districts="" data-current="0">/);
     assert.match(page, /<span class="muted">Entinen<\/span>/);
     assert.match(page, /<option value="kok">Kansallinen Kokoomus \(KOK\)<\/option>/);
-    assert.match(page, /<optgroup label="Eduskunta">\n<option value="eduskunta">Eduskunta<\/option>/);
-    assert.match(page, /<optgroup label="Hyvinvointialueet">\n<option value="pirha">Pirkanmaan hyvinvointialue<\/option>/);
+    assert.match(page, /<optgroup label="Eduskunta">\n<option value="eduskunta"[^>]*>Eduskunta<\/option>/);
+    assert.match(page, /<optgroup label="Hyvinvointialueet">\n<option value="pirha"[^>]*>Pirkanmaan hyvinvointialue<\/option>/);
     assert.match(page, /<option value="pirkanmaan vaalipiiri">Pirkanmaan vaalipiiri<\/option>/);
     assert.match(page, /people-filter\.js/);
     assert.match(page, /table-sort\.js/);

@@ -1,3 +1,4 @@
+import { otherNames } from '../aliases.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import type { MeetingSummary, Overview, Region, VoteSummary } from '../db/index.ts';
 import { html, raw, type SafeHtml } from './html.ts';
@@ -66,6 +67,8 @@ function scopeLevel(scope: Scope): Level | null {
 interface Choice {
   href: string;
   label: string;
+  /** Other names to match in the drop-down's search (src/aliases.ts). */
+  aliases?: string[];
   selected: boolean;
 }
 
@@ -84,18 +87,22 @@ function regionSelect(
 ): SafeHtml {
   const t = getDictionary(locale);
   const inLevel = regions.filter((r) => levelOf(r.kind) === level);
-  const choices: Choice[] = inLevel.map((r) => ({
-    href: regionPath(locale, r.slug),
-    label: localisedName(r, locale),
-    selected: current === r.slug || (current === null && inLevel.length === 1),
-  }));
+  const choices: Choice[] = inLevel.map((r) => {
+    const label = localisedName(r, locale);
+    return {
+      href: regionPath(locale, r.slug),
+      label,
+      aliases: otherNames(r, label),
+      selected: current === r.slug || (current === null && inLevel.length === 1),
+    };
+  });
   if (inLevel.length > 1) {
     choices.unshift({ href: levelPath(locale, level), label: allLabel, selected: current === null });
   }
   // No visible label: the first option says what to choose (e.g. "Valitse hyvinvointialue").
   return html`<div class="region-select">
 <select id="region" data-region-select aria-label="${t.region.label}" title="${t.region.label}">
-${choices.map((c) => html`<option value="${c.href}"${c.selected ? raw(' selected') : ''}>${c.label}</option>\n`)}</select>
+${choices.map((c) => html`<option value="${c.href}"${c.aliases?.length ? html` data-aliases="${c.aliases.join('|')}"` : ''}${c.selected ? raw(' selected') : ''}>${c.label}</option>\n`)}</select>
 <noscript><ul class="region-links">${choices.map((c) => html`<li><a href="${c.href}">${c.label}</a></li>`)}</ul></noscript>
 </div>`;
 }

@@ -1,3 +1,5 @@
+import { otherNames } from '../aliases.ts';
+import { fold } from '../client/fold.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
@@ -13,15 +15,10 @@ export interface PersonData {
 
 /**
  * Lowercase ASCII words, as pipeline/people.py `fold` and the browser's
- * search do, so "hakkinen" finds "Häkkinen".
+ * search do, so "hakkinen" finds "Häkkinen" (src/client/fold.ts).
  */
 export function foldName(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+  return fold(text);
 }
 
 function choiceLabel(choice: Choice | 'tie', locale: Locale): string {
@@ -417,13 +414,17 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   const p = getDictionary(locale).person;
 
   const parties = new Map<string, Party>();
-  const areas = new Map<string, { name: string; kind: string }>();
+  const areas = new Map<string, { name: string; kind: string; aliases: string[] }>();
   const districts = new Map<string, string>();
   for (const person of people) {
     const party = personParty(person);
     if (party) parties.set(party.slug, party);
     for (const s of person.seats) {
-      if (s.organisation_kind !== 'government') areas.set(areaOf(s), { name: organisationName(s, locale), kind: s.organisation_kind });
+      if (s.organisation_kind !== 'government') {
+        const name = organisationName(s, locale);
+        const aliases = otherNames({ slug: s.organisation_slug, name_fi: s.organisation_fi, name_sv: s.organisation_sv }, name);
+        areas.set(areaOf(s), { name, kind: s.organisation_kind, aliases });
+      }
       const d = constituency(s, locale);
       if (d) districts.set(foldName(s.constituency_fi ?? d), d);
     }
@@ -475,7 +476,7 @@ ${byName(parties, (party) => partyName(party, locale)).map(
 <option value="">${p.allAreas}</option>
 ${areaGroups.map(
   (g) => html`<optgroup label="${g.label}">
-${g.options.map(([value, a]) => html`<option value="${value}">${a.name}</option>\n`)}</optgroup>
+${g.options.map(([value, a]) => html`<option value="${value}"${a.aliases.length > 0 && html` data-aliases="${a.aliases.join('|')}"`}>${a.name}</option>\n`)}</optgroup>
 `,
 )}</select>
 ${
