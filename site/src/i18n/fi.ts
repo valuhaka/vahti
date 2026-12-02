@@ -11,6 +11,18 @@ export const fi = {
     /** Alt text of the link preview image (static/og/), a screenshot of the front page. */
     previewAlt: 'Vahdin etusivu: Miten päättäjäsi äänestävät? Eduskunta, hyvinvointialueet, kunnat, puolueet ja edustajat.',
   },
+  seo: {
+    website: 'Vahti kokoaa eduskunnan, hyvinvointialueiden ja kuntien pöytäkirjoista äänestykset ja sen, kuka äänesti mitä.',
+    level: '{name}: kokoukset, äänestykset ja kuka äänesti mitä, pöytäkirjoista koottuna.',
+    region: '{name}: valtuuston ja hallituksen kokoukset, äänestykset ja valtuutetut puolueittain.',
+    person: '{name}: paikat ja äänestykset pöytäkirjoista.',
+    personParty: '{name} ({party}): paikat ja äänestykset pöytäkirjoista.',
+    party: '{name}: edustajat ja miten puolue äänestää eduskunnassa, hyvinvointialueilla ja kunnissa.',
+    parties: 'Puolueet: paikat eduskunnassa ja valtuustoissa sekä miten kukin puolue äänestää.',
+    people: 'Kaikki Vahdin päättäjät: kansanedustajat ja valtuutetut, haettavissa nimen, puolueen ja alueen mukaan.',
+    meeting: '{name}: asialista, äänestykset ja nimetyt äänet.',
+    about: 'Mikä Vahti on, mistä sen tiedot tulevat ja miten äänestykset luetaan pöytäkirjoista.',
+  },
   nav: {
     menu: 'Valikko',
     skipToContent: 'Siirry sisältöön',

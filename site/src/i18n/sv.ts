@@ -7,6 +7,18 @@ export const sv: Dictionary = {
     tagline: 'Hur beslutsfattarna röstar i riksdagen, välfärdsområdena och kommunerna',
     previewAlt: 'Vahtis startsida: Hur röstar dina beslutsfattare? Riksdagen, välfärdsområden, kommuner, partier och ledamöter.',
   },
+  seo: {
+    website: 'Vahti samlar omröstningarna i riksdagen, välfärdsområdena och kommunerna ur protokollen, och vem som röstade hur.',
+    level: '{name}: sammanträden, omröstningar och vem som röstade hur, ur protokollen.',
+    region: '{name}: fullmäktiges och styrelsens sammanträden, omröstningar och ledamöter per parti.',
+    person: '{name}: uppdrag och omröstningar ur protokollen.',
+    personParty: '{name} ({party}): uppdrag och omröstningar ur protokollen.',
+    party: '{name}: ledamöter och hur partiet röstar i riksdagen, välfärdsområdena och kommunerna.',
+    parties: 'Partierna: platser i riksdagen och fullmäktige, och hur varje parti röstar.',
+    people: 'Alla beslutsfattare i Vahti: riksdagsledamöter och fullmäktigeledamöter, sökbara på namn, parti och område.',
+    meeting: '{name}: föredragningslista, omröstningar och röster med namn.',
+    about: 'Vad Vahti är, varifrån uppgifterna kommer och hur omröstningarna läses ur protokollen.',
+  },
   nav: {
     menu: 'Meny',
     skipToContent: 'Hoppa till innehållet',

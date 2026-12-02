@@ -5,7 +5,7 @@ import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { peek } from './card-table.ts';
-import { layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
+import { absolute, layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
 import { formerParties } from '../parties.ts';
 
 export interface PersonData {
@@ -385,10 +385,26 @@ ${partiesSection(person, locale)}
 ${identitySection(person, locale)}
 </details>`;
 
+  const shownParty = personParty(person);
+  const seo = getDictionary(locale).seo;
   return layout({
     locale,
     title: person.display_name,
     body,
+    description: (shownParty ? seo.personParty.replace('{party}', partyName(shownParty, locale)) : seo.person).replace('{name}', person.display_name),
+    structuredData: [
+      {
+        '@type': 'Person',
+        name: person.display_name,
+        url: absolute(personPath(locale, person.slug)),
+        ...(person.given_names ? { givenName: person.given_names } : {}),
+        familyName: person.family_name,
+        ...(shownParty ? { affiliation: { '@type': 'Organization', name: partyName(shownParty, locale) } } : {}),
+        ...(person.links.some((l) => ['official', 'website', 'wikipedia'].includes(l.kind))
+          ? { sameAs: person.links.filter((l) => ['official', 'website', 'wikipedia'].includes(l.kind)).map((l) => l.url) }
+          : {}),
+      },
+    ],
     scripts: ['person-filter', ...(ballots.length > 0 ? ['table-sort', 'peek'] : [])],
     breadcrumbs: [
       { href: peoplePath(locale), label: p.indexTitle },
@@ -510,6 +526,7 @@ ${people.map(row)}</tbody>
     locale,
     title: p.indexTitle,
     body,
+    description: getDictionary(locale).seo.people,
     scripts: people.length > 0 ? ['people-filter', 'table-sort', 'peek'] : [],
     pathFor: peoplePath,
   });

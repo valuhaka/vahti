@@ -47,6 +47,15 @@ shared on WhatsApp, LinkedIn, X and the like show a preview. The image is a
 over about 300 KB). Make them again after the front page changes, with
 Playwright installed: `NODE_PATH=$(npm root -g) node scripts/og-images.cjs`.
 
+For search engines, kept plain: each page has its own title and meta
+description (the `seo` strings in `src/i18n/`), a canonical URL, hreflang
+links to its Finnish, Swedish and English versions (Finnish as
+`x-default`), and schema.org JSON-LD where it says something true and
+useful (the site and its search box on the front page, a person on their
+page, breadcrumbs). The build writes `robots.txt` and a sitemap index at
+`/sitemap.xml` listing every page in each language (`src/sitemap.ts`). The
+404 page is `noindex`.
+
 With no database the pages still build and say that no results are
 available.
 
