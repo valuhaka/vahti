@@ -122,28 +122,10 @@ test('municipalities are coloured by their largest party and link to their pages
   assert.match(legend, /KOK<\/a> <span class="muted">1</);
 });
 
-test('the ministers sit in a band between the Speaker and the front row', () => {
-  const { seats, r, band } = hallLayout(600, 20);
-  assert.ok(band);
-  assert.equal(band.seats.length, 20);
-  assert.match(band.path, /^M[\d. ]+A[\d. ]+L[\d. ]+A[\d. ]+Z$/);
-  // No band seat overlaps a seat of the hall or another band seat.
-  const all = [...seats, ...band.seats];
-  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-    assert.ok(Math.hypot(all[i]!.x - all[j]!.x, all[i]!.y - all[j]!.y) > 2 * r * 1.1, `${i} ${j}`);
-  }
-  assert.equal(hallLayout(600).band, null);
-});
-
-test('a council is a half circle with its board in the front rows', () => {
-  for (const [n, board] of [[13, 7], [59, 13], [85, 15], [27, 0], [1, 1]] as const) {
-    const L = councilLayout(n, board);
+test('a council is a half circle, its seats apart', () => {
+  for (const n of [1, 13, 27, 59, 85]) {
+    const L = councilLayout(n);
     assert.equal(L.seats.length, n);
-    assert.equal(L.band === null, board === 0);
-    const centre = { x: L.width / 2, y: L.width / 2 };
-    const dist = L.seats.map((p) => Math.hypot(p.x - centre.x, p.y - centre.y));
-    // Every board seat is nearer the centre than every other seat.
-    if (board > 0 && board < n) assert.ok(Math.max(...dist.slice(0, board)) < Math.min(...dist.slice(board)), `${n} ${board}`);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       assert.ok(Math.hypot(L.seats[i]!.x - L.seats[j]!.x, L.seats[i]!.y - L.seats[j]!.y) > 2 * L.r, `${n}: ${i} ${j}`);
     }
@@ -186,19 +168,22 @@ test('councillors on the board are flagged, board members from outside listed ap
   assert.deepEqual(boardOutsiders(people, book).get('pirha')!.map((s) => s.name), ['P3']);
 
   const svg = councilFigure(council, 'fi', 'Aluevaltuusto', { board: 'Aluehallitus' }).__html;
-  assert.equal(svg.match(/class="band-outline"/g)?.length, 1);
-  assert.match(svg, /P1 \(KOK\), aluehallitus</);
+  // The board member stays in their party's place, outlined.
+  assert.equal(svg.match(/class="seat board"/g)?.length, 1);
+  assert.equal(svg.match(/class="seat"/g)?.length, 2);
+  assert.match(svg, /<circle class="seat board"[^>]*><title>P1 \(KOK\), aluehallitus</);
   const legend = seatLegend(council, 'fi', undefined, { label: 'Aluehallitus', note: 'n' }).__html;
-  assert.match(legend, /class="swatch band" style="background:linear-gradient\(to right, #006288 0% 100%\)"><\/span>Aluehallitus <span class="muted">1</);
+  assert.match(legend, /class="swatch board" style="background:linear-gradient\(to right, #006288 0% 100%\)"><\/span>Aluehallitus <span class="muted">1</);
 });
 
-test('the hall shows the ministers in front and fades their own seats', () => {
+test('the hall outlines the ministers in their own seats', () => {
   const { seating } = loadFigureData(DATA);
   assert.ok(seating);
   const seats: FigureSeat[] = seating.seats.map((s) => ({ name: s.name, slug: null, party: s.party ? party(s.party.toLowerCase()) : null, seat: s.seat, board: s.minister }));
   const ministers = seats.filter((s) => s.board && s.seat !== 0).length;
   const out = parliamentFigure(seats, 'fi').__html;
-  assert.equal(out.match(/fill-opacity="0.5"/g)?.length, ministers);
-  assert.equal(out.match(/<title>Ministerit: /g)?.length, ministers);
-  assert.equal(out.match(/class="band-outline"/g)?.length, 1);
+  assert.ok(ministers > 10);
+  assert.equal(out.match(/class="seat board"/g)?.length, ministers);
+  assert.equal(out.match(/<circle /g)?.length, 200);
+  assert.equal(out.match(/, ministeri<\/title>/g)?.length, ministers);
 });
