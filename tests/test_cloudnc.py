@@ -1,4 +1,6 @@
 import datetime as dt
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,7 +10,14 @@ import pytest
 from pipeline.adapters import CloudNCAdapter
 from pipeline.adapters.cloudnc import parse_body_page
 from pipeline.backfill import backfill_source, load_sources
-from pipeline.http import MissingDocument, PoliteClient, Robots, RobotsDisallowed
+from pipeline.http import (
+    MissingDocument,
+    Pacer,
+    PoliteClient,
+    Robots,
+    RobotsDisallowed,
+    cloud_of,
+)
 from pipeline.raw_store import Index, LocalRawStore, guess_ext
 from pipeline.status import missing_report, summary
 
@@ -264,6 +273,41 @@ def test_rate_limit_one_request_per_second(source):
     assert clock.sleeps == [1.0, 1.0]
 
 
+def test_pacer_spaces_hosts_and_shared_clouds():
+    clock = FakeClock()
+    pacer = Pacer(sleep=clock.sleep, clock=clock.clock, clouds={"cloudnc.fi": 4.0})
+    # Two hosts on one shared cloud: each its own second, together 4 a second.
+    for _ in range(2):
+        pacer.wait("pirha.cloudnc.fi")
+        pacer.wait("keuh.cloudnc.fi")
+    assert clock.sleeps == [0.25, 0.75, 0.25]
+    # A site of its own waits only for itself.
+    clock.sleeps.clear()
+    pacer.wait("dynastyjulkaisu.pohjoiskarjala.net")
+    pacer.wait("example.org")
+    assert clock.sleeps == []
+    assert cloud_of("pshva.oncloudos.com") == "oncloudos.com"
+    assert cloud_of("KEUH.cloudnc.fi") == "cloudnc.fi"
+    assert cloud_of("evilcloudnc.fi") is None
+    assert cloud_of("dynastyjulkaisu.kase.fi") is None
+
+
+def test_pacer_is_shared_between_threads():
+    clock = FakeClock()
+    lock = threading.Lock()
+
+    def sleep(s):
+        with lock:
+            clock.sleeps.append(s)
+
+    pacer = Pacer(sleep=sleep, clock=lambda: 0.0, clouds={"oncloudos.com": 2.0})
+    hosts = [f"org{i}.oncloudos.com" for i in range(6)]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(pacer.wait, hosts))
+    # Six hosts of one cloud at 2 a second: slots at 0, 0.5, ... 2.5, none shared.
+    assert sorted(clock.sleeps) == [0.5, 1.0, 1.5, 2.0, 2.5]
+
+
 def test_user_agent_has_contact():
     with pytest.raises(ValueError):
         PoliteClient("")
@@ -515,9 +559,13 @@ def test_robots_that_never_answers_counts_as_none():
             raise httpx.ReadTimeout("The read operation timed out", request=request)
         return httpx.Response(200, content=b"data")
 
-    sleeps = []
+    clock = FakeClock()
+    sleeps = clock.sleeps
     with PoliteClient(
-        "bot@example.org", transport=httpx.MockTransport(handler), sleep=sleeps.append
+        "bot@example.org",
+        transport=httpx.MockTransport(handler),
+        sleep=clock.sleep,
+        clock=clock.clock,
     ) as client:
         assert client.get("https://example.org/file.zip").content == b"data"
         assert client.get("https://example.org/other.zip").content == b"data"
