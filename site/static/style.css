@@ -444,7 +444,8 @@ main:has(> .home-head) {
 }
 
 input[type='search'],
-select {
+select,
+.combo-input {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--control-border);
@@ -459,13 +460,15 @@ input[type='search']::placeholder {
 }
 
 input[type='search']:focus-visible,
-select:focus-visible {
+select:focus-visible,
+.combo-input:focus-visible {
   outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);
 }
 
-select {
+select,
+.combo-input {
   appearance: none;
   width: 100%;
   padding-right: 36px;
@@ -1671,7 +1674,8 @@ main > .hero {
   min-width: 0;
 }
 
-.vote-filters select {
+.vote-filters select,
+.vote-filters .combo {
   width: auto;
   max-width: 100%;
   flex: 0 1 auto;
@@ -1714,7 +1718,8 @@ main:has(> .home-head .search-results:not([hidden])) {
   font-size: 20px;
 }
 
-.search-form select {
+.search-form select,
+.search-form .combo {
   flex: 0 0 auto;
   width: auto;
 }
@@ -1741,7 +1746,8 @@ main:has(> .home-head .search-results:not([hidden])) {
     flex-wrap: wrap;
   }
 
-  .search-form select {
+  .search-form select,
+  .search-form .combo {
     flex: 1 1 100%;
   }
 }
@@ -2372,3 +2378,36 @@ h2 .count {
     padding-left: 20px;
   }
 }
+
+/* --- Drop-downs you can type into (src/client/combo-select.ts) --- */
+.combo { position: relative; width: 100%; }
+.combo .combo-native { display: none; }
+.vote-filters .combo .combo-input,
+.search-form .combo .combo-input { width: auto; max-width: 100%; }
+.combo.open .combo-input { border-color: var(--focus); }
+.combo-input { cursor: text; text-overflow: ellipsis; }
+.combo-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 2px);
+  left: 0;
+  min-width: 100%;
+  max-width: min(420px, 90vw);
+  max-height: min(360px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--page);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+.combo-list[hidden] { display: none; }
+.combo-list li { padding: 6px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-list li[hidden] { display: none; }
+.combo-list li[aria-selected='true'] { font-weight: 600; }
+.combo-list li.active { background: var(--link); color: var(--page); }
+.combo-list .combo-group { cursor: default; color: var(--muted); font-size: 0.85em; padding-top: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.combo-list .combo-empty { cursor: default; color: var(--muted); }
