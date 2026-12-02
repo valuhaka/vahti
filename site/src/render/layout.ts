@@ -25,6 +25,7 @@ export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
 };
 import { html, raw, type SafeHtml } from './html.ts';
 import { VERSION } from '../version.ts';
+import { SITE_ORIGIN } from '../origin.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
 export function localePath(locale: Locale): string {
@@ -230,11 +231,8 @@ try {
 /** The source code, linked from the footer and the About page. */
 export const REPOSITORY = 'https://github.com/valuhaka/vahti';
 
-/**
- * Where the site is served. Link previews (Open Graph, Twitter cards) need
- * absolute URLs: WhatsApp, LinkedIn and the rest do not resolve relative ones.
- */
-export const SITE_ORIGIN = 'https://havain.org';
+/** Where the site is served: [tool.vahti] site in pyproject.toml (src/origin.ts). */
+export { SITE_ORIGIN };
 
 /**
  * Strict-Transport-Security, a year: a browser that has had one https page

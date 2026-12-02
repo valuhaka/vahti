@@ -40,7 +40,8 @@ dist/
 ```
 
 Every page has Open Graph and Twitter card tags (`socialMeta` in
-`src/render/layout.ts`), with absolute `https://havain.org` URLs, so links
+`src/render/layout.ts`), with absolute URLs on the site's address (`[tool.vahti] site` in the
+repository's `pyproject.toml`, read by `src/origin.ts`), so links
 shared on WhatsApp, LinkedIn, X and the like show a preview. The image is a
 1200×630 screenshot of the front page in the page's language,
 `static/og/lander-{fi,sv,en}.png` (about 70 KB each; WhatsApp skips images

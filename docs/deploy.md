@@ -149,7 +149,14 @@ Git builds would run without it and fail. If it is connected, use
 
 ### The domain: havain.org
 
-`site/wrangler.jsonc` routes `havain.org` to the Worker as a custom domain.
+The site's address is written in one place, `site` in the `[tool.vahti]`
+table of the repository's `pyproject.toml`. The pages' canonical, Open
+Graph and sitemap URLs, the Worker's http to https redirect and the custom
+domain all come from it: `just site deploy` and the deploy workflow pass
+its host to `wrangler deploy --domain` (`site/scripts/site.ts`). To move
+the site, see [Moving to another domain](#moving-to-another-domain).
+
+The deploy makes `havain.org` the Worker's custom domain.
 The deploy creates the DNS record and the certificate itself, but only if
 the domain is already an active zone in the same Cloudflare account, so
 before the first deploy:
@@ -178,6 +185,63 @@ before the first deploy:
 
 Once `https://havain.org` works, set `"workers_dev": false` in
 `site/wrangler.jsonc` so the site has one address.
+
+### Moving to another domain
+
+For example from `havain.org` to `vahti.fi`. The code needs one line
+changed; the rest is done in a registrar's and Cloudflare's dashboards.
+No hosting is bought: the site stays on the Cloudflare Worker.
+
+1. **Buy the domain** from a registrar that sells `.fi` (Traficom keeps
+   the list of `.fi` registrars; Cloudflare's own registrar does not sell
+   `.fi`). Buy the domain only, no hosting or mail package, and compare
+   the renewal price, not the first year's. A `.fi` domain needs a holder
+   with a Finnish or EU connection; a private person can hold one.
+2. **Point its nameservers at Cloudflare.** In Cloudflare, **Add a
+   domain**, `vahti.fi`, free plan. Cloudflare shows two nameservers; set
+   them at the registrar in place of the registrar's own, and wait until
+   Cloudflare says the zone is active (minutes to a few hours). Remove
+   any `A`, `AAAA` or `CNAME` record for the apex the import copied, as
+   in step 2 above.
+3. **Let the deploy token reach the new zone.** **My Profile > API
+   Tokens**, edit the deploy token (section 2, step 3) and add
+   `vahti.fi` to its Zone Resources (Workers Routes edit and DNS edit),
+   next to `havain.org`.
+4. **Change the address.** In `pyproject.toml`:
+
+   ```toml
+   [tool.vahti]
+   site = "https://vahti.fi"
+   ```
+
+   Merge to `master` and deploy (`just site publish`, or wait for the
+   daily run). The deploy adds `vahti.fi` as the Worker's custom domain,
+   with its DNS record and certificate, and every page now links to
+   `https://vahti.fi`. Turn on **Always Use HTTPS** for the new zone too,
+   and, optionally, the `www` redirect from step 3 above.
+5. **Redirect the old domain.** The deploy no longer lists `havain.org`,
+   so Cloudflare may detach it from the Worker; keep the `havain.org`
+   zone and answer it with a redirect instead, so old links and search
+   results move over:
+   - In `havain.org`'s DNS, make sure the apex (and `www`, if used) has a
+     **proxied** record. If the deploy removed the Worker's, add `AAAA @
+     100::`, proxied (an address that goes nowhere; the proxy answers
+     before it would be reached).
+   - **Rules > Redirect Rules > Create rule**, for all incoming requests
+     (or hostname is `havain.org` or `www.havain.org`): dynamic redirect
+     to `concat("https://vahti.fi", http.request.uri.path)`, status
+     **301**, preserve query string on.
+   - Check: `curl -sI https://havain.org/en/people/?q=x` answers 301 with
+     `location: https://vahti.fi/en/people/?q=x`.
+6. **Tell the search engines.** If the site is in Google Search Console,
+   add `vahti.fi` as a property and use **Settings > Change of address**
+   from `havain.org`. Keep `havain.org` registered and redirecting for at
+   least a year.
+7. **Leftovers.** The README's links, the contact address on the About
+   page (`site/src/i18n/*.ts`, `luka [at] havain [dot] org`, which is
+   mail, not the site, so change it only if the mailbox moves) and the
+   link preview images (`site/static/og/`, remade with
+   `node scripts/og-images.cjs`, which now reads the new address).
 
 ## 3. GitHub secrets
 

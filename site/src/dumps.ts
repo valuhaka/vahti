@@ -34,6 +34,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
+import { SITE_HOST } from './origin.ts';
 import type {
   AgendaItem,
   MeetingSummary,

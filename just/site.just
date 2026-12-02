@@ -48,7 +48,8 @@ check:
 # Build from the database and deploy to Cloudflare from this machine
 deploy:
     cd site && {{ SITE_DB }} VAHTI_REQUIRE_DATA=1 npm run build
-    cd site && {{ WRANGLER }} deploy --define "$(node scripts/version.ts --define)"
+    cd site && {{ WRANGLER }} deploy --define "$(node scripts/version.ts --define)" \
+      --define "$(node scripts/site.ts --define)" --domain "$(node scripts/site.ts --domain)"
 
 # Rebuild and deploy the live site in GitHub Actions (after a data update)
 publish:

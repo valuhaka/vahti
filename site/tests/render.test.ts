@@ -8,7 +8,7 @@ import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.t
 import { html } from '../src/render/html.ts';
 import { MAX_VOTES, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { renderLanding } from '../src/render/landing.ts';
-import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
+import { RESERVED_SEGMENTS, SITE_ORIGIN } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty } from '../src/render/party.ts';
@@ -305,14 +305,14 @@ describe('layout', () => {
   it('has link preview tags with absolute URLs and the front page image in the page language', () => {
     const page = renderLanding('sv');
     assert.match(page, /<meta property="og:title" content="Hur röstar dina beslutsfattare\? · Vahti">/);
-    assert.match(page, /<meta property="og:url" content="https:\/\/havain.org\/sv\/">/);
-    assert.match(page, /<meta property="og:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    assert.ok(page.includes(`<meta property="og:url" content="${SITE_ORIGIN}/sv/">`));
+    assert.ok(page.includes(`<meta property="og:image" content="${SITE_ORIGIN}/assets/og/lander-sv.png">`));
     assert.match(page, /<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">/);
     assert.match(page, /<meta property="og:locale" content="sv_FI">/);
     assert.match(page, /<meta name="twitter:card" content="summary_large_image">/);
-    assert.match(page, /<meta name="twitter:image" content="https:\/\/havain.org\/assets\/og\/lander-sv.png">/);
+    assert.ok(page.includes(`<meta name="twitter:image" content="${SITE_ORIGIN}/assets/og/lander-sv.png">`));
     const about = renderAbout('en', { counties: null, meetings: null, regions: new Set() });
-    assert.match(about, /<meta property="og:url" content="https:\/\/havain.org\/en\/tietoa\/">/);
+    assert.ok(about.includes(`<meta property="og:url" content="${SITE_ORIGIN}/en/tietoa/">`));
   });
 
   it('has a link preview image under WhatsApp’s size limit for every language', () => {
