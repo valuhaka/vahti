@@ -489,7 +489,7 @@ describe('levels', () => {
     assert.match(region, /<option value="\/luvn\/" selected>/);
     assert.match(region, /<path class="county selected has-page"/);
     assert.match(region, /<h2 id="council-heading">Aluevaltuusto <span class="muted count">1<\/span><\/h2>/);
-    assert.match(region, /<a href="\/edustajat\/aino-esimerkki\/"><rect class="seat"/);
+    assert.match(region, /<a href="\/edustajat\/aino-esimerkki\/"><circle class="seat"/);
     assert.match(region, /id="meetings"/);
     assert.match(renderHome('fi', counties, { kind: 'region', region: pirha }), /Tämän alueen valtuutettuja ei ole vielä tuotu\./);
   });
