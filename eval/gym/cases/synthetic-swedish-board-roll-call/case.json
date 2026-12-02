@@ -1,0 +1,75 @@
+{
+  "id": "synthetic-swedish-board-roll-call",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Exempel kommun",
+    "body": "Kommunstyrelsen",
+    "held_on": "2025-11-10",
+    "title": "§ 214 Skolnätverket 2026–2030"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-12-01",
+    "notes": "Synthetic: a Swedish-only municipal board's minutes (Pohjanmaa), names listed under Ja-röster and Nej-röster."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Skolnätverket 2026–2030",
+        "yes_means": "kommundirektörens förslag",
+        "no_means": "Backs förslag",
+        "stated_counts": {
+          "yes": 7,
+          "no": 2,
+          "blank": 0,
+          "absent": 0
+        },
+        "ballots": [
+          {
+            "name": "Anna Lind",
+            "choice": "yes"
+          },
+          {
+            "name": "Bo Ek",
+            "choice": "yes"
+          },
+          {
+            "name": "Carina Holm",
+            "choice": "yes"
+          },
+          {
+            "name": "Dan Strand",
+            "choice": "yes"
+          },
+          {
+            "name": "Eva Berg",
+            "choice": "yes"
+          },
+          {
+            "name": "Frej Ny",
+            "choice": "yes"
+          },
+          {
+            "name": "Gun Ås",
+            "choice": "yes"
+          },
+          {
+            "name": "Lena Back",
+            "choice": "no"
+          },
+          {
+            "name": "Mats Sjöberg",
+            "choice": "no"
+          }
+        ],
+        "source_quote": "Ja-röster: 7"
+      }
+    ]
+  }
+}

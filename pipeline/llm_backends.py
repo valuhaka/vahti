@@ -333,6 +333,75 @@ def _cloudnc_results(text: str) -> list[dict[str, Any]]:
     return sets
 
 
+# Counts in a sentence: "25 jaa-ääntä, 10 ei-ääntä ja 2 tyhjää",
+# "41 ja-röster, 32 nej-röster och 6 blanka röster".
+_SENTENCE_COUNTS = [
+    re.compile(
+        r"\b(?P<yes>\d+)\s+jaa-ään\w*\s*,?\s*(?:ja\s+)?(?P<no>\d+)\s+ei-ään\w*"
+        r"(?:\s*,?\s*(?:ja\s+)?(?P<blank>\d+)\s+tyhj\w*)?"
+        r"(?:\s*,?\s*(?:ja\s+)?(?P<absent>\d+)\s+(?:oli\s+)?poissa)?",
+        re.I,
+    ),
+    re.compile(
+        r"\b(?P<yes>\d+)\s+ja-röst\w*\s*,?\s*(?:och\s+)?(?P<no>\d+)\s+nej-röst\w*"
+        r"(?:\s*,?\s*(?:och\s+)?(?P<blank>\d+)\s+blank\w*(?:\s+röst\w*)?)?"
+        r"(?:\.?\s*(?P<absent>\d+)\s+(?:ledamöter\s+)?(?:var\s+)?frånvarande)?",
+        re.I,
+    ),
+]
+
+# Helsinki's decision pages and many Dynasty minutes list each choice under a
+# label with its count, then the names: "Jaa-äänet: 41" and on the next
+# line(s) "Nita Austero, ...". Swedish: "Ja-röster: 41", "Nej-röster",
+# "Blanka", "Frånvarande".
+_LABEL_LINE = re.compile(
+    r"^[ \t]*(?P<label>Jaa-äänet|Jaa|Ei-äänet|Ei|Tyhjät|Tyhjiä|Tyhjää|Tyhjä|Poissa"
+    r"|Ja-röster|Ja|Nej-röster|Nej|Blanka(?:\s+röster)?|Blankt|Blank|Frånvarande)"
+    r"[ \t]*(?::[ \t]*|[ \t]+)(?P<n>\d+)\b[ \t]*(?:kpl)?[ \t]*[:.]?[ \t]*(?P<rest>[^\n]*)$",
+    re.M | re.I,
+)
+_LABEL_CHOICE = {
+    "jaa-äänet": "yes", "jaa": "yes", "ja-röster": "yes", "ja": "yes",
+    "ei-äänet": "no", "ei": "no", "nej-röster": "no", "nej": "no",
+    "tyhjät": "blank", "tyhjiä": "blank", "tyhjää": "blank", "tyhjä": "blank",
+    "blanka": "blank", "blanka röster": "blank", "blankt": "blank", "blank": "blank",
+    "poissa": "absent", "frånvarande": "absent",
+}  # fmt: skip
+
+
+def _names(line: str) -> list[str]:
+    line = line.strip().strip("()").strip()
+    return [" ".join(n.split()) for n in re.split(r"[,;]", line) if n.strip()]
+
+
+def _label_results(text: str) -> list[dict[str, Any]]:
+    """Result sets from labelled count lines, in order. A set starts again
+    when a choice repeats. Names are read until the count is reached, from
+    the rest of the label line and the lines after it."""
+    sets: list[dict[str, Any]] = []
+    labels = list(_LABEL_LINE.finditer(text))
+    for i, m in enumerate(labels):
+        choice = _LABEL_CHOICE[" ".join(m.group("label").lower().split())]
+        if not sets or choice in sets[-1]["counts"]:
+            sets.append({"counts": {}, "ballots": [], "start": m.start()})
+        n = int(m.group("n"))
+        sets[-1]["counts"][choice] = n
+        end = labels[i + 1].start() if i + 1 < len(labels) else len(text)
+        rest = m.group("rest")
+        names = _names(rest) if n and not re.search(r"\d", rest) else []
+        for line in text[m.end() : end].split("\n"):
+            if len(names) >= n:
+                break
+            if not line.strip():
+                continue
+            if _NOT_NAMES.search(line) or (len(line.split()) > 6 and "," not in line):
+                break
+            names += _names(line)
+        sets[-1]["ballots"] += [{"name": x, "choice": choice} for x in names[:n]]
+    # A set needs a yes and a no count to be a vote, not a stray "Ei 2".
+    return [s for s in sets if "yes" in s["counts"] and "no" in s["counts"]]
+
+
 @dataclass
 class RulesBackend:
     """Regex baseline: CloudNC vote blocks (several per item), otherwise at most
@@ -343,7 +412,7 @@ class RulesBackend:
 
     @property
     def cache_id(self) -> str:
-        return "rules:v2"
+        return "rules:v3"
 
     def check(self) -> list[str]:
         return []
@@ -381,9 +450,25 @@ class RulesBackend:
                     }
                 )
             return {"votes": votes}
+        labelled = _label_results(text)
+        if labelled:
+            votes = []
+            for r in labelled:
+                counts = {c: r["counts"].get(c) for c in ("yes", "no", "blank", "absent")}
+                votes.append(
+                    {
+                        "question": question,
+                        "yes_means": None,
+                        "no_means": None,
+                        "stated_counts": counts,
+                        "ballots": r["ballots"],
+                        "source_quote": _line_at(text, r["start"]),
+                    }
+                )
+            return {"votes": votes}
         counts: dict[str, int | None] = {c: None for c in ("yes", "no", "blank", "absent")}
         quote = ""
-        for rx in _COUNT_RES:
+        for rx in [*_COUNT_RES, *_SENTENCE_COUNTS]:
             if m := rx.search(text):
                 for k, v in m.groupdict().items():
                     counts[k] = int(v) if v is not None else None

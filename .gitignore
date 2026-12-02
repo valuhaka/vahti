@@ -60,3 +60,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Resumable survey caches (scripts/scout_municipal_*.py)
+docs/municipalities/*.jsonl

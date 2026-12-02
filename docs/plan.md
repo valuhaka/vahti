@@ -543,6 +543,17 @@ files, and about 75,000 requests (5 hours with `--jobs 4`).
 - **Committees (lautakunnat)** are not collected: 5 to 15 per county, few
   votes, and many members who were not elected, so no party.
 
+## Municipal councils (scouting, 1 December 2026)
+
+Nothing collected yet; [municipalities/README.md](municipalities/README.md)
+has the findings and `just scout` remakes them. The 8,586 councillors and
+7,731 substitutes of the 2025 municipal elections have uuids (reusing the
+county councillors' and MPs'); 150 of the 292 mainland municipalities
+(47% of voters) publish on Dynasty or CloudNC with robots.txt allowing
+VahtiBot, and their council and board rows are drafted in
+`docs/municipalities/sources-draft.yaml`. Helsinki needs an Ahjo API
+importer; most of the rest is on Tweb.
+
 ## Deployment: Cloudflare and Supabase (in review)
 
 The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).

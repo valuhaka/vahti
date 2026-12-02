@@ -139,6 +139,7 @@ ${list}
     locale,
     title,
     body,
+    description: getDictionary(locale).seo.meeting.replace('{name}', title),
     scripts: [...(filterable ? ['item-filter'] : []), ...(ballots.length > 0 ? ['table-sort', 'peek', 'ballots'] : [])],
     breadcrumbs,
     section: level ?? undefined,

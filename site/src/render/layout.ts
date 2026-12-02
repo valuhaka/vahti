@@ -1,4 +1,4 @@
-import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
+import { DEFAULT_LOCALE, LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, type Level } from '../levels.ts';
 
 /**
@@ -181,6 +181,37 @@ interface LayoutProps {
   breadcrumbs?: readonly Crumb[];
   /** The menu entry to mark as current; by default worked out from the page's path. */
   section?: Section;
+  /** The page's own summary for search engines and link previews; by default the site's tagline. */
+  description?: string;
+  /** Keep the page out of search engines (the 404 page). */
+  noindex?: boolean;
+  /** schema.org objects describing the page, written as JSON-LD; breadcrumbs add their own. */
+  structuredData?: readonly Record<string, unknown>[];
+}
+
+/** An absolute address on the site. */
+export const absolute = (path: string): string => `${SITE_ORIGIN}${path}`;
+
+/**
+ * schema.org JSON-LD, with '<' escaped so no string in it can end the
+ * script element.
+ */
+function jsonLd(data: Record<string, unknown>): SafeHtml {
+  return raw(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...data }).replace(/</g, '\\u003c')}</script>\n`);
+}
+
+/** The breadcrumb trail as a schema.org BreadcrumbList; the last crumb is the page itself. */
+function breadcrumbData(locale: Locale, crumbs: readonly Crumb[], self: string): Record<string, unknown> {
+  const all = [{ href: localePath(locale), label: getDictionary(locale).nav.home }, ...crumbs];
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: all.map((c, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: c.label,
+      item: absolute(i === all.length - 1 ? self : c.href),
+    })),
+  };
 }
 
 /**
@@ -226,13 +257,13 @@ const OG_LOCALES: Record<Locale, string> = { fi: 'fi_FI', sv: 'sv_FI', en: 'en_G
  * Open Graph and Twitter card tags, so a shared link shows the page's title,
  * the site's tagline and a picture of the front page.
  */
-function socialMeta(locale: Locale, title: string, path: string): SafeHtml {
+function socialMeta(locale: Locale, title: string, path: string, description: string): SafeHtml {
   const t = getDictionary(locale).site;
   const image = previewImage(locale);
   return html`<meta property="og:type" content="website">
 <meta property="og:site_name" content="${t.name}">
 <meta property="og:title" content="${title}">
-<meta property="og:description" content="${t.tagline}">
+<meta property="og:description" content="${description}">
 <meta property="og:url" content="${SITE_ORIGIN}${path}">
 <meta property="og:locale" content="${OG_LOCALES[locale]}">
 ${LOCALES.filter((l) => l !== locale).map((l) => html`<meta property="og:locale:alternate" content="${OG_LOCALES[l]}">\n`)}<meta property="og:image" content="${image}">
@@ -243,7 +274,7 @@ ${LOCALES.filter((l) => l !== locale).map((l) => html`<meta property="og:locale:
 <meta property="og:image:alt" content="${t.previewAlt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${title}">
-<meta name="twitter:description" content="${t.tagline}">
+<meta name="twitter:description" content="${description}">
 <meta name="twitter:image" content="${image}">
 <meta name="twitter:image:alt" content="${t.previewAlt}">`;
 }
@@ -298,9 +329,16 @@ export function layout({
   pathFor = localePath,
   breadcrumbs = [],
   section,
+  description,
+  noindex = false,
+  structuredData = [],
 }: LayoutProps): string {
   const t = getDictionary(locale);
-  const allScripts = ['theme', 'menu', ...scripts];
+  const summary = description ?? t.site.tagline;
+  const self = pathFor(locale);
+  const data = [...structuredData, ...(breadcrumbs.length > 0 ? [breadcrumbData(locale, breadcrumbs, self)] : [])];
+  // Every drop-down can be typed into (src/client/combo-select.ts); last, after the scripts that set them.
+  const allScripts = ['theme', 'menu', ...scripts, ...(body.__html.includes('<select') ? ['combo-select'] : [])];
   const current = section ?? sectionOf(locale, pathFor(locale));
   const menu: [Section, string, string][] = [
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
@@ -313,14 +351,15 @@ export function layout({
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="${t.site.tagline}">
+<meta name="description" content="${summary}">
 <title>${title} · ${t.site.name}</title>
-${socialMeta(locale, `${title} · ${t.site.name}`, pathFor(locale))}
+${noindex ? html`<meta name="robots" content="noindex">\n` : html`<link rel="canonical" href="${absolute(self)}">\n`}${socialMeta(locale, `${title} · ${t.site.name}`, self, summary)}
 ${THEME_BOOT}
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
-${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${pathFor(l)}">\n`)}${allScripts.map(
+${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${absolute(pathFor(l))}">\n`)}<link rel="alternate" hreflang="x-default" href="${absolute(pathFor(DEFAULT_LOCALE))}">
+${data.map(jsonLd)}${allScripts.map(
     (s) => html`<script type="module" src="/assets/${s}.js"></script>\n`,
   )}</head>
 <body>

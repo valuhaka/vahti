@@ -95,6 +95,13 @@ def _summary(db: dbmod.Connection) -> str:
         if not elected:
             line += " (election results not imported: just people aluevaalit)"
         out.append(line)
+        municipal, councils = db.execute(
+            "SELECT count(*), count(DISTINCT organisation_id) FROM membership"
+            " WHERE organisation_kind = 'municipality' AND source = 'election'"
+            " AND role = 'member'"
+        ).fetchone()
+        if municipal:
+            out.append(f"Municipal councillors: {municipal} in {councils} councils")
     if "missing_file" in tables:
         rows = db.execute(
             f"SELECT o.slug, count(*), {_count_if('f.gave_up_at IS NOT NULL')}"
