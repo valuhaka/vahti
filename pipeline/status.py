@@ -2,11 +2,12 @@
 
 python -m pipeline.status data/vahti.sqlite   # a SQLite file
 VAHTI_DATABASE_URL=postgresql://... python -m pipeline.status   # Postgres
+python -m pipeline.status --missing [--limit N]   # the files publishers did not have
 """
 
 from __future__ import annotations
 
-import sys
+import argparse
 from pathlib import Path
 
 from . import db as dbmod
@@ -94,6 +95,18 @@ def _summary(db: dbmod.Connection) -> str:
         if not elected:
             line += " (election results not imported: just people aluevaalit)"
         out.append(line)
+    if "missing_file" in tables:
+        rows = db.execute(
+            f"SELECT o.slug, count(*), {_count_if('f.gave_up_at IS NOT NULL')}"
+            " FROM missing_file f JOIN meeting m ON m.id = f.meeting_id"
+            " JOIN body b ON b.id = m.body_id JOIN organisation o ON o.id = b.organisation_id"
+            " GROUP BY o.slug ORDER BY o.slug"
+        ).fetchall()
+        if rows:
+            out.append("Files the publisher did not have (still looking, given up):")
+            for slug, n, gave_up in rows:
+                out.append(f"  {slug}: {n - gave_up}, {gave_up}")
+            out.append("  (each file: just collect missing)")
     runs = db.execute(
         "SELECT started_at, source, parsed, fetched, failed, error"
         " FROM run_log ORDER BY id DESC LIMIT 5"
@@ -107,17 +120,55 @@ def _summary(db: dbmod.Connection) -> str:
     return "\n".join(out)
 
 
-def main() -> None:
+def missing_report(db: dbmod.Connection, limit: int | None = None) -> str:
+    """Every file a publisher's server said does not exist, newest first:
+    the meeting, what the file is, the HTTP status, and whether collection
+    still looks for it or has given up (pipeline/backfill.py)."""
+    if "missing_file" not in dbmod.tables(db):
+        return "No missing files recorded."
+    sql = (
+        "SELECT o.slug, b.name_fi, m.held_on, f.kind, f.http_status, f.first_seen,"
+        " f.last_seen, f.gave_up_at, f.title, f.source_url"
+        " FROM missing_file f JOIN meeting m ON m.id = f.meeting_id"
+        " JOIN body b ON b.id = m.body_id JOIN organisation o ON o.id = b.organisation_id"
+        " ORDER BY f.last_seen DESC, m.held_on DESC, f.id"
+    )
+    rows = db.execute(sql + (f" LIMIT {int(limit)}" if limit else "")).fetchall()
+    if not rows:
+        return "No missing files recorded."
+    total = db.execute("SELECT count(*) FROM missing_file").fetchone()[0]
+    head = f"Files the publisher did not have: {total}"
+    out = [head + (f", newest {len(rows)}" if len(rows) < total else "")]
+    for slug, body, held_on, kind, code, first, last, gave_up, title, url in rows:
+        state = (
+            f"given up {gave_up[:10]}"
+            if gave_up
+            else f"looking since {first[:10]}, last tried {last[:10]}"
+        )
+        name = f" {title!r}" if title else ""
+        out.append(f"  {slug} / {body} {held_on}: {kind}{name}, {code}, {state}")
+        out.append(f"    {url}")
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("path", nargs="?", type=Path, default=Path("data/vahti.sqlite"))
+    p.add_argument("--missing", action="store_true", help="list the files publishers did not have")
+    p.add_argument("--limit", type=int, help="with --missing: at most N files")
+    args = p.parse_args(argv)
     if dbmod.database_url():
         db = dbmod.connect(Path("data"), migrate=False)
-        try:
-            print(f"Database: {dbmod.describe(Path('data'))}")
-            print(_summary(db))
-        finally:
-            db.close()
+        print(f"Database: {dbmod.describe(Path('data'))}")
+    elif not args.path.exists():
+        print(summary(args.path))
         return
-    path = Path(sys.argv[1] if len(sys.argv) > 1 else "data/vahti.sqlite")
-    print(summary(path))
+    else:
+        db = dbmod.connect_sqlite(args.path)
+    try:
+        print(missing_report(db, args.limit) if args.missing else _summary(db))
+    finally:
+        db.close()
 
 
 if __name__ == "__main__":

@@ -171,6 +171,8 @@ export const fi = {
     showText: 'Teksti',
     onlyCandidates: 'Näytä vain mahdolliset äänestykset',
     vote: 'Äänestys',
+    missingOne: 'Yhtä kokouksen tiedostoa ei saatu ladattua julkaisijan sivulta.',
+    missingMany: '{n} kokouksen tiedostoa ei saatu ladattua julkaisijan sivulta.',
   },
   person: {
     indexTitle: 'Edustajat',
