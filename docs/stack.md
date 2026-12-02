@@ -77,6 +77,8 @@ vote         (id, agenda_item_id, seq, question,
 ballot       (id, vote_id, person_id, choice)        -- 'yes' | 'no' | 'blank' | 'absent'
 correction   (id, vote_id, reported_by, message, resolved_at, resolution)
 run_log      (id, started_at, source, fetched, parsed, failed, error)
+missing_file (id, meeting_id, kind, source_url, title, http_status,  -- 404/410 from the publisher
+              first_seen, last_seen, gave_up_at)
 ```
 
 Only rows with `vote.status = 'valid'` are published.

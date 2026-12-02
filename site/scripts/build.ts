@@ -11,6 +11,7 @@
  * database cannot be reached or has no meetings, so a broken connection is
  * never published over the live site.
  */
+import { robotsTxt, sitemapFiles, type PagePath } from '../src/sitemap.ts';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -40,6 +41,7 @@ import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.
 import { interestScores } from '../src/interest.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
 import {
+  HSTS,
   RESERVED_SEGMENTS,
   redirectRules,
   aboutFile,
@@ -49,12 +51,20 @@ import {
   partyFile,
   personFile,
   regionFile,
+  aboutPath,
+  levelPath,
+  localePath,
+  meetingPath,
+  partiesPath,
+  partyPath,
+  peoplePath,
+  personPath,
+  regionPath,
 } from '../src/render/layout.ts';
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
-import { HSTS } from '../src/worker.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
-import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
+import { boardOutsiders, councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { parliamentImage } from '../src/render/seat-figures.ts';
 
 /** The front page's Edustajat picture, written by the build from data/eduskunta-seating.json. */
@@ -218,7 +228,16 @@ export async function build(): Promise<void> {
   const home: HomeData = {
     ...data,
     interest,
-    counties: figures.map ? { map: figures.map, councils: figures.councils } : undefined,
+    counties: figures.map
+      ? { map: figures.map, councils: figures.councils, outsiders: boardOutsiders(data.people, book) }
+      : undefined,
+    municipalities: figureData.municipalities
+      ? {
+          map: figureData.municipalities,
+          councils: councilSeats(data.people, book, 'municipality'),
+          outsiders: boardOutsiders(data.people, book, 'municipality'),
+        }
+      : undefined,
     parliament: figures.parliament,
   };
 
@@ -347,11 +366,29 @@ export async function build(): Promise<void> {
     }
   }
 
+  // For search engines: every page in each language (src/sitemap.ts), and robots.txt pointing to it.
+  const sitemapPages: PagePath[] = [
+    localePath,
+    aboutPath,
+    ...LEVELS.map((level): PagePath => (l) => levelPath(l, level)),
+    ...data.regions.filter(regionHasOwnPage).map((r): PagePath => (l) => regionPath(l, r.slug)),
+    peoplePath,
+    ...data.people.map((p): PagePath => (l) => personPath(l, p.slug)),
+    partiesPath,
+    ...parties.map((p): PagePath => (l) => partyPath(l, p.party.slug)),
+    ...data.meetings.map((m): PagePath => (l) => meetingPath(l, m.id)),
+  ];
+  for (const [file, xml] of sitemapFiles(sitemapPages, new Date().toISOString().slice(0, 10))) await write(file, xml);
+  await write('robots.txt', robotsTxt());
+
   // The old addresses (/meetings/12/, /party/, /parliament/, /wellbeing-counties/, ...) redirect to the new ones.
   const redirects = redirectRules();
   await write('_redirects', `${redirects.join('\n')}\n`);
-  // Browsers that have been here once go straight to https (docs/deploy.md,
-  // "Always Use HTTPS"). The Worker's own pages send the same header.
+
+  // HSTS: once a browser has had a page over https, it asks for https://havain.org
+  // itself and never tries plain http again. Browsers ignore it on http, so the
+  // first visit's http -> https redirect is Cloudflare's "Always Use HTTPS"
+  // (docs/deploy.md). The Worker sends the same header on its pages.
   await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
 
   const ms = Math.round(performance.now() - started);

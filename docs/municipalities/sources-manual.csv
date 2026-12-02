@@ -1,0 +1,17 @@
+code,name_fi,website,platform,platform_url,note
+051,Eurajoki,https://www.eurajoki.fi/,dynasty,https://eurajoki.oncloudos.com/cgi/DREQUEST.PHP?page=meeting_handlers,website answers bots with 403; platform from web search
+224,Karkkila,https://www.karkkila.fi/,dynasty,https://karkkilad10.oncloudos.com/cgi/DREQUEST.PHP?page=meeting_handlers,website did not answer; platform from web search
+284,Koski Tl,https://koski.fi/,own-site,https://koski.fi/,minutes as PDFs on the website (wp-content/uploads)
+285,Kotka,https://www.kotka.fi/,own-site,https://halli-arkisto.kotka.fi/,PDF archive per body (Kaupunginvaltuusto/kaupunginvaltuusto_<n>_<year>.pdf); website did not answer
+309,Outokumpu,https://www.outokummunkaupunki.fi/,own-site,https://www.outokummunkaupunki.fi/,minutes as PDFs on the website
+440,Luoto,https://www.luoto.fi/,unknown,,website robots.txt disallows every crawler (also larsmo.fi)
+491,Mikkeli,https://mikkeli.fi/,cloudnc,https://mikkeli.cloudnc.fi/fi-FI/Toimielimet,website did not answer; platform from web search
+507,Mäntyharju,https://www.mantyharju.fi/,cloudnc,https://mantyharju.cloudnc.fi/fi-FI/Toimielimet,platform from web search
+584,Perho,https://perho.com/,unknown,,website is perho.com; no meeting documents found
+593,Pieksämäki,https://www.pieksamaki.fi/,unknown,,no meeting platform found
+624,Pyhtää,https://www.pyhtaa.fi/,dynasty,https://pyhtaa10.oncloudos.com/cgi/DREQUEST.PHP?page=meeting_handlers,platform from web search
+687,Rautavaara,https://www.rautavaara.fi/,dynasty,https://rautavaara.oncloudos.com/cgi/DREQUEST.PHP?page=meeting_handlers,platform from web search (older years on publish.rautavaara.fi)
+759,Soini,https://kunta.soini.fi/,own-site,https://kunta.soini.fi/,minutes as PDFs on the website
+844,Tervo,https://www.tervo.fi/,unknown,,website did not answer; no meeting platform found
+564,Oulu,https://www.ouka.fi/,tweb,https://asiakirjat.ouka.fi/ktwebscr/pk_tek_tweb.htm,website is ouka.fi (the crawl guessed oulu.fi)
+853,Turku,https://www.turku.fi/,own-site,https://ah.turku.fi/,"Turku's own archive (ah.turku.fi/<body>/<year>/<meeting>/...); host refused this network"

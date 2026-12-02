@@ -27,6 +27,10 @@ eduskunta-all *args: _contact
 aluevaalit *args: _contact
     {{ PEOPLE }} aluevaalit "$@"
 
+# Municipal councillors from the 2025 municipal election (offline; --org helsinki for one)
+kuntavaalit *args:
+    {{ PEOPLE }} kuntavaalit "$@"
+
 # Everything stored about one person: just people show <slug, uuid or eduskunta:1093>
 show who:
     @{{ PEOPLE }} show "$1"

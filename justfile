@@ -13,7 +13,10 @@
 #
 # Database: Postgres (Supabase) when VAHTI_DATABASE_URL is a postgresql:// URL,
 # else DATA_DIR/vahti.sqlite. Every pipeline recipe and the site follow it.
-# VAHTI_DATABASE_URL, VAHTI_CONTACT, DATA_DIR and BACKEND can go in .env
+# Municipal councils: a pilot of three cities always, the rest only when
+# VAHTI_KINDS names them (parliament,county,municipality); see
+# docs/municipalities/README.md.
+# VAHTI_DATABASE_URL, VAHTI_CONTACT, VAHTI_KINDS, DATA_DIR and BACKEND can go in .env
 # (KEY=value, no quotes); a variable already set in your shell wins over .env.
 # Keep the Supabase string out of both: put it in .env.supabase and use
 # `just prod <command>`.
@@ -34,6 +37,7 @@ mod people 'just/people.just'
 mod gym 'just/gym.just'
 mod db 'just/db.just'
 mod site 'just/site.just'
+mod scout 'just/scout.just'
 
 [private]
 default:
@@ -64,13 +68,15 @@ pipeline *args: _contact _where
     #!/usr/bin/env bash
     set -uo pipefail
     failed=""; elections=""
-    echo "== 1/3 Collect new meetings ($([ $# -gt 0 ] && echo "$*" || echo "every enabled source"))"
+    echo "== 1/3 Collect new meetings ($([ $# -gt 0 ] && echo "$*" || echo "every enabled source of: ${VAHTI_KINDS:-parliament, county}"))"
     {{ BACKFILL }} "$@" || failed="collect"
     echo; echo "== 2/3 Process: text, agenda items, vote filter"
     {{ PROCESS }} all || exit 1
     echo; echo "== Members: Eduskunta roster and the 2025 county councils, for step 3"
     {{ PEOPLE }} eduskunta || { echo "(Eduskunta roster not fetched; linking offline)"; {{ PEOPLE }} update || exit 1; }
     {{ PEOPLE }} aluevaalit || elections="failed"
+    echo "== Members: the 2025 municipal councils (offline, from docs/municipalities/)"
+    {{ PEOPLE }} kuntavaalit || exit 1
     echo
     if [ -n "${SKIP_VOTES:-}" ]; then echo "== 3/3 Votes: skipped (SKIP_VOTES)"
     else echo "== 3/3 Extract votes ({{ BACKEND }})"; {{ VOTES }} extract {{ VOTE_BACKEND }} || exit 1; fi

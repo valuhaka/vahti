@@ -7,6 +7,13 @@
  *       Eduskunta open data, table SeatingOfParliament
  *       (https://avoindata.eduskunta.fi), CC BY 4.0, Eduskunta.
  *
+ *   data/kunnat.json   the municipalities as SVG paths, on the same scale as
+ *       the counties: Statistics Finland, "Kunnat 1:4 500 000" (layer
+ *       tilastointialueet:kunta4500k), CC BY 4.0, Tilastokeskus, from the
+ *       same WFS or GitHub copy. Each gets its Vahti slug and wellbeing
+ *       county from ../docs/municipalities/councils-2025.csv; Åland's have
+ *       neither.
+ *
  *   data/hyvinvointialueet.json   the wellbeing services counties as SVG paths:
  *       Statistics Finland, "Hyvinvointialueet 1:4 500 000"
  *       (layer tilastointialueet:hyvinvointialue4500k), CC BY 4.0,
@@ -22,7 +29,7 @@
  * or, for Helsinki and Åland, which have no county council, the point inside
  * the county farthest from its border.
  */
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VERSION } from '../src/version.ts';
@@ -38,6 +45,9 @@ const WFS_URL =
   '&typeName=tilastointialueet:hyvinvointialue4500k&outputFormat=application/json&srsName=EPSG:3067';
 const GITHUB_URL =
   'https://raw.githubusercontent.com/StatisticsFinland/Jsonstatgraphs/main/stories/fixtures/geo-hyvinvointialue4500k.geojson';
+const KUNTA_WFS_URL = WFS_URL.replace('hyvinvointialue4500k', 'kunta4500k');
+const KUNTA_GITHUB_URL = GITHUB_URL.replace('hyvinvointialue4500k', 'kunta4500k');
+const COUNCILS_CSV = join(SITE, '..', 'docs', 'municipalities', 'councils-2025.csv');
 
 /**
  * County numbers in Statistics Finland's and the Ministry of Justice's files
@@ -267,22 +277,26 @@ function anchor(rings: Ring[]): Point {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-async function counties(): Promise<void> {
-  let data: { features: Feature[] };
-  let source = WFS_URL;
+async function boundaries(wfs: string, github: string): Promise<{ data: { features: Feature[] }; source: string }> {
   try {
-    data = (await getJson(WFS_URL)) as { features: Feature[] };
+    return { data: (await getJson(wfs)) as { features: Feature[] }, source: wfs };
   } catch (err) {
     console.warn(`[figures] ${(err as Error).message}; reading the GitHub copy instead`);
-    source = GITHUB_URL;
-    data = (await getJson(GITHUB_URL)) as { features: Feature[] };
+    return { data: (await getJson(github)) as { features: Feature[] }, source: github };
   }
-  const polygons = (f: Feature): number[][][][] =>
-    f.geometry.type === 'Polygon' ? [f.geometry.coordinates as number[][][]] : (f.geometry.coordinates as number[][][][]);
+}
 
-  // Scale: metres east/north -> figure units right/down.
+const polygons = (f: Feature): number[][][][] =>
+  f.geometry.type === 'Polygon' ? [f.geometry.coordinates as number[][][]] : (f.geometry.coordinates as number[][][][]);
+
+/**
+ * Metres east/north -> figure units right/down, fitted to Finland's extent
+ * in `features`. The counties and the municipalities cover the same land,
+ * so both get the same box and line up.
+ */
+function projection(features: Feature[]): { height: number; project: (p: number[]) => Point } {
   let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const f of data.features) {
+  for (const f of features) {
     for (const poly of polygons(f)) {
       for (const [x, y] of poly[0]! as unknown as Point[]) {
         [minX, maxX, minY, maxY] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minY, y), Math.max(maxY, y)];
@@ -291,27 +305,53 @@ async function counties(): Promise<void> {
   }
   const scale = (WIDTH - 2 * MARGIN) / (maxX - minX);
   const height = Math.ceil((maxY - minY) * scale + 2 * MARGIN);
-  const project = ([x, y]: number[]): Point => [MARGIN + (x! - minX) * scale, MARGIN + (maxY - y!) * scale];
+  return { height, project: ([x, y]: number[]): Point => [MARGIN + (x! - minX) * scale, MARGIN + (maxY - y!) * scale] };
+}
+
+/** One area's SVG path, its largest polygon (for an anchor) and its bounding box. */
+function shape(
+  f: Feature,
+  project: (p: number[]) => Point,
+  tolerance: number,
+  minIsland: number,
+): { path: string; largest: Ring[]; box: [number, number, number, number] } {
+  const rings: Ring[] = [];
+  let largest: Ring[] = [];
+  let largestArea = 0;
+  for (const poly of polygons(f)) {
+    const projected = poly.map((ring) => ring.map(project));
+    const outer = Math.abs(area(projected[0]!));
+    if (outer > largestArea) [largest, largestArea] = [projected, outer];
+    if (outer < minIsland) continue;
+    for (const ring of projected) {
+      const s = simplify(ring, tolerance);
+      if (s.length >= 4 && Math.abs(area(s)) >= minIsland) rings.push(s);
+    }
+  }
+  // A small municipality whose every polygon is under the island limit keeps its largest one.
+  if (rings.length === 0 && largest.length > 0) rings.push(simplify(largest[0]!, tolerance / 4));
+  const path = rings
+    .map((ring) => `M${ring.slice(0, -1).map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}Z`)
+    .join('');
+  const xs = rings.flatMap((r) => r.map((p) => p[0]));
+  const ys = rings.flatMap((r) => r.map((p) => p[1]));
+  const box: [number, number, number, number] = [
+    round(Math.min(...xs)),
+    round(Math.min(...ys)),
+    round(Math.max(...xs)),
+    round(Math.max(...ys)),
+  ];
+  return { path, largest, box };
+}
+
+async function counties(): Promise<void> {
+  const { data, source } = await boundaries(WFS_URL, GITHUB_URL);
+  const { height, project } = projection(data.features);
 
   const regions = data.features
     .map((f) => {
       const code = String(f.properties.hyvinvointialue ?? f.properties.hyvinvointialue_koodi ?? '').padStart(2, '0');
-      const rings: Ring[] = [];
-      let largest: Ring[] = [];
-      let largestArea = 0;
-      for (const poly of polygons(f)) {
-        const projected = poly.map((ring) => ring.map(project));
-        const outer = Math.abs(area(projected[0]!));
-        if (outer > largestArea) [largest, largestArea] = [projected, outer];
-        if (outer < MIN_ISLAND) continue;
-        for (const ring of projected) {
-          const s = simplify(ring, TOLERANCE);
-          if (s.length >= 4 && Math.abs(area(s)) >= MIN_ISLAND) rings.push(s);
-        }
-      }
-      const path = rings
-        .map((ring) => `M${ring.slice(0, -1).map(([x, y]) => `${round(x)} ${round(y)}`).join('L')}Z`)
-        .join('');
+      const { path, largest } = shape(f, project, TOLERANCE, MIN_ISLAND);
       const seat = COUNTY_SEATS[code];
       const [ax, ay] = seat ? project(tm35fin(seat.lat, seat.lon)) : anchor(largest);
       return {
@@ -338,6 +378,64 @@ async function counties(): Promise<void> {
   console.log(`[figures] ${regions.length} counties -> data/hyvinvointialueet.json (${height} high)`);
 }
 
+// --- Municipal boundaries -------------------------------------------------------------
+
+/** Finer than the counties: a municipality page zooms in on its county. */
+const KUNTA_TOLERANCE = 0.25;
+const KUNTA_MIN_ISLAND = 0.6;
+
+/** councils-2025.csv: code -> slug, county slug. A plain split: its fields have no commas or quotes. */
+async function councilsByCode(): Promise<Map<string, { slug: string; county: string }>> {
+  const [header, ...lines] = (await readFile(COUNCILS_CSV, 'utf8')).trim().split('\n');
+  const cols = header!.split(',');
+  const at = (name: string) => cols.indexOf(name);
+  const out = new Map<string, { slug: string; county: string }>();
+  for (const line of lines) {
+    const f = line.split(',');
+    out.set(f[at('code')]!, { slug: f[at('slug')]!, county: f[at('county')]! });
+  }
+  return out;
+}
+
+async function municipalities(): Promise<void> {
+  // The projection is the counties', so a municipality sits where its county does.
+  const { data: countyData } = await boundaries(WFS_URL, GITHUB_URL);
+  const { height, project } = projection(countyData.features);
+  const { data, source } = await boundaries(KUNTA_WFS_URL, KUNTA_GITHUB_URL);
+  const councils = await councilsByCode();
+  const regions = data.features
+    .map((f) => {
+      const code = String(f.properties.kunta ?? f.properties.natcode ?? '').padStart(3, '0');
+      const { path, largest, box } = shape(f, project, KUNTA_TOLERANCE, KUNTA_MIN_ISLAND);
+      const [ax, ay] = anchor(largest);
+      const council = councils.get(code);
+      return {
+        code,
+        slug: council?.slug ?? null,
+        county: council?.county || null,
+        name_fi: String(f.properties.nimi ?? ''),
+        name_sv: f.properties.namn ? String(f.properties.namn) : null,
+        anchor: [round(ax), round(ay)],
+        box,
+        path,
+      };
+    })
+    .sort((a, b) => a.code.localeCompare(b.code));
+  const missing = [...councils.keys()].filter((code) => !regions.some((r) => r.code === code));
+  if (missing.length > 0) console.warn(`[figures] no boundary for municipality ${missing.join(', ')}`);
+  const body = {
+    source: 'Tilastokeskus, Kunnat 1:4 500 000 (CC BY 4.0)',
+    url: source,
+    fetched_on: new Date().toISOString().slice(0, 10),
+    width: WIDTH,
+    height,
+    regions,
+  };
+  await writeFile(join(OUT, 'kunnat.json'), `${JSON.stringify(body)}\n`);
+  console.log(`[figures] ${regions.length} municipalities -> data/kunnat.json (${height} high)`);
+}
+
 const only = process.argv[2];
 if (!only || only === 'seating') await seating();
 if (!only || only === 'counties') await counties();
+if (!only || only === 'municipalities') await municipalities();

@@ -10,11 +10,14 @@ tables. What counts:
   toimitetussa äänestyksessä", "äänestys suoritettiin / toimitettiin",
   "äänestettiin" (past tense: the rules of procedure use the present);
   Swedish "omröstningen verkställdes / förrättades /
-  utföll", "i den förrättade omröstningen", "röstade";
+  utföll", "i den förrättade omröstningen", "röstade", "omröstning ska
+  förrättas", "röstar ja / nej" (the chair's proposal of how to vote);
 - a result: "jaa-ääniä", "ei-ääniä", "äänin 52-27", "JAA 52",
   "Äänestystulokset" (the heading CloudNC puts over each vote's result),
-  "med 52 röster mot 27", "ja-röster", "JA 52, NEJ 27";
-- a roll call: at least three lines that end in JAA, EI, TYHJÄ or POISSA.
+  "Jaa-äänet: 41" (Helsinki), "med 52 röster mot 27", "ja-röster",
+  "Omröstningsresultat", "JA 52, NEJ 27";
+- a roll call: at least three lines that end in JAA, EI, TYHJÄ or POISSA
+  (or JA, NEJ, BLANK, FRÅNVARANDE).
 
 Matched terms are stored with digits replaced by N ("jaa N", "äänin N-N")
 so they group across items. ``vote_spans`` gives the positions too; step 3
@@ -40,19 +43,25 @@ _PHRASES = re.compile(
     r"|äänestys\s+(?:suoritettiin|toimitettiin|käytiin)"
     r"|suoritettiin\s+äänestys"
     r"|äänestettiin"
-    r"|(?:jaa|ei|tyhjä|tyhjiä)-ään(?:tä|i|iä|ellä|in)\b"
+    r"|(?:jaa|ei|tyhjä|tyhjiä)-ään(?:tä|i|iä|ellä|in|et)\b"
     r"|äänin\s+\d+\s*[-–]\s*\d+"
     r"|omröstning(?:en)?\s+(?:verkställdes|förrättades|utföll)"
+    r"|omröstning(?:en)?\s+(?:ska|skall|bör)\s+(?:verkställas|förrättas)"
+    r"|omröstningsresultat\w*"
+    r"|röstar\s+(?:ja|nej)\b"
     r"|(?:verkställda|förrättade)\s+omröstningen"
     r"|röstade"
     r"|med\s+\d+\s+röster\s+mot\s+\d+"
-    r"|(?:ja|nej)-röster\w*"
+    r"|(?:ja|nej|blanka?)-?röster\w*"
     r")"
     r"|\bJAA\b[\s:.,–-]*\d+"
     r"|\bJA\b[\s:.,–-]*\d+[\s,;]*NEJ\b"
 )
 # A line that is a name followed by a ballot, as in a roll-call list.
-_ROLL_LINE = re.compile(r"^[A-ZÅÄÖ][^\t\n]{2,60}?[ \t]+(?:JAA|EI|TYHJÄ|POISSA)[ \t]*$", re.M)
+_ROLL_LINE = re.compile(
+    r"^[A-ZÅÄÖ][^\t\n]{2,60}?[ \t]+(?:JAA|EI|TYHJÄ|POISSA|JA|NEJ|BLANK|FRÅNVARANDE)[ \t]*$",
+    re.M,
+)
 ROLL_CALL_MIN_LINES = 3
 ROLL_CALL_TERM = "jaa/ei-luettelo"
 

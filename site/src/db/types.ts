@@ -94,6 +94,11 @@ export interface MeetingSummary {
   vote_candidates: number;
   /** Votes recorded for the meeting, rejected ones left out. */
   votes: number;
+  /**
+   * Files the meeting links to that the publisher's server did not have
+   * (missing_file, 404 or 410); 0 or absent when every file was collected.
+   */
+  missing_files?: number;
 }
 
 /** One agenda item (§) of a meeting, as split in build step 2. */

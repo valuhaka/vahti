@@ -4,12 +4,19 @@ Rules from docs/stack.md, section 3:
 - respect robots.txt,
 - at most 1 request per second per host,
 - identify the bot with a contact address in the User-Agent.
+
+Many organisations publish on a vendor's shared cloud (Dynasty on
+``*.oncloudos.com``, CloudNC on ``*.cloudnc.fi``): different hosts, most likely
+the same servers. When several sites are collected at once (``--jobs``), the
+hosts of one such cloud together get at most ``SHARED_CLOUDS[cloud]``
+requests a second, on top of each host's one a second.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from importlib.metadata import PackageNotFoundError, version
 from urllib.parse import urlsplit
@@ -25,6 +32,54 @@ except PackageNotFoundError:  # run from a checkout that was never installed
     VERSION = "0"
 
 USER_AGENT_TEMPLATE = f"VahtiBot/{VERSION} (+mailto:{{contact}})"
+
+
+# Requests a second for all the hosts of one shared cloud together.
+SHARED_CLOUDS: dict[str, float] = {"oncloudos.com": 4.0, "cloudnc.fi": 4.0}
+
+
+def cloud_of(host: str, clouds: dict[str, float] = SHARED_CLOUDS) -> str | None:
+    """The shared cloud ``host`` is on, or None for a site of its own."""
+    host = host.lower().split(":", 1)[0]
+    return next((c for c in clouds if host == c or host.endswith("." + c)), None)
+
+
+class Pacer:
+    """Spaces requests: one a host every ``min_interval`` seconds, and at most
+    ``clouds[cloud]`` a second across all the hosts of a shared cloud.
+
+    Thread safe: the collect jobs share one, so the limits hold however many
+    sites run at once. Each request reserves the next free slot under a lock
+    and sleeps until it, so waiting threads do not race for the same slot."""
+
+    def __init__(
+        self,
+        min_interval: float = 1.0,
+        *,
+        clouds: dict[str, float] = SHARED_CLOUDS,
+        sleep=time.sleep,
+        clock=time.monotonic,
+    ) -> None:
+        self.min_interval = min_interval
+        self.clouds = clouds
+        self._sleep = sleep
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._next_host: dict[str, float] = {}
+        self._next_cloud: dict[str, float] = {}
+
+    def wait(self, host: str) -> None:
+        host = host.lower()
+        cloud = cloud_of(host, self.clouds)
+        with self._lock:
+            now = self._clock()
+            start = max(now, self._next_host.get(host, now))
+            if cloud is not None:
+                start = max(start, self._next_cloud.get(cloud, now))
+                self._next_cloud[cloud] = start + 1.0 / self.clouds[cloud]
+            self._next_host[host] = start + self.min_interval
+        if start > now:
+            self._sleep(start - now)
 
 
 class RobotsDisallowed(Exception):
@@ -131,9 +186,13 @@ class PoliteClient:
         max_retries: int = 4,
         robots_timeout: float = 10.0,
         transport: httpx.BaseTransport | None = None,
+        pacer: Pacer | None = None,
         sleep=time.sleep,
         clock=time.monotonic,
     ) -> None:
+        """``pacer`` spaces the requests; pass one shared ``Pacer`` to clients
+        used at the same time, so the per-host and shared-cloud limits hold
+        across them. Without one the client gets its own."""
         if not contact or "@" not in contact:
             raise ValueError(
                 "A contact email is required for the User-Agent "
@@ -144,8 +203,7 @@ class PoliteClient:
         self.max_retries = max_retries
         self.robots_timeout = robots_timeout
         self._sleep = sleep
-        self._clock = clock
-        self._last_request: dict[str, float] = {}
+        self._pacer = pacer or Pacer(min_interval, sleep=sleep, clock=clock)
         self._robots: dict[str, Robots] = {}
         self._client = httpx.Client(
             headers={"User-Agent": self.user_agent},
@@ -166,12 +224,7 @@ class PoliteClient:
     # -- internals ---------------------------------------------------------
 
     def _throttle(self, host: str) -> None:
-        last = self._last_request.get(host)
-        if last is not None:
-            wait = self.min_interval - (self._clock() - last)
-            if wait > 0:
-                self._sleep(wait)
-        self._last_request[host] = self._clock()
+        self._pacer.wait(host)
 
     def _raw_get(self, url: str) -> httpx.Response:
         """GET with retries on 429, 5xx and network errors. The retries are

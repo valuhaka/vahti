@@ -42,7 +42,7 @@ from . import db as dbmod
 from .adapters import ADAPTERS, Source
 from .console import setup_logging
 from .eduskunta import EduskuntaImporter
-from .http import PoliteClient, RobotsDisallowed
+from .http import SHARED_CLOUDS, Pacer, PoliteClient, RobotsDisallowed
 from .raw_store import Index, LocalRawStore, guess_ext
 
 log = logging.getLogger("vahti.backfill")
@@ -63,12 +63,34 @@ IMPORTERS = {"eduskunta": EduskuntaImporter}
 PLATFORMS = set(ADAPTERS) | set(IMPORTERS)
 
 
+# The config files read when no path is given: the national and county
+# sources, then the municipal ones (made by scripts/municipal_sources.py).
+CONFIG_FILES = ("config/sources.yaml", "config/municipalities.yaml")
+
+# The organisation kinds collected when no source is named. Municipalities
+# are left out unless VAHTI_KINDS adds them: they would outgrow Supabase's
+# free plan (docs/storage.md). Sources marked ``pilot`` (a few cities) are
+# collected anyway.
+DEFAULT_KINDS = ("parliament", "county")
+KINDS = ("parliament", "county", "municipality")
+
+
+def collected_kinds(value: str | None = None) -> tuple[str, ...]:
+    """The kinds named in VAHTI_KINDS (comma or space separated), else the default."""
+    value = os.environ.get("VAHTI_KINDS", "") if value is None else value
+    kinds = tuple(k for k in value.replace(",", " ").split() if k)
+    unknown = [k for k in kinds if k not in KINDS]
+    if unknown:
+        raise ValueError(f"VAHTI_KINDS: unknown kind(s) {', '.join(unknown)}; known: {KINDS}")
+    return kinds or DEFAULT_KINDS
+
+
 def load_sources(path: Path | None = None) -> dict[str, Source]:
     if path is None:
-        text = resources.files("pipeline").joinpath("config/sources.yaml").read_text("utf-8")
+        texts = [resources.files("pipeline").joinpath(f).read_text("utf-8") for f in CONFIG_FILES]
     else:
-        text = Path(path).read_text("utf-8")
-    rows = yaml.safe_load(text)["sources"]
+        texts = [Path(path).read_text("utf-8")]
+    rows = [row for text in texts for row in yaml.safe_load(text)["sources"]]
     out: dict[str, Source] = {}
     for row in rows:
         row = dict(row)
@@ -76,6 +98,8 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
         since = row.pop("since", None)
         if isinstance(since, str):
             since = dt.date.fromisoformat(since)
+        if sid in out:
+            raise ValueError(f"source {sid} is configured twice")
         source = Source(since=since, **row)
         if source.enabled and source.platform not in PLATFORMS:
             raise ValueError(
@@ -188,13 +212,18 @@ def backfill_source(
                     return check_held and index.has_url(mid, url)
 
                 missing: list = []
-                for doc in adapter.fetch_documents(meeting, skip=skip, on_missing=missing.append):
+
+                def on_missing(ref, status: int, missing: list = missing) -> None:
+                    missing.append((ref, status))
+
+                for doc in adapter.fetch_documents(meeting, skip=skip, on_missing=on_missing):
                     ext = guess_ext(doc.content, doc.content_type, doc.filename)
                     key, sha, written = store.put(source.org, doc.content, ext)
                     stats["files_new"] += int(written)
                     stats["documents_new"] += int(index.add_document(row["id"], doc, key, sha))
                 stats["missing"] += len(missing)
                 retry = missing and (today - meeting.held_on).days <= RETRY_MISSING_DAYS
+                index.record_missing(mid, missing, gave_up=bool(missing) and not retry)
                 if retry:
                     # No collected status: the meeting is not skipped next
                     # run, and the files we now hold are not fetched again.
@@ -250,9 +279,28 @@ def backfill_source(
     return stats
 
 
+# Sites collected at once by default. Each host still gets one request a
+# second and each shared cloud its own limit (pipeline/http.py), so more jobs
+# only means more different sites at the same time.
+DEFAULT_JOBS = 6
+
+
+def _took(seconds: float) -> str:
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes} min {seconds} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min"
+
+
 def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]]:
     """Sources grouped by the host they are fetched from, in their original order.
-    Two jobs never share a host, so each host keeps its one request a second."""
+    Two jobs never share a host: a council and its board, on the same site, are
+    collected one after the other. The shared ``Pacer`` holds the per-host and
+    shared-cloud limits in any case."""
     groups: dict[str, list[tuple[str, Source]]] = {}
     for sid, source in selected:
         groups.setdefault(urlsplit(source.base_url).netloc.lower(), []).append((sid, source))
@@ -261,11 +309,6 @@ def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]
 
 def _n(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else (many or one + 's')}"
-
-
-def _took(started: float) -> str:
-    seconds = int(time.monotonic() - started)
-    return f"{seconds} s" if seconds < 60 else f"{seconds // 60} min {seconds % 60:02d} s"
 
 
 def source_summary(sid: str, stats: dict, took: str) -> str:
@@ -309,13 +352,13 @@ def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
             parts.append(f"{stats['rejected']} annulled")
         if stats["failed"]:
             parts.append(f"!! {stats['failed']} failed")
-        print(f"= {sid}: {'; '.join(parts)}; {_took(started)}", flush=True)
+        print(f"= {sid}: {'; '.join(parts)}; {_took(time.monotonic() - started)}", flush=True)
         return stats["failed"]
     adapter = ADAPTERS[source.platform](client)
     stats = backfill_source(
         sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
     )
-    print(source_summary(sid, stats, _took(started)), flush=True)
+    print(source_summary(sid, stats, _took(time.monotonic() - started)), flush=True)
     return stats["failed"] + int(bool(stats["stopped"]))
 
 
@@ -338,8 +381,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, help="alternative sources.yaml")
     p.add_argument(
         "--kind",
-        choices=["county", "municipality", "parliament"],
-        help="with no source ids: only sources of this org_kind",
+        choices=list(KINDS),
+        help="with no source ids: only sources of this org_kind (default: the kinds in"
+        " VAHTI_KINDS, else parliament and county)",
     )
     p.add_argument(
         "--since", type=dt.date.fromisoformat, help="override the earliest meeting date, YYYY-MM-DD"
@@ -356,9 +400,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--jobs",
         type=int,
-        default=int(os.environ.get("VAHTI_JOBS", "1")),
-        help="collect up to N sites at once (default 1, or VAHTI_JOBS); each site (host) still"
-        " gets at most one request a second. Needs Postgres; a SQLite file uses 1",
+        default=int(os.environ.get("VAHTI_JOBS", str(DEFAULT_JOBS))),
+        help=f"collect up to N sites at once (default {DEFAULT_JOBS}, or VAHTI_JOBS); each site"
+        " (host) still gets at most one request a second, and each shared cloud ("
+        + ", ".join(f"*.{c} {n:g}" for c, n in SHARED_CLOUDS.items())
+        + ") at most that many a second. Needs Postgres; a SQLite file uses 1",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
@@ -366,10 +412,11 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(args.verbose)
 
     sources = load_sources(args.config)
+    kinds = (args.kind,) if args.kind else collected_kinds()
     wanted = args.sources or [
         sid
         for sid, s in sources.items()
-        if s.enabled and (args.kind is None or s.org_kind == args.kind)
+        if s.enabled and (s.org_kind in kinds or (s.pilot and not args.kind))
     ]
     unknown = [s for s in wanted if s not in sources]
     if unknown:
@@ -393,12 +440,15 @@ def main(argv: list[str] | None = None) -> int:
             source = replace(source, since=args.since)
         selected.append((sid, source))
 
+    pacer = Pacer()  # shared by the jobs: per-host and shared-cloud limits hold across them
+    started = time.monotonic()
+
     def collect_group(group: list[tuple[str, Source]]) -> tuple[int, list[str]]:
         """Collect sources one after another, with this thread's own client and connection."""
         failed, failed_sources = 0, []
         index = Index.open(args.data_dir)
         try:
-            with PoliteClient(args.contact) as client:
+            with PoliteClient(args.contact, pacer=pacer) as client:
                 for sid, source in group:
                     try:
                         failed += _collect_one(sid, source, client, store, index, args)
@@ -444,6 +494,9 @@ def main(argv: list[str] | None = None) -> int:
     for n, names in results:
         failed += n
         failed_sources += names
+    print(
+        f"Collected {len(selected)} sources in {_took(time.monotonic() - started)}, {jobs} at once"
+    )
     if failed_sources:
         print(f"Sources that failed to collect: {', '.join(failed_sources)}")
     print(f"Output: {args.data_dir.resolve()}")

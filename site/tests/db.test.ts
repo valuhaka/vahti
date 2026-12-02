@@ -165,6 +165,20 @@ describe('sqlite store', () => {
     await db.close();
   });
 
+  it('counts the files a meeting links to that the publisher did not have', async () => {
+    const db = await openDatabase(
+      makeDb(
+        PIPELINE_SCHEMA +
+          `CREATE TABLE missing_file (id INTEGER PRIMARY KEY, meeting_id INTEGER, source_url TEXT);
+           INSERT INTO missing_file VALUES (1, 1, 'https://example.org/a.pdf'), (2, 1, 'https://example.org/b.pdf');`,
+      ),
+    );
+    assert.ok(db);
+    const [meeting] = await listMeetings(db);
+    assert.equal(meeting?.missing_files, 2);
+    await db.close();
+  });
+
   it('lists meetings and agenda items from step 2', async () => {
     const db = await openDatabase(makeDb(PIPELINE_SCHEMA + STEP2_SCHEMA));
     assert.ok(db);
@@ -175,6 +189,7 @@ describe('sqlite store', () => {
     const [meeting] = await listMeetings(db);
     assert.equal(meeting?.items, 3);
     assert.equal(meeting?.vote_candidates, 1);
+    assert.equal('missing_files' in meeting!, false);
     assert.equal(meeting?.listed_status, 'minutes');
     assert.equal(meeting?.organisation_slug, 'pirha');
     assert.deepEqual(await listRegions(db), [

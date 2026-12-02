@@ -265,7 +265,7 @@ class TwebAdapter:
         self,
         meeting: Meeting,
         skip: Callable[[str], bool] = lambda url: False,
-        on_missing: Callable[[DocumentRef], None] | None = None,
+        on_missing: Callable[[DocumentRef, int], None] | None = None,
     ) -> Iterator[FetchedDocument]:
         """Yield the meeting's item list, its whole-meeting files, every item
         document and every attachment linked from an HTML item document."""

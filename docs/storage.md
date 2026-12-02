@@ -1,5 +1,31 @@
 # Database storage
 
+## Municipal councils and boards, 1 December 2026
+
+The municipal pipeline is in (docs/municipalities/README.md): the councils
+and boards of 138 municipalities, 57% of the voters, from 1 June 2025.
+`scripts/scale_projection.py` now prints their size first:
+
+```
+Municipal councils and boards in pipeline/config/municipalities.yaml,
+1 June 2025 to the end of 2026
+  138 municipalities, 276 bodies: 8,778 meetings, 113,192 agenda items, 5,521 named votes
+  database: about 662 MB, then 409 MB a year; with the counties and Eduskunta (about 200 MB): 862 MB (free plan 500 MB)
+  requests: 365,911 (102 hours at one a second, 13 with 8 jobs); raw files 85 GB; vote candidates for step 3: 7,358
+  the pilot (pilot: true, collected by default): 3 municipalities, 228 meetings, about 25 MB, then 15 MB a year
+```
+
+Boards are most of it: about 30 meetings a year against the council's 10
+(the projection below counted councils only). That does not fit the free
+plan beside the counties, so municipalities are collected only when
+`VAHTI_KINDS` includes `municipality`; the default stays Eduskunta and the
+counties, as decided on 25 November, plus a pilot: **decided 1 December
+2026, stay on the free plan with Helsinki, Espoo and Tampere** (`pilot:
+true`, collected by default; about 25 MB to the end of 2026 and 15 MB a
+year). All of them is the Supabase Pro decision below. The board numbers (12 items, a named vote in
+every other meeting) are assumptions: check them with `just prod db size`
+after the first municipalities.
+
 ## Scaling to every council since 2020, 25 November 2026
 
 The goal: Eduskunta, all 21 wellbeing county councils and all 308
@@ -87,7 +113,7 @@ in the database with what is there now: inside the 500 MB, with room to
 check the real row sizes (`just prod db size`) before municipalities and
 Supabase Pro. Collecting it: Eduskunta's extra 2,700 votes are about
 8,000 requests (2 to 3 hours); the counties' earlier term about 50,000
-(14 hours one at a time, about 4 with the pipeline's `--jobs 4`, spread
+(14 hours one at a time, about 4 with four sites at once, spread
 over runs as needed: collected meetings are skipped).
 
 ### Fixed: pages rendered on request
@@ -154,10 +180,16 @@ the site and step 3 need, and a collected meeting is skipped by its
 database row, so nothing is downloaded again. A complete archive of the
 raw files belongs on your own machine (or R2, below).
 
-`vahti-backfill --jobs N` (or `VAHTI_JOBS`, or `just collect new --jobs
-8`) collects up to N sites at once, one thread per host, each host still
-at one request a second. It needs Postgres (a SQLite file collects one
-site at a time). The Actions pipeline uses 4. The backfill of every
+`vahti-backfill` collects 6 sites at once by default (`--jobs N`,
+`VAHTI_JOBS`, or `just collect new --jobs 8` to change it), one thread
+per host, each host still at one request a second. Hosts on a vendor's
+shared cloud (`*.oncloudos.com` for Dynasty, `*.cloudnc.fi` for CloudNC)
+also share a limit of four requests a second for the whole cloud
+(`SHARED_CLOUDS` in `pipeline/http.py`), so more jobs never means more
+load on one vendor's servers than that. It needs Postgres (a SQLite file
+collects one site at a time). `just pipeline` and the Actions pipeline
+both use the default. Each source's line ends with how long it took, and
+the run with the total. The backfill of every
 council since 2020 is about 1.1 million requests: 309 hours one at a time,
 about 39 hours with 8 jobs. Run it on your own machine
 (`just prod collect new --jobs 8`), in chunks if you like

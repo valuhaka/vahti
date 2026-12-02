@@ -1,4 +1,6 @@
 import datetime as dt
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,8 +10,16 @@ import pytest
 from pipeline.adapters import CloudNCAdapter
 from pipeline.adapters.cloudnc import parse_body_page
 from pipeline.backfill import backfill_source, load_sources
-from pipeline.http import MissingDocument, PoliteClient, Robots, RobotsDisallowed
+from pipeline.http import (
+    MissingDocument,
+    Pacer,
+    PoliteClient,
+    Robots,
+    RobotsDisallowed,
+    cloud_of,
+)
 from pipeline.raw_store import Index, LocalRawStore, guess_ext
+from pipeline.status import missing_report, summary
 
 FIX = Path(__file__).parent / "fixtures" / "cloudnc"
 BASE = "https://pirha.cloudnc.fi"
@@ -263,6 +273,41 @@ def test_rate_limit_one_request_per_second(source):
     assert clock.sleeps == [1.0, 1.0]
 
 
+def test_pacer_spaces_hosts_and_shared_clouds():
+    clock = FakeClock()
+    pacer = Pacer(sleep=clock.sleep, clock=clock.clock, clouds={"cloudnc.fi": 4.0})
+    # Two hosts on one shared cloud: each its own second, together 4 a second.
+    for _ in range(2):
+        pacer.wait("pirha.cloudnc.fi")
+        pacer.wait("keuh.cloudnc.fi")
+    assert clock.sleeps == [0.25, 0.75, 0.25]
+    # A site of its own waits only for itself.
+    clock.sleeps.clear()
+    pacer.wait("dynastyjulkaisu.pohjoiskarjala.net")
+    pacer.wait("example.org")
+    assert clock.sleeps == []
+    assert cloud_of("pshva.oncloudos.com") == "oncloudos.com"
+    assert cloud_of("KEUH.cloudnc.fi") == "cloudnc.fi"
+    assert cloud_of("evilcloudnc.fi") is None
+    assert cloud_of("dynastyjulkaisu.kase.fi") is None
+
+
+def test_pacer_is_shared_between_threads():
+    clock = FakeClock()
+    lock = threading.Lock()
+
+    def sleep(s):
+        with lock:
+            clock.sleeps.append(s)
+
+    pacer = Pacer(sleep=sleep, clock=lambda: 0.0, clouds={"oncloudos.com": 2.0})
+    hosts = [f"org{i}.oncloudos.com" for i in range(6)]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(pacer.wait, hosts))
+    # Six hosts of one cloud at 2 a second: slots at 0, 0.5, ... 2.5, none shared.
+    assert sorted(clock.sleeps) == [0.5, 1.0, 1.5, 2.0, 2.5]
+
+
 def test_user_agent_has_contact():
     with pytest.raises(ValueError):
         PoliteClient("")
@@ -323,6 +368,22 @@ def test_missing_attachment_is_skipped_and_retried(tmp_path, source, caplog):
     assert dict(kinds) == {"attachment": 1, "item": 4, "meeting_page": 1, "minutes": 1}
     status = "SELECT collected_status FROM meeting WHERE source_url LIKE '%Kokous_3112025'"
     assert index.db.execute(status).fetchone()[0] is None
+    gap = (
+        "SELECT kind, source_url, http_status, first_seen, last_seen, gave_up_at FROM missing_file"
+    )
+    rows = index.db.execute(gap).fetchall()
+    assert len(rows) == 1
+    kind, url, code, first_seen, _, gave_up_at = rows[0]
+    assert kind == "attachment" and url.endswith(ATT_71228) and code == 404
+    assert gave_up_at is None
+
+    # Still missing on the next run: the same row, seen again.
+    with make_client(site) as client:
+        backfill_source(
+            "pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index, today=soon
+        )
+    rows = index.db.execute(gap).fetchall()
+    assert len(rows) == 1 and rows[0][3] == first_seen
 
     # The attachment appears: the next run fetches only it, not the files held.
     site.pages[ATT_71228] = held
@@ -332,6 +393,7 @@ def test_missing_attachment_is_skipped_and_retried(tmp_path, source, caplog):
             "pirha-aluevaltuusto", source, CloudNCAdapter(client), store, index, today=soon
         )
     assert stats["missing"] == 0 and stats["documents_new"] == 1
+    assert index.db.execute("SELECT count(*) FROM missing_file").fetchone()[0] == 0
     downloads = [r for r in site.requests if r.startswith("/download/")]
     assert ATT_71228 in downloads and "71217" not in " ".join(downloads)
     assert index.db.execute(status).fetchone()[0] == "minutes"
@@ -354,6 +416,12 @@ def test_missing_attachment_on_old_meeting_is_given_up(tmp_path, source):
     assert stats["failed"] == 0 and stats["missing"] == 1
     status = "SELECT collected_status FROM meeting WHERE source_url LIKE '%Kokous_3112025'"
     assert index.db.execute(status).fetchone()[0] == "minutes"
+    gave_up = index.db.execute("SELECT gave_up_at FROM missing_file").fetchall()
+    assert len(gave_up) == 1 and gave_up[0][0] is not None
+    assert "pirha: 0, 1" in summary(tmp_path / "vahti.sqlite")
+    report = missing_report(index.db)
+    assert "pirha / Aluevaltuusto 2025-11-03: attachment" in report
+    assert ", 404, given up " in report and ATT_71228 in report
 
 
 def test_missing_document_is_an_http_status_error():
@@ -378,8 +446,6 @@ def test_robots_wildcards_and_groups():
 
 
 def test_status_summary(tmp_path, source):
-    from pipeline.status import summary
-
     assert "No index" in summary(tmp_path / "missing.sqlite")
     site = FakeSite()
     index = Index(tmp_path / "vahti.sqlite")
@@ -503,9 +569,13 @@ def test_robots_that_never_answers_counts_as_none():
             raise httpx.ReadTimeout("The read operation timed out", request=request)
         return httpx.Response(200, content=b"data")
 
-    sleeps = []
+    clock = FakeClock()
+    sleeps = clock.sleeps
     with PoliteClient(
-        "bot@example.org", transport=httpx.MockTransport(handler), sleep=sleeps.append
+        "bot@example.org",
+        transport=httpx.MockTransport(handler),
+        sleep=clock.sleep,
+        clock=clock.clock,
     ) as client:
         assert client.get("https://example.org/file.zip").content == b"data"
         assert client.get("https://example.org/other.zip").content == b"data"

@@ -222,7 +222,7 @@ def test_backfill_logs_robots_disallow_as_a_short_warning(tmp_path, caplog):
     with mock.patch.object(
         backfill,
         "PoliteClient",
-        lambda contact: real(contact, transport=transport, sleep=lambda s: None),
+        lambda contact, **kw: real(contact, transport=transport, sleep=lambda s: None),
     ):
         code = backfill.main(
             ["--contact", "bot@example.org", "--data-dir", str(tmp_path), "--config", str(cfg)]
@@ -233,3 +233,11 @@ def test_backfill_logs_robots_disallow_as_a_short_warning(tmp_path, caplog):
     assert rec.getMessage() == (
         "blocked: skipped, robots.txt on tweb.example.org disallows VahtiBot (Disallow: /)"
     )
+
+
+def test_took_reads_as_minutes_and_hours():
+    from pipeline import backfill
+
+    assert backfill._took(42.4) == "42 s"
+    assert backfill._took(125) == "2 min 5 s"
+    assert backfill._took(3 * 3600 + 61) == "3 h 1 min"

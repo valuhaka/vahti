@@ -15,7 +15,7 @@
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
 import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
-import { redirectOf } from './render/layout.ts';
+import { HSTS, SITE_ORIGIN, redirectOf } from './render/layout.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
@@ -28,8 +28,6 @@ export interface Env {
  */
 const CACHE_CONTROL = 'public, max-age=300';
 
-/** Browsers go to https for a year after a visit (also in dist/_headers, scripts/build.ts). */
-export const HSTS = 'max-age=31536000';
 
 /** Parsed shards, kept while the Worker instance lives (they change only with a deploy). */
 const shards = new Map<string, Promise<Record<string, unknown> | null>>();
@@ -56,6 +54,12 @@ function renderRoute(route: PageRoute, input: unknown): string {
 
 export async function handle(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  // Static files never reach the Worker, so Cloudflare's "Always Use HTTPS"
+  // does the redirect for them (docs/deploy.md); this covers the rendered
+  // pages should that setting be off.
+  if (url.protocol === 'http:' && url.host === new URL(SITE_ORIGIN).host) {
+    return Response.redirect(`${SITE_ORIGIN}${url.pathname}${url.search}`, 301);
+  }
   // Old addresses (/meetings/12/, /party/kok/), should one get past dist/_redirects.
   const moved = redirectOf(url.pathname);
   if (moved) return Response.redirect(`${url.origin}${moved}${url.search}`, 301);
@@ -72,7 +76,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
         headers: {
           'content-type': 'text/html; charset=utf-8',
           'cache-control': CACHE_CONTROL,
-          'strict-transport-security': HSTS,
+          ...(url.protocol === 'https:' ? { 'strict-transport-security': HSTS } : {}),
         },
       });
     }
