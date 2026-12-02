@@ -133,6 +133,7 @@ export const sv: Dictionary = {
     data: 'Allt som finns på webbplatsen kan laddas ner på en gång: omröstningarna, varje ledamots röst, mötena, ärendena med text och ledamöterna. Filerna skapas på nytt varje gång webbplatsen uppdateras.',
     dataFormats: 'CSV-filerna är i UTF-8 och gzip-packade; SQLite-filen har alla tabeller i en databas. Kolumnerna beskrivs i {index}.',
     dataRows: 'rader',
+    dataLicense: 'Datan publiceras under licensen {license}: du får använda den fritt om du anger Vahti (havain.org) som källa.',
   },
   parliament: {
     intro:

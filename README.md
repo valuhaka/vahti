@@ -434,3 +434,13 @@ Nothing collected goes in git: `data/`, database files, `.env*` (except
 Adding another body on a CloudNC, Dynasty or Tweb site is a new row in
 `pipeline/config/sources.yaml`. If you don't know the body's id, leave it
 out and the adapter finds the body by name on the site's list of bodies.
+
+## License
+
+The code is under the [GNU AGPL 3.0 or later](LICENSE). The data Vahti
+publishes, including the open data files on
+[havain.org/data/](https://havain.org/data/), is under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): credit "Vahti
+(havain.org)". Party logos, the font and the author's photo keep their own
+terms. [NOTICE.md](NOTICE.md) has the details and the sources' licenses,
+and [CONTRIBUTING.md](CONTRIBUTING.md) the terms for contributions.
