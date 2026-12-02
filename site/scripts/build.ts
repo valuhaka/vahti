@@ -51,6 +51,7 @@ import {
   regionFile,
 } from '../src/render/layout.ts';
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
+import { HSTS } from '../src/worker.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
@@ -349,6 +350,9 @@ export async function build(): Promise<void> {
   // The old addresses (/meetings/12/, /party/, /parliament/, /wellbeing-counties/, ...) redirect to the new ones.
   const redirects = redirectRules();
   await write('_redirects', `${redirects.join('\n')}\n`);
+  // Browsers that have been here once go straight to https (docs/deploy.md,
+  // "Always Use HTTPS"). The Worker's own pages send the same header.
+  await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
 
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);

@@ -165,6 +165,11 @@ before the first deploy:
 3. Optional: send `www.havain.org` to the site. In DNS add a proxied
    `CNAME www -> havain.org`, then **Rules > Redirect Rules > Create**,
    template "Redirect from WWW to root", status 301.
+4. Send plain http to https: **SSL/TLS > Edge Certificates > Always Use
+   HTTPS**, on. Cloudflare answers `http://havain.org/...` with a redirect
+   to the same address on https before the site is reached. The site adds a
+   `Strict-Transport-Security` header (`dist/_headers` and the Worker), so
+   a browser that has been to the site once goes to https by itself.
 
 Once `https://havain.org` works, set `"workers_dev": false` in
 `site/wrangler.jsonc` so the site has one address.

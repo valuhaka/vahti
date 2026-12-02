@@ -28,6 +28,9 @@ export interface Env {
  */
 const CACHE_CONTROL = 'public, max-age=300';
 
+/** Browsers go to https for a year after a visit (also in dist/_headers, scripts/build.ts). */
+export const HSTS = 'max-age=31536000';
+
 /** Parsed shards, kept while the Worker instance lives (they change only with a deploy). */
 const shards = new Map<string, Promise<Record<string, unknown> | null>>();
 const MAX_CACHED_SHARDS = 64;
@@ -66,7 +69,11 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       if (!route.slash) return Response.redirect(`${url.origin}${url.pathname}/${url.search}`, 307);
       const body = renderRoute(route, input);
       return new Response(request.method === 'HEAD' ? null : body, {
-        headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': CACHE_CONTROL },
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': CACHE_CONTROL,
+          'strict-transport-security': HSTS,
+        },
       });
     }
   }

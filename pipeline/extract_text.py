@@ -34,6 +34,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from . import text_store
 from .adapters.base import decode_html
 from .adapters.cloudnc import ITEM_HREF
+from .console import Progress
 from .db import Connection, Row
 
 log = logging.getLogger(__name__)
@@ -132,9 +133,36 @@ def tesseract_available() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def pdf_to_pages(content: bytes, ocr: bool = False, ocr_language: str = "fin+swe") -> Extracted:
+def _quiet_mupdf():
+    """pymupdf, with MuPDF's own messages kept from the terminal.
+
+    MuPDF prints what it repairs in a broken PDF ("format error: No default
+    Layer config", "FT_New_Memory_Face(...): unknown file format" for a
+    damaged embedded font) straight to stderr, with no document named. The
+    text is usually fine, so they go to the debug log (``-v``) instead.
+    """
     import pymupdf
 
+    pymupdf.TOOLS.mupdf_display_errors(False)
+    pymupdf.TOOLS.mupdf_display_warnings(False)
+    return pymupdf
+
+
+def _mupdf_messages(pymupdf) -> None:
+    messages = pymupdf.TOOLS.mupdf_warnings(reset=True)
+    if messages:
+        log.debug("MuPDF: %s", " | ".join(messages.splitlines()))
+
+
+def pdf_to_pages(content: bytes, ocr: bool = False, ocr_language: str = "fin+swe") -> Extracted:
+    pymupdf = _quiet_mupdf()
+    try:
+        return _pdf_to_pages(pymupdf, content, ocr, ocr_language)
+    finally:
+        _mupdf_messages(pymupdf)
+
+
+def _pdf_to_pages(pymupdf, content: bytes, ocr: bool, ocr_language: str) -> Extracted:
     try:
         doc = pymupdf.open(stream=content, filetype="pdf")
     except Exception as exc:  # noqa: BLE001 - pymupdf raises several types
@@ -268,17 +296,24 @@ def run(
         log.warning("--ocr given but tesseract is not on PATH; scanned pages stay needs_ocr")
         ocr = False
     stats = ExtractStats()
-    for row in pending_documents(db, redo, limit):
-        path = Path(data_dir) / row["r2_key"]
-        if not path.exists():
-            result = Extracted("error", "", error=f"missing file {row['r2_key']}")
-        else:
-            ext = path.suffix.lstrip(".")
-            result = extract_bytes(path.read_bytes(), ext, ocr=ocr)
-        save(db, row["id"], result)
-        db.commit()
-        stats.done += 1
-        stats.by_status[result.status] = stats.by_status.get(result.status, 0) + 1
-        if result.status == "error":
-            log.warning("document %s: %s", row["id"], result.error)
+    rows = pending_documents(db, redo, limit)
+    with Progress("extract", len(rows), "documents") as progress:
+        for row in rows:
+            _extract_one(db, data_dir, row, ocr, stats)
+            progress.step()
     return stats
+
+
+def _extract_one(db: Connection, data_dir: Path, row: Row, ocr: bool, stats: ExtractStats) -> None:
+    path = Path(data_dir) / row["r2_key"]
+    if not path.exists():
+        result = Extracted("error", "", error=f"missing file {row['r2_key']}")
+    else:
+        ext = path.suffix.lstrip(".")
+        result = extract_bytes(path.read_bytes(), ext, ocr=ocr)
+    save(db, row["id"], result)
+    db.commit()
+    stats.done += 1
+    stats.by_status[result.status] = stats.by_status.get(result.status, 0) + 1
+    if result.status == "error":
+        log.warning("document %s: %s", row["id"], result.error)

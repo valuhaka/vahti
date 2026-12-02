@@ -13,12 +13,12 @@ See pipeline/people.py for how identities are built.
 from __future__ import annotations
 
 import argparse
-import logging
 import os
 import sys
 from pathlib import Path
 
 from . import people
+from .console import setup_logging
 from .raw_store import Index
 
 
@@ -124,9 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     merge.add_argument("keep")
     merge.add_argument("drop")
     args = parser.parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s"
-    )
+    setup_logging(args.verbose)
 
     index = Index.open(args.data_dir)
     db = index.db

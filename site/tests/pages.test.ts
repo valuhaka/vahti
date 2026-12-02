@@ -102,6 +102,7 @@ describe('pages rendered on request', () => {
     const res = await handle(new Request('https://havain.org/sv/kokoukset/17/'), env);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') ?? '', /text\/html/);
+    assert.match(res.headers.get('strict-transport-security') ?? '', /max-age=\d+/);
     const page = await res.text();
     assert.match(page, /<html lang="sv/);
     assert.match(page, /Investoinnit/);

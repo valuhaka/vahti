@@ -58,10 +58,15 @@ def _parse_date(text: str) -> dt.date | None:
         return None
 
 
-def _date_from_slug(url: str) -> dt.date | None:
-    """Date in a meeting URL ``.../Kokous_<D><M><YYYY>``, when it reads one
-    way only: Kokous_18112026 is 18.11.2026, but Kokous_1112026 could be
-    1.11. or 11.1. and gives None."""
+# An undated link is a fresh agenda, so a slug that reads two ways is taken
+# as the date within this many days of today, when only one of them is.
+FRESH_AGENDA_DAYS = 60
+
+
+def _date_from_slug(url: str, near: dt.date | None = None) -> dt.date | None:
+    """Date in a meeting URL ``.../Kokous_<D><M><YYYY>``. Kokous_18112026 is
+    18.11.2026. Kokous_1122026 could be 1.12. or 11.2.: given ``near``
+    (today), the one within FRESH_AGENDA_DAYS of it, if only one is; else None."""
     m = SLUG_DIGITS.search(urlsplit(url).path)
     if not m:
         return None
@@ -73,7 +78,13 @@ def _date_from_slug(url: str) -> dt.date | None:
             continue
         with contextlib.suppress(ValueError):
             dates.add(dt.date(year, int(month), int(day)))
-    return dates.pop() if len(dates) == 1 else None
+    if len(dates) == 1:
+        return dates.pop()
+    if near is not None:
+        close = [d for d in dates if abs((d - near).days) <= FRESH_AGENDA_DAYS]
+        if len(close) == 1:
+            return close[0]
+    return None
 
 
 def _status_from_label(text: str) -> str:
@@ -88,7 +99,9 @@ def _status_from_label(text: str) -> str:
 _STATUS_RANK = {"minutes": 3, "minutes_unchecked": 2, "agenda": 1, "unknown": 0}
 
 
-def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
+def parse_body_page(
+    html: str, page_url: str, source: Source, today: dt.date | None = None
+) -> list[Meeting]:
     """Return the meetings linked from a body page, newest first as listed."""
     tree = HTMLParser(html)
     found: dict[str, Meeting] = {}
@@ -101,7 +114,7 @@ def parse_body_page(html: str, page_url: str, source: Source) -> list[Meeting]:
         label = _text(a)
         # Usually "Kokous 18.11.2026 Esityslista"; a fresh agenda may be
         # linked as plain "Esityslista", with the date only in the URL.
-        held_on = _parse_date(label) or _date_from_slug(url)
+        held_on = _parse_date(label) or _date_from_slug(url, today or dt.date.today())
         if held_on is None:
             log.warning("No date in meeting link %r (%s)", label, url)
             continue

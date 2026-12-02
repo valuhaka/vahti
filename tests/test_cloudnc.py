@@ -212,10 +212,10 @@ def test_earlier_since_collects_only_the_older_meetings(tmp_path, source, caplog
         stats = backfill_source("pirha-aluevaltuusto", older, CloudNCAdapter(client), store, index)
     assert stats["skipped"] == 3
     assert stats["meetings"] == 3  # 1.4.2025 and 17.12.2024, plus the unchecked one
-    lines = [r.getMessage() for r in caplog.records if "(" in r.getMessage()]
-    assert any("2025-04-01" in m and "not collected before" in m for m in lines)
-    assert any("2024-12-17" in m and "not collected before" in m for m in lines)
-    assert any("again: was minutes_unchecked" in m for m in lines)
+    lines = [r.getMessage() for r in caplog.records]
+    assert any("2025-04-01" in m and "first time" in m for m in lines)
+    assert any("2024-12-17" in m and "first time" in m for m in lines)
+    assert any("unchecked minutes again" in m for m in lines)
 
     caplog.clear()
     with make_client(site) as client:
@@ -446,11 +446,21 @@ def test_undated_agenda_link_takes_date_from_url(source):
         '<a href="/fi-FI/Toimielimet/Aluevaltuusto/Kokous_18112026">Esityslista</a>'
         '<a href="/fi-FI/Toimielimet/Aluevaltuusto/Kokous_1112026">Esityslista</a>'
     )
-    meetings = parse_body_page(html, BASE + source.body_path, source)
-    # 18112026 reads only as 18.11.2026; 1112026 could be 1.11. or 11.1.
+    # 18112026 reads only as 18.11.2026; 1112026 could be 1.11. or 11.1.,
+    # and half a year from both, there is no telling which.
+    meetings = parse_body_page(html, BASE + source.body_path, source, today=dt.date(2026, 6, 15))
     assert [m.held_on for m in meetings] == [dt.date(2026, 11, 18)]
     assert meetings[0].status == "agenda"
     assert meetings[0].title == "Kokous 18.11.2026 Esityslista"
+
+
+def test_undated_agenda_link_picks_the_reading_near_today(source):
+    """keuh.cloudnc.fi listed Kokous_1122026 as plain "Esityslista" on
+    1.12.2026: a fresh agenda, so 1.12.2026, not 11.2.2026."""
+    html = '<a href="/fi-FI/Toimielimet/Aluehallitus/Kokous_1122026">Esityslista</a>'
+    meetings = parse_body_page(html, BASE + source.body_path, source, today=dt.date(2026, 12, 1))
+    assert [m.held_on for m in meetings] == [dt.date(2026, 12, 1)]
+    assert meetings[0].title == "Kokous 1.12.2026 Esityslista"
 
 
 def test_one_failing_source_does_not_stop_the_rest(tmp_path, monkeypatch):
@@ -502,3 +512,53 @@ def test_robots_that_never_answers_counts_as_none():
     # One try for robots.txt, no retry backoff, and it is not asked again.
     assert seen == ["/robots.txt", "/file.zip", "/other.zip"]
     assert all(s <= 1.0 for s in sleeps)
+
+
+def test_a_site_that_keeps_failing_is_left_for_the_next_run(tmp_path, source, caplog):
+    """pohde.cloudnc.fi answered 503 for every meeting for an hour; after three
+    meetings in a row fail, the rest wait for the next run, and each failure
+    is one line, not a traceback."""
+    from pipeline.backfill import SITE_DOWN_AFTER, source_summary
+
+    site = FakeSite()
+    down = site.handler
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/Kokous_" in request.url.path:
+            site.requests.append(request.url.path)
+            return httpx.Response(503, headers={"retry-after": "5"})
+        return down(request)
+
+    site.handler = handler
+    caplog.set_level("INFO", logger="vahti.backfill")
+    clock = FakeClock()
+    with make_client(site, clock) as client:
+        stats = backfill_source(
+            "pirha-aluevaltuusto",
+            source,
+            CloudNCAdapter(client),
+            LocalRawStore(tmp_path),
+            Index(tmp_path / "vahti.sqlite"),
+        )
+    assert stats["failed"] == SITE_DOWN_AFTER
+    assert stats["stopped"] == stats["listed"] - SITE_DOWN_AFTER > 0
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == SITE_DOWN_AFTER + 1
+    assert "503 Service Unavailable from pirha.cloudnc.fi" in errors[0].getMessage()
+    assert all(getattr(r, "brief", False) for r in errors[:-1])
+    assert "for the next run" in errors[-1].getMessage()
+    assert 5.0 in clock.sleeps  # Retry-After is honoured
+    line = source_summary("pirha-aluevaltuusto", stats, "1 s")
+    assert "!! 3 failed" in line and "left for the next run" in line
+
+
+def test_summary_line_reads_short():
+    from pipeline.backfill import source_summary
+
+    quiet = {"meetings": 0, "skipped": 19, "documents_new": 0, "files_new": 0, "failed": 0,
+             "missing": 0, "listed": 19, "stopped": 0}  # fmt: skip
+    assert source_summary("a", quiet, "5 s") == "= a: nothing new; 19 already complete; 5 s"
+    busy = dict(quiet, meetings=1, skipped=75, documents_new=71, files_new=37)
+    assert source_summary("b", busy, "25 s") == (
+        "= b: 1 meeting collected, 71 new documents (37 files); 75 already complete; 25 s"
+    )
