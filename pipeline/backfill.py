@@ -53,12 +53,34 @@ IMPORTERS = {"eduskunta": EduskuntaImporter}
 PLATFORMS = set(ADAPTERS) | set(IMPORTERS)
 
 
+# The config files read when no path is given: the national and county
+# sources, then the municipal ones (made by scripts/municipal_sources.py).
+CONFIG_FILES = ("config/sources.yaml", "config/municipalities.yaml")
+
+# The organisation kinds collected when no source is named. Municipalities
+# are left out unless VAHTI_KINDS adds them: they would outgrow Supabase's
+# free plan (docs/storage.md). Sources marked ``pilot`` (a few cities) are
+# collected anyway.
+DEFAULT_KINDS = ("parliament", "county")
+KINDS = ("parliament", "county", "municipality")
+
+
+def collected_kinds(value: str | None = None) -> tuple[str, ...]:
+    """The kinds named in VAHTI_KINDS (comma or space separated), else the default."""
+    value = os.environ.get("VAHTI_KINDS", "") if value is None else value
+    kinds = tuple(k for k in value.replace(",", " ").split() if k)
+    unknown = [k for k in kinds if k not in KINDS]
+    if unknown:
+        raise ValueError(f"VAHTI_KINDS: unknown kind(s) {', '.join(unknown)}; known: {KINDS}")
+    return kinds or DEFAULT_KINDS
+
+
 def load_sources(path: Path | None = None) -> dict[str, Source]:
     if path is None:
-        text = resources.files("pipeline").joinpath("config/sources.yaml").read_text("utf-8")
+        texts = [resources.files("pipeline").joinpath(f).read_text("utf-8") for f in CONFIG_FILES]
     else:
-        text = Path(path).read_text("utf-8")
-    rows = yaml.safe_load(text)["sources"]
+        texts = [Path(path).read_text("utf-8")]
+    rows = [row for text in texts for row in yaml.safe_load(text)["sources"]]
     out: dict[str, Source] = {}
     for row in rows:
         row = dict(row)
@@ -66,6 +88,8 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
         since = row.pop("since", None)
         if isinstance(since, str):
             since = dt.date.fromisoformat(since)
+        if sid in out:
+            raise ValueError(f"source {sid} is configured twice")
         source = Source(since=since, **row)
         if source.enabled and source.platform not in PLATFORMS:
             raise ValueError(
@@ -247,8 +271,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", type=Path, help="alternative sources.yaml")
     p.add_argument(
         "--kind",
-        choices=["county", "municipality", "parliament"],
-        help="with no source ids: only sources of this org_kind",
+        choices=list(KINDS),
+        help="with no source ids: only sources of this org_kind (default: the kinds in"
+        " VAHTI_KINDS, else parliament and county)",
     )
     p.add_argument(
         "--since", type=dt.date.fromisoformat, help="override the earliest meeting date, YYYY-MM-DD"
@@ -279,10 +304,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     sources = load_sources(args.config)
+    kinds = (args.kind,) if args.kind else collected_kinds()
     wanted = args.sources or [
         sid
         for sid, s in sources.items()
-        if s.enabled and (args.kind is None or s.org_kind == args.kind)
+        if s.enabled and (s.org_kind in kinds or (s.pilot and not args.kind))
     ]
     unknown = [s for s in wanted if s not in sources]
     if unknown:

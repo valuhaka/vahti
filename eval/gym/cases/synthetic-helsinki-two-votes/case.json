@@ -1,0 +1,109 @@
+{
+  "id": "synthetic-helsinki-two-votes",
+  "kind": "synthetic",
+  "source": {
+    "organisation": "Helsinki",
+    "body": "Kaupunginvaltuusto",
+    "held_on": "2025-09-10",
+    "title": "Valtuutettu Aino Esimerkin aloite kouluruoasta"
+  },
+  "documents": [
+    {
+      "file": "item.txt"
+    }
+  ],
+  "label": {
+    "status": "verified",
+    "by": "Claude (constructed)",
+    "on": "2026-12-01",
+    "notes": "Synthetic, in the shape of a paatokset.hel.fi decision page: two votes, each a labelled count with the names on the next line, then the page's result table."
+  },
+  "expected": {
+    "votes": [
+      {
+        "question": "Valtuutettu Matti Mallin toivomusponsi",
+        "yes_means": "toivomusponnen hyväksyminen",
+        "no_means": "toivomusponnen hylkääminen",
+        "stated_counts": {
+          "yes": 4,
+          "no": 2,
+          "blank": 1,
+          "absent": 0
+        },
+        "ballots": [
+          {
+            "name": "Aino Esimerkki",
+            "choice": "yes"
+          },
+          {
+            "name": "Liisa Lainen",
+            "choice": "yes"
+          },
+          {
+            "name": "Matti Malli",
+            "choice": "yes"
+          },
+          {
+            "name": "Olli Onni",
+            "choice": "yes"
+          },
+          {
+            "name": "Pekka Peto",
+            "choice": "no"
+          },
+          {
+            "name": "Sanna Suo",
+            "choice": "no"
+          },
+          {
+            "name": "Kaisa Kuusi",
+            "choice": "blank"
+          }
+        ],
+        "source_quote": "Jaa-äänet: 4"
+      },
+      {
+        "question": "Valtuutettu Sanna Suon toivomusponsi",
+        "yes_means": "toivomusponnen hyväksyminen",
+        "no_means": "toivomusponnen hylkääminen",
+        "stated_counts": {
+          "yes": 2,
+          "no": 5,
+          "blank": 0,
+          "absent": 0
+        },
+        "ballots": [
+          {
+            "name": "Pekka Peto",
+            "choice": "yes"
+          },
+          {
+            "name": "Sanna Suo",
+            "choice": "yes"
+          },
+          {
+            "name": "Aino Esimerkki",
+            "choice": "no"
+          },
+          {
+            "name": "Kaisa Kuusi",
+            "choice": "no"
+          },
+          {
+            "name": "Liisa Lainen",
+            "choice": "no"
+          },
+          {
+            "name": "Matti Malli",
+            "choice": "no"
+          },
+          {
+            "name": "Olli Onni",
+            "choice": "no"
+          }
+        ],
+        "source_quote": "Jaa-äänet: 2"
+      }
+    ]
+  }
+}

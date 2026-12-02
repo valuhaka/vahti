@@ -1,9 +1,11 @@
+import { otherNames } from '../aliases.ts';
+import { fold } from '../client/fold.ts';
 import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import { levelOf, LEVELS } from '../levels.ts';
 import type { Choice, Party, PartySpan, Person, PersonBallot, PersonLink, PersonSeat } from '../db/index.ts';
 import { html, type SafeHtml } from './html.ts';
 import { peek } from './card-table.ts';
-import { layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
+import { absolute, layout, meetingPath, partyPath, peoplePath, personPath, regionPath } from './layout.ts';
 import { formerParties } from '../parties.ts';
 
 export interface PersonData {
@@ -13,15 +15,10 @@ export interface PersonData {
 
 /**
  * Lowercase ASCII words, as pipeline/people.py `fold` and the browser's
- * search do, so "hakkinen" finds "Häkkinen".
+ * search do, so "hakkinen" finds "Häkkinen" (src/client/fold.ts).
  */
 export function foldName(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+  return fold(text);
 }
 
 function choiceLabel(choice: Choice | 'tie', locale: Locale): string {
@@ -388,10 +385,26 @@ ${partiesSection(person, locale)}
 ${identitySection(person, locale)}
 </details>`;
 
+  const shownParty = personParty(person);
+  const seo = getDictionary(locale).seo;
   return layout({
     locale,
     title: person.display_name,
     body,
+    description: (shownParty ? seo.personParty.replace('{party}', partyName(shownParty, locale)) : seo.person).replace('{name}', person.display_name),
+    structuredData: [
+      {
+        '@type': 'Person',
+        name: person.display_name,
+        url: absolute(personPath(locale, person.slug)),
+        ...(person.given_names ? { givenName: person.given_names } : {}),
+        familyName: person.family_name,
+        ...(shownParty ? { affiliation: { '@type': 'Organization', name: partyName(shownParty, locale) } } : {}),
+        ...(person.links.some((l) => ['official', 'website', 'wikipedia'].includes(l.kind))
+          ? { sameAs: person.links.filter((l) => ['official', 'website', 'wikipedia'].includes(l.kind)).map((l) => l.url) }
+          : {}),
+      },
+    ],
     scripts: ['person-filter', ...(ballots.length > 0 ? ['table-sort', 'peek'] : [])],
     breadcrumbs: [
       { href: peoplePath(locale), label: p.indexTitle },
@@ -417,13 +430,17 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   const p = getDictionary(locale).person;
 
   const parties = new Map<string, Party>();
-  const areas = new Map<string, { name: string; kind: string }>();
+  const areas = new Map<string, { name: string; kind: string; aliases: string[] }>();
   const districts = new Map<string, string>();
   for (const person of people) {
     const party = personParty(person);
     if (party) parties.set(party.slug, party);
     for (const s of person.seats) {
-      if (s.organisation_kind !== 'government') areas.set(areaOf(s), { name: organisationName(s, locale), kind: s.organisation_kind });
+      if (s.organisation_kind !== 'government') {
+        const name = organisationName(s, locale);
+        const aliases = otherNames({ slug: s.organisation_slug, name_fi: s.organisation_fi, name_sv: s.organisation_sv }, name);
+        areas.set(areaOf(s), { name, kind: s.organisation_kind, aliases });
+      }
       const d = constituency(s, locale);
       if (d) districts.set(foldName(s.constituency_fi ?? d), d);
     }
@@ -475,7 +492,7 @@ ${byName(parties, (party) => partyName(party, locale)).map(
 <option value="">${p.allAreas}</option>
 ${areaGroups.map(
   (g) => html`<optgroup label="${g.label}">
-${g.options.map(([value, a]) => html`<option value="${value}">${a.name}</option>\n`)}</optgroup>
+${g.options.map(([value, a]) => html`<option value="${value}"${a.aliases.length > 0 && html` data-aliases="${a.aliases.join('|')}"`}>${a.name}</option>\n`)}</optgroup>
 `,
 )}</select>
 ${
@@ -509,6 +526,7 @@ ${people.map(row)}</tbody>
     locale,
     title: p.indexTitle,
     body,
+    description: getDictionary(locale).seo.people,
     scripts: people.length > 0 ? ['people-filter', 'table-sort', 'peek'] : [],
     pathFor: peoplePath,
   });

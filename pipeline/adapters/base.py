@@ -87,6 +87,9 @@ class Source:
     # Disabled sources are listed but never collected.
     enabled: bool = True
     note: str = ""
+    # Collected by default even when its org_kind is not in VAHTI_KINDS: the
+    # few municipalities collected on the free database plan.
+    pilot: bool = False
 
 
 @dataclass(frozen=True)

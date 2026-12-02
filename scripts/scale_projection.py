@@ -156,7 +156,96 @@ def projection() -> dict[str, float]:
     return p
 
 
+# --- The municipal sources configured now (pipeline/config/municipalities.yaml) --
+# Councils and boards from 1 June 2025 (the term's start) to the end of 2026.
+PILOT_YEARS = 19 / 12
+MUNI_BOARD_MEETINGS_YEAR = 30  # the scouting sample: 25 to 44 since June 2025
+MUNI_BOARD_ITEMS = 12
+MUNI_BOARD_VOTES = 0.5  # named votes per meeting
+MUNI_BOARD_VOTERS = 11
+# Helsinki: 85 councillors, about 20 council meetings a year; a board of 15
+# meeting about 44 times a year with long agendas.
+HELSINKI = {"council": (20, 15, 2, 85), "board": (44, 30, 0.5, 15)}
+PILOT_PEOPLE = 10_000  # 8,586 councillors and the substitutes who sit
+NOW_COUNTIES_AND_EDUSKUNTA = 200 * MB  # docs/storage.md, decided 25 November 2026
+
+
+def pilot(only_pilot: bool = False) -> dict[str, float]:
+    """Database size of the municipal councils and boards in the config (or
+    of those marked pilot)."""
+    import pathlib
+
+    import yaml
+
+    cfg = pathlib.Path(__file__).resolve().parent.parent / "pipeline/config/municipalities.yaml"
+    rows = yaml.safe_load(cfg.read_text("utf-8"))["sources"]
+    if only_pilot:
+        rows = [r for r in rows if r.get("pilot")]
+    shapes = {
+        "council": (MUNI_MEETINGS_YEAR, MUNI_ITEMS, MUNI_VOTES, MUNI_VOTERS),
+        "board": (MUNI_BOARD_MEETINGS_YEAR, MUNI_BOARD_ITEMS, MUNI_BOARD_VOTES, MUNI_BOARD_VOTERS),
+    }
+    meetings = items = votes = ballots = 0.0
+    for r in rows:
+        shape = HELSINKI if r["org"] == "helsinki" else shapes
+        m_year, n_items, n_votes, voters = shape[r["body_kind"]]
+        m = m_year * PILOT_YEARS
+        meetings += m
+        items += m * n_items
+        votes += m * n_votes
+        ballots += m * n_votes * voters
+    docs = items * DOCS_PER_ITEM
+    people_n = PILOT_PEOPLE * len({r["org"] for r in rows}) / 138
+    db = (
+        items * ITEM_COUNCIL
+        + docs * (DOCUMENT + EXTRACTION)
+        + votes * VOTE
+        + ballots * ROSTER_MEMBER
+        + items * (VOTE_CANDIDATES * LLM_PER_CANDIDATE + VOTE_TEXT_PER_ITEM)
+        + meetings * MEETING
+        + people_n * PERSON
+    )
+    return {
+        "municipalities": len({r["org"] for r in rows}),
+        "bodies": len(rows),
+        "meetings": meetings,
+        "items": items,
+        "votes": votes,
+        "db": db,
+        "db_year": (db - people_n * PERSON) / PILOT_YEARS,
+        "requests": docs + meetings * REQUESTS_PER_MEETING_EXTRA,
+        "raw": docs * RAW_PER_DOC,
+        "candidates": items * VOTE_CANDIDATES,
+    }
+
+
 def main() -> None:
+    q = pilot()
+    print("Municipal councils and boards in pipeline/config/municipalities.yaml,")
+    print("1 June 2025 to the end of 2026")
+    print(
+        f"  {q['municipalities']:,.0f} municipalities, {q['bodies']:,.0f} bodies:"
+        f" {q['meetings']:,.0f} meetings, {q['items']:,.0f} agenda items,"
+        f" {q['votes']:,.0f} named votes"
+    )
+    print(
+        f"  database: about {q['db'] / MB:,.0f} MB, then {q['db_year'] / MB:,.0f} MB a year;"
+        f" with the counties and Eduskunta (about {NOW_COUNTIES_AND_EDUSKUNTA / MB:.0f} MB):"
+        f" {(q['db'] + NOW_COUNTIES_AND_EDUSKUNTA) / MB:,.0f} MB"
+        f" (free plan {SUPABASE_FREE_DB / MB:.0f} MB)"
+    )
+    print(
+        f"  requests: {q['requests']:,.0f} ({q['requests'] / 3600:,.0f} hours at one a second,"
+        f" {q['requests'] / 3600 / 8:,.0f} with 8 jobs); raw files {q['raw'] / GB:,.0f} GB;"
+        f" vote candidates for step 3: {q['candidates']:,.0f}"
+    )
+    q = pilot(only_pilot=True)
+    print(
+        f"  the pilot (pilot: true, collected by default): {q['municipalities']:,.0f}"
+        f" municipalities, {q['meetings']:,.0f} meetings, about {q['db'] / MB:,.0f} MB,"
+        f" then {q['db_year'] / MB:,.0f} MB a year"
+    )
+    print()
     p = projection()
     print("Workload, 2020 to the end of 2026")
     print(f"  Eduskunta: {p['parl_votes']:,.0f} votes in {p['parl_sessions']:,.0f} sessions")

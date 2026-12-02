@@ -191,8 +191,8 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
     if not by_org:
         raise ValueError("No county rows in the file: is it av-2025_ehd_maa.csv(.zip)?")
 
-    db.execute("DELETE FROM membership WHERE source = 'election'")
-    db.execute("DELETE FROM party_membership WHERE source = 'election'")
+    # Municipal councillors (pipeline/kuntavaalit_import.py) keep their rows.
+    db.execute("DELETE FROM membership WHERE source = 'election' AND organisation_kind = 'county'")
     counts: dict[str, int] = defaultdict(int)
     for org, candidates in sorted(by_org.items()):
         council = _council(index, org)
@@ -249,20 +249,39 @@ def import_results(index: Index, data: bytes) -> dict[str, int]:
                 " VALUES (?, ?, 'county', ?, ?, ?, ?, ?, ?, ?, NULL, 'election')",
                 (pid, org_id, org_fi, org_sv, body_fi, body_sv, role, party_id, TERM_STARTS),
             )
-            is_mp = db.execute(
-                "SELECT 1 FROM person WHERE id = ? AND source = 'eduskunta'", (pid,)
-            ).fetchone()
-            # An MP's party history comes from the Eduskunta roster.
-            if party_id is not None and not is_mp:
-                db.execute(
-                    "INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source)"
-                    " VALUES (?, ?, ?, NULL, 'election')",
-                    (pid, party_id, ELECTION_DAY),
-                )
-                db.execute("UPDATE person SET party_id = ? WHERE id = ?", (party_id, pid))
             counts["elected" if role == "member" else "deputies"] += 1
+    counts["party_spans"] = rebuild_election_parties(db)
     db.commit()
     return dict(counts)
+
+
+def rebuild_election_parties(db) -> int:
+    """Party history from every seat won in an election (county and
+    municipal, ``membership`` source ``election``): one ``party_membership``
+    row per person from election day, with the party of their county seat
+    when they have one, else of a municipal one, a member's seat before a
+    deputy's. MPs are left out: their party history comes from the Eduskunta
+    roster. Sets ``person.party_id`` too. Does not commit; returns the rows."""
+    db.execute("DELETE FROM party_membership WHERE source = 'election'")
+    rows = db.execute(
+        "SELECT ms.person_id, ms.party_id FROM membership ms"
+        " JOIN person p ON p.id = ms.person_id"
+        " WHERE ms.source = 'election' AND ms.party_id IS NOT NULL AND p.source <> 'eduskunta'"
+        " ORDER BY ms.person_id, CASE ms.organisation_kind WHEN 'county' THEN 0 ELSE 1 END,"
+        " CASE ms.role WHEN 'member' THEN 0 ELSE 1 END, ms.id"
+    ).fetchall()
+    done: set[int] = set()
+    for person_id, party_id in rows:
+        if person_id in done:
+            continue
+        done.add(person_id)
+        db.execute(
+            "INSERT INTO party_membership (person_id, party_id, starts_on, ends_on, source)"
+            " VALUES (?, ?, ?, NULL, 'election')",
+            (person_id, party_id, ELECTION_DAY),
+        )
+        db.execute("UPDATE person SET party_id = ? WHERE id = ?", (party_id, person_id))
+    return len(done)
 
 
 def fetch_results(client) -> bytes:

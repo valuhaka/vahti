@@ -13,5 +13,5 @@ export function renderNotFound(locale: Locale): string {
   const body = html`<h1>${t.notFound.title}</h1>
 <p>${t.notFound.text}</p>
 <p><a href="${localePath(locale)}">${t.notFound.home}</a></p>`;
-  return layout({ locale, title: t.notFound.title, body });
+  return layout({ locale, title: t.notFound.title, body, noindex: true });
 }
