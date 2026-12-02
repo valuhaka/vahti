@@ -317,7 +317,7 @@ ${
   html`<section class="seat-figures" aria-labelledby="hall-heading">
 <h2 id="hall-heading">${t.parliamentTitle}</h2>
 ${parliamentFigure(hall, locale, levelPath(locale, 'parliament'))}
-${seatLegend(hall, locale)}
+${seatLegend(hall, locale, undefined, { label: t.ministers, note: t.ministersNote })}
 </section>`
 }
 ${

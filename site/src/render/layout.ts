@@ -331,7 +331,8 @@ export function layout({
   const summary = description ?? t.site.tagline;
   const self = pathFor(locale);
   const data = [...structuredData, ...(breadcrumbs.length > 0 ? [breadcrumbData(locale, breadcrumbs, self)] : [])];
-  const allScripts = ['theme', 'menu', ...scripts];
+  // Every drop-down can be typed into (src/client/combo-select.ts); last, after the scripts that set them.
+  const allScripts = ['theme', 'menu', ...scripts, ...(body.__html.includes('<select') ? ['combo-select'] : [])];
   const current = section ?? sectionOf(locale, pathFor(locale));
   const menu: [Section, string, string][] = [
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),

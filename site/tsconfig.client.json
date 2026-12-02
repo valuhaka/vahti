@@ -10,7 +10,9 @@
     "noUncheckedIndexedAccess": true,
     "rootDir": "src/client",
     "outDir": "dist/assets",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["src/client"]
 }

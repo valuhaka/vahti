@@ -4,12 +4,16 @@
  * map of the wellbeing services counties with each council as a block of
  * squares, one per councillor, over its county. Both are inline SVG, so
  * they need no script; every seat and square has a tooltip and links to
- * the person's page, every block to the county's page.
+ * the person's page, every block to the county's page. The hall moves the
+ * ministers, and a council figure its board members, to an outlined band
+ * in front.
  */
 import type { Party } from '../db/index.ts';
 import { formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import {
   BLOCK,
+  byParty,
+  councilLayout,
   hallLayout,
   largestParty,
   partyColour,
@@ -29,24 +33,64 @@ function partyLabel(party: Party | null, locale: Locale, noParty?: string): stri
   return party ? partyAbbreviation(party, locale) : (noParty ?? getDictionary(locale).seats.noParty);
 }
 
+/** The front band in a colour key: its name, and what the band is. */
+export interface BandKey {
+  label: string;
+  note: string;
+}
+
 /**
  * Colour key: each party's swatch, name and number of seats. `noParty`
  * names the seats with no party (on a municipal council, the local lists).
+ * With `band`, a last entry for the figure's front band (ministers, the
+ * board): a square outlined as the band is, split into its parties' colours.
  */
-export function seatLegend(seats: readonly FigureSeat[], locale: Locale, noParty?: string): SafeHtml {
+export function seatLegend(seats: readonly FigureSeat[], locale: Locale, noParty?: string, band?: BandKey): SafeHtml {
+  const front = band ? frontSeats(seats) : [];
   return html`<ul class="seat-legend">
 ${partyTally(seats).map(
   ({ party, seats: n }) => html`<li><span class="swatch" style="background:${partyColour(party)}"></span>${
     party ? html`<a href="${partyPath(locale, party.slug)}" title="${partyName(party, locale)}">${partyLabel(party, locale)}</a>` : partyLabel(party, locale, noParty)
   } <span class="muted">${formatNumber(n, locale)}</span></li>\n`,
-)}</ul>`;
+)}${
+    band &&
+    front.length > 0 &&
+    html`<li class="band-key" title="${band.note}"><span class="swatch band" style="background:${splitColours(front)}"></span>${band.label} <span class="muted">${formatNumber(front.length, locale)}</span></li>\n`
+  }</ul>`;
 }
 
-/** A seat's tooltip: 'Petteri Orpo (KOK), paikka 112'. */
-function seatTitle(s: FigureSeat, locale: Locale, noParty?: string): string {
+/** The seats in a figure's front band, party by party; never the Speaker. */
+function frontSeats(seats: readonly FigureSeat[]): FigureSeat[] {
+  return byParty(seats.filter((s) => s.board && s.seat !== 0));
+}
+
+/** A CSS background of the seats' party colours side by side, left to right, each as wide as its share. */
+function splitColours(seats: readonly FigureSeat[]): string {
+  const runs: { colour: string; n: number }[] = [];
+  for (const s of byParty(seats)) {
+    const colour = partyColour(s.party);
+    const last = runs.at(-1);
+    if (last?.colour === colour) last.n += 1;
+    else runs.push({ colour, n: 1 });
+  }
+  let at = 0;
+  const stops = runs.map(({ colour, n }) => {
+    const from = at;
+    at += (n / seats.length) * 100;
+    return `${colour} ${fix(from)}% ${fix(at)}%`;
+  });
+  return `linear-gradient(to right, ${stops.join(', ')})`;
+}
+
+/**
+ * A seat's tooltip: 'Petteri Orpo (KOK), paikka 112, ministeri'. `role`
+ * names the band the seat's holder is in, if any.
+ */
+function seatTitle(s: FigureSeat, locale: Locale, noParty?: string, role?: string): string {
   const t = getDictionary(locale);
   const who = s.seat === 0 ? `${t.person.roles.speaker}: ${s.name}` : s.name;
-  return `${who} (${partyLabel(s.party, locale, noParty)})${s.seat ? `, ${t.seats.seat} ${s.seat}` : ''}`;
+  const seat = s.seat ? `, ${t.seats.seat} ${s.seat}` : '';
+  return `${who} (${partyLabel(s.party, locale, noParty)})${seat}${s.board && role ? `, ${role}` : ''}`;
 }
 
 const linked = (s: FigureSeat, locale: Locale, inner: SafeHtml): SafeHtml =>
@@ -54,25 +98,39 @@ const linked = (s: FigureSeat, locale: Locale, inner: SafeHtml): SafeHtml =>
 
 /**
  * Eduskunta's plenary hall, one circle per seat in seat-number order, in
- * Wikipedia's layout of four sectors (src/seat-figures.ts hallLayout). With
- * `href` the whole figure is one link (the Parties page links it to the
- * Eduskunta page); without, each seat links to its member's page. Every
- * seat has its member as a tooltip either way.
+ * Wikipedia's layout of four sectors (src/seat-figures.ts hallLayout). The
+ * ministers sit again in a band in front, party by party, outlined; their
+ * own seats are faded. With `href` the whole figure is one link (the
+ * Parties page links it to the Eduskunta page); without, each seat links
+ * to its member's page. Every seat has its member as a tooltip either way.
  */
 export function parliamentFigure(seats: readonly FigureSeat[], locale: Locale, href: string | null = null): SafeHtml {
   const t = getDictionary(locale).seats;
   const width = 600;
-  const { seats: places, height, r } = hallLayout(width);
+  const ministers = frontSeats(seats);
+  const { seats: places, height, r, band } = hallLayout(width, ministers.length);
   const bySeat = new Map(seats.map((s) => [s.seat, s]));
   const circles = places.map((p) => {
     const s = bySeat.get(p.seat);
     if (!s) return html`<circle class="seat empty" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(r)}"></circle>`;
-    const circle = html`<circle class="seat" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale)}</title></circle>`;
+    const faded = s.board && s.seat !== 0;
+    const circle = html`<circle class="seat${faded ? ' faded' : ''}" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s.party)}"${faded ? html` fill-opacity="0.5"` : html``}><title>${seatTitle(s, locale, undefined, t.minister)}</title></circle>`;
     return href ? circle : linked(s, locale, circle);
   });
+  const front =
+    band &&
+    html`<g class="band">
+${ministers.map((s, i) => {
+  const p = band.seats[i]!;
+  const circle = html`<circle class="seat" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(r)}" fill="${partyColour(s.party)}"><title>${t.ministers}: ${s.name} (${partyLabel(s.party, locale)})</title></circle>`;
+  return href ? circle : linked(s, locale, circle);
+})}
+<path class="band-outline" d="${band.path}"><title>${t.ministers}</title></path>
+</g>`;
   const svg = html`<svg viewBox="0 0 ${width} ${Math.ceil(height)}" role="img" aria-labelledby="hall-title">
 <title id="hall-title">${t.parliamentTitle}</title>
 ${circles}
+${front}
 </svg>`;
   return html`<figure class="seat-figure hall${href ? ' linked' : ''}">
 ${href ? html`<a href="${href}" aria-label="${t.parliamentTitle}">${svg}</a>` : svg}
@@ -204,7 +262,7 @@ const overlaps = (b: readonly number[], v: readonly number[]) =>
 /**
  * Finland's municipalities, each coloured by the largest party on its
  * council (`councils` by organisation slug); a municipality with no
- * councillors yet is grey, Åland's are drawn dashed. Each with a page links
+ * councillors yet is left white, Åland's are drawn dashed. Each with a page links
  * to it. With `selected`, the map shows that municipality's county, the
  * municipality outlined, and the neighbouring counties' municipalities
  * faded.
@@ -275,30 +333,52 @@ ${rows.map(
 )}</ul>`;
 }
 
+/** How a council figure names its seats and its board. */
+export interface CouncilFigureOptions {
+  /** What the seats with no party are (on a municipal council, the local lists). */
+  noParty?: string;
+  /** The board's name (aluehallitus, kunnanhallitus), for the band's outline and tooltips. */
+  board?: string;
+}
+
 /**
- * One council, larger: a square per councillor in party order, rows of
- * COUNCIL_COLUMNS, each square linking to the councillor's page.
+ * One council, larger: a half circle of seats in party order, left to
+ * right, each seat linking to the councillor's page. Councillors on the
+ * board sit in a band of the front rows, again party by party, outlined.
  */
-const COUNCIL_COLUMNS = 12;
-export function councilFigure(seats: readonly FigureSeat[], locale: Locale, title: string, noParty?: string): SafeHtml {
-  const cell = 20;
-  const gap = 3;
-  const cols = Math.min(seats.length, COUNCIL_COLUMNS);
-  const rows = Math.ceil(seats.length / COUNCIL_COLUMNS);
-  const width = cols * cell + (cols - 1) * gap;
-  const height = rows * cell + (rows - 1) * gap;
-  const squares = seats.map((s, i) =>
-    linked(
+export function councilFigure(
+  seats: readonly FigureSeat[],
+  locale: Locale,
+  title: string,
+  options: CouncilFigureOptions = {},
+): SafeHtml {
+  const { noParty, board: boardName } = options;
+  const board = byParty(seats.filter((s) => s.board));
+  const rest = byParty(seats.filter((s) => !s.board));
+  const layout = councilLayout(seats.length, board.length);
+  const circles = [...board, ...rest].map((s, i) => {
+    const p = layout.seats[i]!;
+    return linked(
       s,
       locale,
-      html`<rect class="seat" x="${(i % COUNCIL_COLUMNS) * (cell + gap)}" y="${Math.floor(i / COUNCIL_COLUMNS) * (cell + gap)}" width="${cell}" height="${cell}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale, noParty)}</title></rect>`,
-    ),
-  );
+      html`<circle class="seat" cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(layout.r)}" fill="${partyColour(s.party)}"><title>${seatTitle(s, locale, noParty, boardName?.toLowerCase())}</title></circle>`,
+    );
+  });
   return html`<figure class="seat-figure council-seats">
-<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
-${squares}
+<svg viewBox="0 0 ${fix(layout.width)} ${Math.ceil(layout.height)}" style="max-width:${Math.round(Math.min(420, layout.width * 1.5))}px" role="img" aria-label="${title}">
+${circles}
+${layout.band && html`<path class="band-outline" d="${layout.band}">${boardName && html`<title>${boardName}</title>`}</path>`}
 </svg>
 </figure>`;
+}
+
+/** Board members who are not councillors, as a line under a council figure. */
+export function boardAlso(outsiders: readonly FigureSeat[], locale: Locale, noParty?: string): SafeHtml {
+  if (outsiders.length === 0) return html``;
+  const t = getDictionary(locale).seats;
+  return html`<p class="board-also small">${t.boardAlso}: ${outsiders.map(
+    (s, i) => html`${i > 0 && ', '}${s.slug ? html`<a href="${personPath(locale, s.slug)}">${s.name}</a>` : s.name} (${partyLabel(s.party, locale, noParty)})`,
+  )}</p>`;
 }
 
 /**
@@ -308,13 +388,19 @@ ${squares}
  */
 export function parliamentImage(seats: readonly FigureSeat[]): string {
   const width = 600;
-  const { seats: places, height, r } = hallLayout(width);
+  const ministers = frontSeats(seats);
+  const { seats: places, height, r, band } = hallLayout(width, ministers.length);
   const bySeat = new Map(seats.map((s) => [s.seat, s]));
   const circles = places
     .map((p) => {
       const s = bySeat.get(p.seat);
-      return `<circle cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s?.party ?? null)}"/>`;
+      const faded = s?.board && p.seat !== 0 ? ' fill-opacity="0.5"' : '';
+      return `<circle cx="${fix(p.x)}" cy="${fix(p.y)}" r="${fix(p.seat === 0 ? r * 1.15 : r)}" fill="${partyColour(s?.party ?? null)}"${faded}/>`;
     })
     .join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${Math.ceil(height)}">${circles}</svg>\n`;
+  const front = band
+    ? ministers.map((s, i) => `<circle cx="${fix(band.seats[i]!.x)}" cy="${fix(band.seats[i]!.y)}" r="${fix(r)}" fill="${partyColour(s.party)}"/>`).join('') +
+      `<path d="${band.path}" fill="none" stroke="#55606a" stroke-width="2.5"/>`
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${Math.ceil(height)}">${circles}${front}</svg>\n`;
 }

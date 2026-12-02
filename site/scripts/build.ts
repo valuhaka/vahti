@@ -63,7 +63,7 @@ import {
 import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
-import { councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
+import { boardOutsiders, councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
 import { parliamentImage } from '../src/render/seat-figures.ts';
 
 /** The front page's Edustajat picture, written by the build from data/eduskunta-seating.json. */
@@ -227,9 +227,15 @@ export async function build(): Promise<void> {
   const home: HomeData = {
     ...data,
     interest,
-    counties: figures.map ? { map: figures.map, councils: figures.councils } : undefined,
+    counties: figures.map
+      ? { map: figures.map, councils: figures.councils, outsiders: boardOutsiders(data.people, book) }
+      : undefined,
     municipalities: figureData.municipalities
-      ? { map: figureData.municipalities, councils: councilSeats(data.people, book, 'municipality') }
+      ? {
+          map: figureData.municipalities,
+          councils: councilSeats(data.people, book, 'municipality'),
+          outsiders: boardOutsiders(data.people, book, 'municipality'),
+        }
       : undefined,
     parliament: figures.parliament,
   };
