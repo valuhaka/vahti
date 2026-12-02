@@ -18,6 +18,7 @@ import { councilName, foldName, personParty, renderPeople, renderPerson } from '
 
 const vote: VoteSummary = {
   id: 1,
+  uuid: null,
   meeting_id: 7,
   agenda_item_id: 1,
   held_on: '2025-11-03',

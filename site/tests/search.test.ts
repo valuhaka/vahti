@@ -9,6 +9,7 @@ import { searchRecord, searchRecords } from '../src/search.ts';
 
 const vote: VoteSummary = {
   id: 34,
+  uuid: null,
   meeting_id: 12,
   agenda_item_id: 1,
   held_on: '2025-11-03',

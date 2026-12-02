@@ -14,8 +14,9 @@
  */
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
-import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
-import { HSTS, SITE_ORIGIN, redirectOf } from './render/layout.ts';
+import { routeOf, shardFileOf, shardKeyOf, type PageRoute } from './pages.ts';
+import { renderVotePage, type VoteData } from './render/vote-page.ts';
+import { HSTS, SITE_ORIGIN, redirectOf, votePath } from './render/layout.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
@@ -47,6 +48,7 @@ async function loadShard(env: Env, origin: string, file: string): Promise<Record
 }
 
 function renderRoute(route: PageRoute, input: unknown): string {
+  if (route.kind === 'vote') return renderVotePage(route.locale, input as VoteData);
   return route.kind === 'meeting'
     ? renderMeeting(route.locale, input as MeetingData)
     : renderPerson(route.locale, input as PersonData);
@@ -66,9 +68,12 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   const route = request.method === 'GET' || request.method === 'HEAD' ? routeOf(url.pathname) : null;
   if (route) {
     const shard = await loadShard(env, url.origin, shardFileOf(route));
-    const key = route.kind === 'meeting' ? String(route.id) : route.slug;
-    const input = shard?.[key];
+    const input = shard?.[shardKeyOf(route)];
     if (input) {
+      // A vote's address is its uuid; words after it (a readable link) lead to the uuid alone.
+      if (route.kind === 'vote' && (route.named || url.pathname !== votePath(route.locale, route.uuid))) {
+        return Response.redirect(`${url.origin}${votePath(route.locale, route.uuid)}${url.search}`, 301);
+      }
       // The same trailing-slash rule as the static pages (wrangler.jsonc).
       if (!route.slash) return Response.redirect(`${url.origin}${url.pathname}/${url.search}`, 307);
       const body = renderRoute(route, input);

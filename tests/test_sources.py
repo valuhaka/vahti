@@ -482,3 +482,45 @@ def test_check_and_save_votes(tmp_path):
     assert [tuple(r) for r in rows] == [(1, "human")]
     assert db.execute("SELECT count(*) FROM ballot").fetchone()[0] == 2
     index.close()
+
+
+def test_a_vote_keeps_its_uuid(tmp_path):
+    """A vote's uuid is its public address: the same after the vote is
+    extracted again (deleted and inserted), filled in for votes stored
+    before there were uuids, and taken from the source's id when it has one."""
+    from pipeline.votes import vote_identity, vote_uuid
+
+    index = Index(tmp_path / "vahti.sqlite")
+    db = index.db
+    db.execute(
+        "INSERT INTO organisation (slug, name_fi, kind, platform, base_url)"
+        " VALUES ('x', 'X', 'county', 'cloudnc', 'https://x')"
+    )
+    db.execute("INSERT INTO body (organisation_id, name_fi, kind) VALUES (1, 'B', 'council')")
+    db.execute(
+        "INSERT INTO meeting (body_id, held_on, source_url) VALUES (1, '2025-01-01', 'https://x/k1')"
+    )
+    db.execute(
+        "INSERT INTO document (meeting_id, kind, source_url, r2_key, sha256, fetched_at)"
+        " VALUES (1, 'item', 'u', 'k', 's', 'now')"
+    )
+    db.execute(
+        "INSERT INTO agenda_item (meeting_id, section_no, text, document_id, source, updated_at)"
+        " VALUES (1, '8', 't', 1, 'item_page', 'now')"
+    )
+    expected = vote_uuid("https://x/k1#§8/1")
+    save_votes(db, 1, [Vote(seq=1, question="q")], extracted_by="codex")
+    assert db.execute("SELECT uuid FROM vote").fetchone()[0] == expected
+    db.execute("DELETE FROM vote")
+    save_votes(db, 1, [Vote(seq=1, question="q again")], extracted_by="codex")
+    assert db.execute("SELECT uuid FROM vote").fetchone()[0] == expected
+    db.execute("UPDATE vote SET uuid = NULL")
+    db.commit()
+    index.close()
+    index = Index(tmp_path / "vahti.sqlite")
+    assert index.db.execute("SELECT uuid FROM vote").fetchone()[0] == expected
+    assert vote_identity("eduskunta:55560", "u", "3", 4) == "eduskunta:55560"
+    assert (
+        vote_uuid("eduskunta:55560") == "7fb0bca1-ebfd-57c4-ab26-57e57a57c18e"
+    )  # pinned: ids are public
+    index.close()

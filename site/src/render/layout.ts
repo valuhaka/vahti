@@ -14,6 +14,14 @@ export const SEGMENT = {
 } as const;
 
 /**
+ * The segment of a vote's own page, /aanestykset/<uuid>/. Kept apart from
+ * SEGMENT because it never had an older name to redirect from: a vote's
+ * address is its uuid (pipeline/votes.py, vote_uuid) and stays the same
+ * whatever else on the site changes.
+ */
+export const VOTE_SEGMENT = 'aanestykset';
+
+/**
  * The English segments these pages had before. Links to them are shared, so
  * scripts/build.ts redirects them (dist/_redirects) and so does the Worker.
  */
@@ -39,6 +47,19 @@ export function localeFile(locale: Locale): string {
 /** URL path of a meeting page in a locale, e.g. /sv/kokoukset/12/. */
 export function meetingPath(locale: Locale, id: number): string {
   return `${localePath(locale)}${SEGMENT.meetings}/${id}/`;
+}
+
+/** URL path of a vote's own page, e.g. /sv/aanestykset/7fb0bca1-ebfd-57c4-ab26-57e57a57c18e/. */
+export function votePath(locale: Locale, uuid: string): string {
+  return `${localePath(locale)}${VOTE_SEGMENT}/${uuid}/`;
+}
+
+/**
+ * Where to link a vote: its own page when it has a uuid, else (a database
+ * from before votes had one) the vote on its meeting page.
+ */
+export function voteHref(locale: Locale, vote: { uuid?: string | null; meeting_id: number; id: number }): string {
+  return vote.uuid ? votePath(locale, vote.uuid) : `${meetingPath(locale, vote.meeting_id)}#v${vote.id}`;
 }
 
 /** Where a meeting page goes, relative to dist/. */
@@ -150,6 +171,7 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   'data',
   'pagefind',
   ...Object.values(SEGMENT),
+  VOTE_SEGMENT,
   ...Object.values(OLD_SEGMENT),
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),

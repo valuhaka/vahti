@@ -216,6 +216,9 @@ CREATE TABLE IF NOT EXISTS vote (
   -- ballot view. NULL = no named ballots.
   roster_id INTEGER REFERENCES roster(id),
   choices BLOB,
+  -- The vote's public id, its address on the site (pipeline/votes.py,
+  -- vote_uuid); set once and never changed. Unique (index vote_uuid).
+  uuid TEXT,
   UNIQUE (agenda_item_id, seq)
 );
 CREATE TABLE IF NOT EXISTS run_log (
@@ -362,6 +365,7 @@ _ADDED_COLUMNS = (
     ("vote", "problems", "TEXT"),
     ("vote", "roster_id", "INTEGER REFERENCES roster(id)"),
     ("vote", "choices", "BLOB"),
+    ("vote", "uuid", "TEXT"),
     ("agenda_item", "text_z", "BLOB"),
     ("party_membership", "group_name_sv", "TEXT"),
     ("party_membership", "group_name_en", "TEXT"),
@@ -379,6 +383,7 @@ def migrate(db: dbmod.Connection) -> None:
         if have and column not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     db.execute("CREATE INDEX IF NOT EXISTS vote_roster ON vote(roster_id)")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS vote_uuid ON vote(uuid)")
     db.execute("DROP INDEX IF EXISTS ballot_person")
     db.execute("DROP INDEX IF EXISTS ballot_person_id")
     rosters.migrate_sqlite(db)
@@ -403,6 +408,10 @@ class Index:
         if db.dialect == "sqlite":
             db.executescript(SCHEMA)
             migrate(db)
+        from .votes import fill_uuids  # votes imports this module's neighbours
+
+        if fill_uuids(db):  # votes stored before they had a public id
+            db.commit()
 
     @classmethod
     def open(cls, data_dir: Path) -> Index:

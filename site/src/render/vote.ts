@@ -7,7 +7,7 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import type { Choice, Party, VoteSummary } from '../db/index.ts';
 import { dissents, type PartyBallot } from '../parties.ts';
 import { html, raw, type SafeHtml } from './html.ts';
-import { aboutPath, meetingPath, partyPath, personPath } from './layout.ts';
+import { aboutPath, meetingPath, partyPath, personPath, voteHref, votePath } from './layout.ts';
 import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
@@ -81,7 +81,7 @@ export function voteCard(
     organisation && localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale),
   ].filter(Boolean);
   return html`<li class="vote-card">
-<h3><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
+<h3><a href="${voteHref(locale, vote)}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
 <p class="card-meta">${
     place && html`<time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')} · `
   }${tally(vote, locale)}</p>
@@ -167,7 +167,7 @@ export function voteRows(
     const short = shortVoteName(label);
     const repeated = (perItem.get(v.agenda_item_id) ?? 0) > 1;
     return html`<tr>
-<td class="vote-name" data-sort="${short}"><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
+<td class="vote-name" data-sort="${short}"><a href="${voteHref(locale, v)}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
       repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
     }</td>
 ${TABLE_CHOICES.map((c) => {
@@ -339,7 +339,7 @@ ${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dis
  * written once instead of twice. A meeting page that would be too big
  * otherwise is built that way (scripts/build.ts, COMPACT_PAGE_BYTES).
  */
-function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string, compact = false): SafeHtml {
+export function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string, compact = false): SafeHtml {
   const t = getDictionary(locale).votes;
   const groups = partyGroups(ballots);
   if (!groups) return ballotTable(ballots, locale, title);
@@ -374,6 +374,7 @@ export function voteBlock(
 <h4>${dict.meeting.vote} ${vote.seq}: ${vote.question}${reviewBadge(vote, locale)}</h4>
 ${means.length > 0 && html`<p class="means">${means.map((m, i) => html`${i > 0 && ' · '}${m}`)}</p>`}
 ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></p>`}
+${vote.uuid && html`<p class="own-page"><a href="${votePath(locale, vote.uuid)}">${dict.votePage.ownPage}</a></p>`}
 <table class="counts">
 <thead><tr>${CHOICES.map((c) => html`<th scope="col" class="num">${t[c]}</th>`)}</tr></thead>
 <tbody><tr>${CHOICES.map((c) => html`<td class="num count-${c}">${countText(vote.counts[c], locale)}</td>`)}</tr></tbody>

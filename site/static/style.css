@@ -2423,3 +2423,290 @@ h2 .count {
 .combo-list li.active { background: var(--link); color: var(--page); }
 .combo-list .combo-group { cursor: default; color: var(--muted); font-size: 0.85em; padding-top: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
 .combo-list .combo-empty { cursor: default; color: var(--muted); }
+
+/* ---------------------------------------------------------------------------
+ * A vote's own page (src/render/vote-page.ts): the two sides named by what
+ * they meant, every voter as a square, the parties, the sources, a citation.
+ */
+:root {
+  --win: #2a6ebb;
+}
+html.night-mode {
+  --win: #8ab8ee;
+}
+
+.vote-page {
+  padding: 24px 0 56px;
+}
+.vote-where {
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.vote-page h1 {
+  font-size: clamp(1.625rem, 4vw, 2.25rem);
+  line-height: 1.2;
+  font-weight: 600;
+  margin: 0 0 8px;
+  max-width: 34ch;
+}
+.vote-question {
+  color: var(--muted);
+  margin: 0 0 20px;
+  max-width: 70ch;
+}
+.vote-lead {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  max-width: 62ch;
+  margin: 0 0 28px;
+}
+
+.vote-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 0 0 8px;
+}
+.vote-side {
+  border-top: 4px solid var(--rule-strong);
+  padding-top: 10px;
+}
+.vote-side.won {
+  border-top-color: var(--win);
+}
+.vote-side p {
+  margin: 0;
+}
+.side-what {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.side-badge {
+  display: inline-block;
+  vertical-align: 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--page);
+  background: var(--win);
+  border-radius: 4px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.side-n {
+  font-size: 2.75rem;
+  font-weight: 300;
+  line-height: 1;
+  margin: 8px 0 4px !important;
+  font-variant-numeric: tabular-nums;
+}
+.side-how {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.vote-rest {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  margin: 4px 0 28px;
+}
+
+.vote-seats {
+  margin: 0 0 32px;
+}
+.seat-row {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 12px;
+  align-items: start;
+  margin: 0 0 10px;
+}
+.seat-label {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.seat-label b {
+  color: var(--text);
+  font-weight: 600;
+}
+.seat-squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 3px;
+}
+.seat-squares i,
+.seat-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.seat-squares i.gap {
+  width: 6px;
+}
+.seat-squares i.absent {
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}
+.seat-squares i.rebel,
+.seat-legend i.rebel {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.seat-legend i.rebel {
+  outline-offset: -1px;
+}
+.seat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.seat-legend li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.vote-page h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  margin: 36px 0 10px;
+}
+.vote-story {
+  margin: 0 0 16px;
+  padding: 0 0 0 1.1em;
+  max-width: 70ch;
+  line-height: 1.55;
+}
+.vote-story li {
+  margin: 0 0 6px;
+}
+.vote-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  max-width: 76ch;
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.vote-facts dt {
+  color: var(--muted);
+}
+.vote-facts dd {
+  margin: 0;
+}
+.vote-facts blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--rule-strong);
+}
+.vote-siblings {
+  line-height: 1.8;
+}
+.vote-sources {
+  line-height: 1.7;
+}
+.vote-cite {
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  padding: 14px 16px;
+  max-width: 720px;
+  margin: 16px 0 0;
+}
+.vote-cite p {
+  margin: 0 0 10px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.cite-text {
+  overflow-wrap: anywhere;
+}
+.cite-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cite-buttons button,
+.cite-buttons .button {
+  font: inherit;
+  font-size: 0.9375rem;
+  border: 1px solid var(--control-border);
+  background: var(--page);
+  color: var(--link);
+  border-radius: 4px;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cite-buttons button[hidden] {
+  display: none;
+}
+
+/* Glossary words (src/glossary.ts): dotted underline, the tip on hover or focus (a tap focuses). */
+dfn.term {
+  font-style: normal;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
+  cursor: help;
+  position: relative;
+}
+dfn.term:hover::after,
+dfn.term:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: min(320px, 80vw);
+  background: var(--text);
+  color: var(--page);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: 6px;
+  z-index: 5;
+  white-space: normal;
+}
+dfn.term:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+  .vote-sides {
+    gap: 12px;
+  }
+  .side-what {
+    font-size: 1.0625rem;
+  }
+  .side-n {
+    font-size: 2.25rem;
+  }
+  .vote-lead {
+    font-size: 1.125rem;
+  }
+  .seat-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .seat-squares i {
+    width: 9px;
+    height: 9px;
+  }
+  .vote-facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .vote-facts dd {
+    margin-bottom: 8px;
+  }
+}
+
+.vote .own-page {
+  margin: 4px 0 8px;
+}

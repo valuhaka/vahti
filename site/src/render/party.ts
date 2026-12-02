@@ -9,7 +9,7 @@ import { cohesion, isParliamentaryGroup, seatCount, type PartyData, type PartyGr
 import { LEVELS, levelOf } from '../levels.ts';
 import { html, type SafeHtml } from './html.ts';
 import { peek } from './card-table.ts';
-import { layout, levelPath, meetingPath, partiesPath, partyPath, personPath, regionPath } from './layout.ts';
+import { layout, levelPath, meetingPath, partiesPath, partyPath, personPath, regionPath, voteHref } from './layout.ts';
 import { partyAbbreviationShown, partyName } from './person.ts';
 import { countyFigure, parliamentFigure, seatLegend } from './seat-figures.ts';
 import type { CountyMapFile, FigureSeat } from '../seat-figures.ts';
@@ -144,7 +144,7 @@ function votesSection(data: PartyData, locale: Locale): SafeHtml {
       vote.organisation_slug !== 'eduskunta' &&
       html`<span class="vote-org">${localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale)}</span>`
     }</td>
-<td class="vote-name"><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${label}</a></td>
+<td class="vote-name"><a href="${voteHref(locale, vote)}">${label}</a></td>
 ${CHOICES.map((c) => html`<td class="num count" data-label="${t.votes[c]}" data-sort="${counts[c]}">${majority === c ? html`<strong>${formatNumber(counts[c], locale)}</strong>` : formatNumber(counts[c], locale)}</td>`)}
 <td class="outcome" data-label="${p.outcome}">${outcomeText(vote, locale) ?? '–'}</td>
 </tr>

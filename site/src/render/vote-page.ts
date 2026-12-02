@@ -1,0 +1,356 @@
+/**
+ * A vote's own page, /aanestykset/<uuid>/: the address to share and cite.
+ *
+ * Laid out for a reader who has never read minutes: what the matter was,
+ * which side won and by how much, the two sides named by what they meant
+ * rather than "Jaa" and "Ei", every voter as a square in their party colour,
+ * how the parties voted and who broke ranks, then the full table, the
+ * sources and a ready citation. Words of procedure ("mietintö",
+ * "vastalause") explain themselves on hover or tap (src/glossary.ts).
+ *
+ * Everything here is worked out from the vote's own rows; nothing is
+ * written by a model. Rendered by the Worker from the vote shards
+ * (src/pages.ts), so it keeps to what a few hundred ballots allow.
+ */
+import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
+import type { Choice, MeetingSummary, Region, VoteSummary } from '../db/index.ts';
+import { dissents, type PartyBallot } from '../parties.ts';
+import { PARTY_ORDER, partyColour } from '../party-colours.ts';
+import { withTerms } from '../glossary.ts';
+import { levelOf } from '../levels.ts';
+import { html, type SafeHtml } from './html.ts';
+import {
+  SITE_ORIGIN,
+  layout,
+  levelPath,
+  meetingPath,
+  personPath,
+  regionPath,
+  votePath,
+  type Crumb,
+} from './layout.ts';
+import { partyAbbreviation, partyName } from './person.ts';
+import { ballotsSection, countText, reviewBadge } from './vote.ts';
+import { problemText } from './problems.ts';
+
+/** The page's input, kept in the vote shards. */
+export interface VoteData {
+  vote: VoteSummary;
+  ballots: readonly PartyBallot[];
+  meeting: MeetingSummary;
+  /** The other votes on the same agenda item, with this one, in order. */
+  siblings: readonly Pick<VoteSummary, 'id' | 'uuid' | 'seq' | 'question' | 'meeting_id'>[];
+  region?: Region;
+}
+
+/** What a yes and a no meant, as far as the vote's rows tell. */
+export interface Sides {
+  yes: string | null;
+  no: string | null;
+  /** Words that came before the two sides in the question, e.g. "1. lakiehdotus 56 c §". */
+  context: string | null;
+}
+
+const capitalise = (s: string) => s.charAt(0).toLocaleUpperCase('fi') + s.slice(1);
+
+/**
+ * The two sides of a vote. A council vote has them from the minutes
+ * (yes_means / no_means). An Eduskunta vote has them in its question:
+ * "Mietintö JAA / Hanna-Leena Mattilan ehdotus (vl) EI", or in older votes
+ * "1. lakiehdotus, 12 luvun 6 §, mietintö / Arto Satonen", where the first
+ * proposal is always Jaa.
+ */
+export function sidesOf(vote: Pick<VoteSummary, 'yes_means' | 'no_means' | 'question' | 'extracted_by'>): Sides {
+  if (vote.yes_means || vote.no_means) {
+    return { yes: vote.yes_means && capitalise(vote.yes_means), no: vote.no_means && capitalise(vote.no_means), context: null };
+  }
+  if (vote.extracted_by !== 'source') return { yes: null, no: null, context: null };
+  const q = vote.question.replace(/\s+/g, ' ').trim();
+  let yes: string;
+  let no: string;
+  const marked = /^(.*?)\s+J[AE]A\s*\/\s*(.*?)\s+EI\s*$/i.exec(q);
+  if (marked) {
+    yes = marked[1]!;
+    no = marked[2]!;
+  } else {
+    const at = q.lastIndexOf(' / ');
+    if (at < 0) return { yes: null, no: null, context: null };
+    yes = q.slice(0, at);
+    no = q.slice(at + 3);
+  }
+  // "1. lakiehdotus 56 c §: mietintö" or "1. lakiehdotus, 12 luvun 6 §, mietintö": the last part is the side.
+  let context: string | null = null;
+  const cut = Math.max(yes.lastIndexOf(': '), yes.lastIndexOf(', '));
+  if (cut > 0) {
+    context = yes.slice(0, cut).replace(/[,:]\s*$/, '');
+    yes = yes.slice(cut + 2);
+  }
+  yes = yes.trim();
+  no = no.trim();
+  if (!yes || !no) return { yes: null, no: null, context: null };
+  return { yes: capitalise(yes), no: capitalise(no), context };
+}
+
+const SIDE_ORDER: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
+
+function partyKey(b: PartyBallot): string {
+  return b.party_row?.slug ?? (b.party ? `?${b.party}` : '');
+}
+
+/** Party order within a side: Eduskunta's seating order, others by size, no party last. */
+function partyRank(key: string): number {
+  if (key === '') return 1e6;
+  const i = PARTY_ORDER.indexOf(key);
+  return i < 0 ? PARTY_ORDER.length : i;
+}
+
+function partyLabel(b: PartyBallot, locale: Locale): string {
+  return b.party_row ? partyName(b.party_row, locale) : (b.party ?? '');
+}
+
+function shortParty(b: PartyBallot, locale: Locale): string {
+  return b.party_row ? partyAbbreviation(b.party_row, locale).toLocaleLowerCase('fi') : (b.party ?? '');
+}
+
+/** The ballots of one choice, grouped by party in seating order. */
+function byParty(ballots: readonly PartyBallot[]): PartyBallot[][] {
+  const groups = new Map<string, PartyBallot[]>();
+  for (const b of ballots) {
+    const k = partyKey(b);
+    const list = groups.get(k);
+    if (list) list.push(b);
+    else groups.set(k, [b]);
+  }
+  return [...groups.entries()]
+    .sort(([ka, a], [kb, b]) => partyRank(ka) - partyRank(kb) || b.length - a.length || ka.localeCompare(kb))
+    .map(([, list]) => list.sort((x, y) => Number(dissents(x)) - Number(dissents(y))));
+}
+
+function sideName(choice: 'yes' | 'no', sides: Sides, locale: Locale): string {
+  return sides[choice] ?? getDictionary(locale).votes[choice];
+}
+
+/** Every voter as a square, a row per choice, parties apart, rebels outlined. */
+function seatRows(ballots: readonly PartyBallot[], sides: Sides, locale: Locale): SafeHtml {
+  const t = getDictionary(locale);
+  const rows = SIDE_ORDER.map((c) => ({ c, list: ballots.filter((b) => b.choice === c) })).filter((r) => r.list.length > 0);
+  const label = (c: Choice) => (c === 'yes' || c === 'no' ? sideName(c, sides, locale) : t.votes[c]);
+  const anyRebel = ballots.some(dissents);
+  const parties = byParty(ballots.filter((b) => b.choice !== 'absent')).map((g) => g[0]!);
+  return html`<figure class="vote-seats">
+<div class="seat-rows" role="img" aria-label="${t.votePage.seats}">
+${rows.map(
+  ({ c, list }) => html`<div class="seat-row"><div class="seat-label"><span>${label(c)}</span> <b>${formatNumber(list.length, locale)}</b></div><div class="seat-squares">${byParty(
+    list,
+  ).map(
+    (group, i) =>
+      html`${i > 0 && html`<i class="gap"></i>`}${group.map(
+        (b) =>
+          html`<i class="${c === 'absent' ? 'absent' : ''}${dissents(b) ? ' rebel' : ''}"${
+            c === 'absent' ? '' : html` style="background:${partyColour(b.party_row)}"`
+          } title="${b.name}${b.party_row || b.party ? ` (${shortParty(b, locale)})` : ''}"></i>`,
+      )}`,
+  )}</div></div>`,
+)}
+</div>
+<figcaption><ul class="seat-legend">${parties.map(
+    (b) => html`<li><i style="background:${partyColour(b.party_row)}"></i>${partyLabel(b, locale) || t.votes.noParty}</li>`,
+  )}${anyRebel && html`<li><i class="rebel"></i>${t.votePage.rebel}</li>`}</ul></figcaption>
+</figure>`;
+}
+
+function joinList(items: readonly (SafeHtml | string)[], locale: Locale): SafeHtml {
+  const and = getDictionary(locale).votePage.and;
+  return html`${items.map((x, i) => html`${i > 0 && (i === items.length - 1 ? ` ${and} ` : ', ')}${x}`)}`;
+}
+
+/** "For the report: Kokoomus 43, Perussuomalaiset 39 ..." per side, then who broke ranks. */
+function partyStory(ballots: readonly PartyBallot[], sides: Sides, locale: Locale): SafeHtml {
+  const t = getDictionary(locale);
+  const lines: SafeHtml[] = [];
+  for (const c of ['yes', 'no'] as const) {
+    const groups = byParty(ballots.filter((b) => b.choice === c && partyKey(b) !== ''))
+      .filter((g) => g[0]!.majority === c)
+      .sort((a, b) => b.length - a.length);
+    if (groups.length === 0) continue;
+    lines.push(
+      html`<li><strong>${sideName(c, sides, locale)}</strong>: ${joinList(
+        groups.map((g) => `${partyLabel(g[0]!, locale)} ${formatNumber(g.length, locale)}`),
+        locale,
+      )}.</li>`,
+    );
+  }
+  const rebels = ballots.filter(dissents);
+  const shown = rebels.slice(0, 12);
+  const names = shown.map(
+    (b) =>
+      html`${b.person_slug ? html`<a href="${personPath(locale, b.person_slug)}">${b.name}</a>` : b.name} (${shortParty(b, locale)}, ${
+        (b.choice === 'yes' || b.choice === 'no') && sides[b.choice] ? sides[b.choice] : t.votes[b.choice].toLocaleLowerCase(locale)
+      })`,
+  );
+  if (rebels.length > shown.length) names.push(html`${t.votePage.more.replace('{n}', formatNumber(rebels.length - shown.length, locale))}`);
+  if (rebels.length > 0) {
+    const [before, after] = (rebels.length === 1 ? t.votePage.rebelsOne : t.votePage.rebelsMany).split('{list}');
+    lines.push(html`<li>${before}${joinList(names, locale)}${after}</li>`);
+  } else if (lines.length > 0) {
+    lines.push(html`<li>${t.votePage.noRebels}</li>`);
+  }
+  return lines.length > 0 ? html`<ul class="vote-story">${lines}</ul>` : html``;
+}
+
+function csvCell(text: string): string {
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** The named ballots as a CSV file, in a data: link. */
+function csvHref(ballots: readonly PartyBallot[], locale: Locale): string {
+  const t = getDictionary(locale);
+  const rows = ballots.map((b) =>
+    [b.name, b.party_row ? partyName(b.party_row, locale) : (b.party ?? ''), t.votes[b.choice], dissents(b) ? '1' : '0']
+      .map(csvCell)
+      .join(','),
+  );
+  return `data:text/csv;charset=utf-8,${encodeURIComponent(`﻿${t.votePage.csvHeader}\n${rows.join('\n')}\n`)}`;
+}
+
+/** The page's own title: the matter, with its § for a council. */
+export function voteTitle(vote: VoteSummary): string {
+  const matter = vote.item_title ?? vote.question;
+  return vote.section_no && vote.extracted_by !== 'source' ? `§ ${vote.section_no} ${matter}` : matter;
+}
+
+export function renderVotePage(locale: Locale, data: VoteData): string {
+  const dict = getDictionary(locale);
+  const t = dict.votePage;
+  const { vote, ballots, meeting } = data;
+  const sides = sidesOf(vote);
+  const seen = new Set<string>();
+  const title = voteTitle(vote);
+  const body = localisedName({ name_fi: meeting.body_fi, name_sv: meeting.body_sv }, locale);
+  const org = localisedName({ name_fi: meeting.organisation_fi, name_sv: meeting.organisation_sv }, locale);
+  const date = formatDate(meeting.held_on, locale);
+  const url = `${SITE_ORIGIN}${votePath(locale, vote.uuid!)}`;
+
+  const yes = vote.counts.yes;
+  const no = vote.counts.no;
+  const winner = vote.outcome === 'yes' || vote.outcome === 'no' ? vote.outcome : null;
+  const fill = (s: string) =>
+    s
+      .replace('{yes}', countText(yes, locale))
+      .replace('{no}', countText(no, locale))
+      .replace('{winner}', winner ? sideName(winner, sides, locale) : '');
+  const lead = vote.outcome === 'tie' ? fill(t.leadTie) : winner ? fill(t.lead) : null;
+  const margin = yes !== null && no !== null && yes !== no ? Math.abs(yes - no) : null;
+  const blank = vote.counts.blank ?? 0;
+  const absent = vote.counts.absent ?? 0;
+  const rest = [
+    margin !== null && (margin === 1 ? t.marginOne : t.margin.replace('{n}', formatNumber(margin, locale))),
+    blank > 0 && (blank === 1 ? t.blankOne : t.blankMany.replace('{n}', formatNumber(blank, locale))),
+    absent > 0 && (absent === 1 ? t.absentOne : t.absentMany.replace('{n}', formatNumber(absent, locale))),
+  ].filter((x): x is string => Boolean(x));
+
+  const side = (c: 'yes' | 'no') => html`<div class="vote-side${vote.outcome === c ? ' won' : ''}">
+<p class="side-what">${sides[c] ? withTerms(sides[c]!, locale, seen) : dict.votes[c]}${
+    vote.outcome === c && html` <span class="side-badge">${t.won}</span>`
+  }</p>
+<p class="side-n">${countText(vote.counts[c], locale)}</p>
+<p class="side-how">${c === 'yes' ? t.votedYes : t.votedNo}</p>
+</div>`;
+
+  const siblings =
+    data.siblings.length > 1 &&
+    html`<p class="vote-siblings">${t.siblings.replace('{n}', formatNumber(data.siblings.length, locale))} ${data.siblings.map(
+      (s, i) =>
+        html`${i > 0 && ' · '}${
+          s.id === vote.id
+            ? html`<strong aria-current="page">${dict.meeting.vote} ${s.seq}</strong>`
+            : html`<a href="${s.uuid ? votePath(locale, s.uuid) : `${meetingPath(locale, s.meeting_id)}#v${s.id}`}" title="${s.question}">${dict.meeting.vote} ${s.seq}</a>`
+        }`,
+    )}</p>`;
+
+  const citation = `${org}, ${body.toLocaleLowerCase(locale)} ${date}, ${vote.section_no && vote.extracted_by !== 'source' ? `§ ${vote.section_no} ` : ''}${
+    vote.item_title ?? vote.question
+  }, ${t.vote} ${vote.seq}. Vahti, ${url}`;
+  const level = data.region ? levelOf(data.region.kind) : null;
+  const breadcrumbs: Crumb[] = [
+    ...(level ? [{ href: levelPath(locale, level), label: dict.levels[level].name }] : []),
+    ...(data.region && level !== 'parliament'
+      ? [{ href: regionPath(locale, data.region.slug), label: localisedName(data.region, locale) }]
+      : []),
+    { href: meetingPath(locale, meeting.id), label: `${body} ${date}` },
+    { href: '', label: `${dict.meeting.vote} ${vote.seq}` },
+  ];
+
+  const page = html`<article class="vote-page">
+<header class="vote-head">
+<p class="vote-where">${org !== body && level !== 'parliament' ? `${org} · ` : ''}${body} · <time datetime="${meeting.held_on.slice(0, 10)}">${date}</time>${
+    vote.section_no && html` · § ${vote.section_no}`
+  }</p>
+<h1>${withTerms(vote.item_title ?? vote.question, locale, seen)}${reviewBadge(vote, locale)}</h1>
+${
+  (vote.item_title || sides.context) &&
+  html`<p class="vote-question">${dict.meeting.vote} ${vote.seq}: ${withTerms(sides.context ?? vote.question, locale, seen)}</p>`
+}
+${lead && html`<p class="vote-lead">${lead}</p>`}
+</header>
+${
+  (yes !== null || no !== null) &&
+  html`<div class="vote-sides">${side('yes')}${side('no')}</div>
+${rest.length > 0 && html`<p class="vote-rest">${rest.join(' · ')}</p>`}`
+}
+${
+  vote.status === 'needs_review' &&
+  html`<p class="review">${dict.votes.needsReviewNote}${
+    vote.problems.length > 0 && html` ${dict.votes.problems}: ${vote.problems.map((p) => problemText(p, locale)).join('; ')}.`
+  }</p>`
+}
+${ballots.length > 0 && seatRows(ballots, sides, locale)}
+${
+  ballots.length > 0 &&
+  html`<section aria-labelledby="parties-heading">
+<h2 id="parties-heading">${t.partiesHeading}</h2>
+${partyStory(ballots, sides, locale)}
+${ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${dict.votes.ballots}`)}
+</section>`
+}
+${ballots.length === 0 && html`<p class="muted">${dict.votes.ballotsMissing}</p>`}
+<section aria-labelledby="what-heading">
+<h2 id="what-heading">${t.whatHeading}</h2>
+<dl class="vote-facts">
+${vote.item_title && html`<dt>${t.item}</dt><dd>${vote.section_no ? `§ ${vote.section_no} ` : ''}${withTerms(vote.item_title, locale, seen)}</dd>`}
+<dt>${t.question}</dt><dd>${withTerms(vote.question, locale, seen)}</dd>
+${sides.yes && html`<dt>${dict.votes.yes}</dt><dd>${withTerms(sides.yes, locale, seen)}</dd>`}
+${sides.no && html`<dt>${dict.votes.no}</dt><dd>${withTerms(sides.no, locale, seen)}</dd>`}
+${vote.source_quote && html`<dt>${t.quote}</dt><dd><blockquote>${vote.source_quote}</blockquote></dd>`}
+</dl>
+${siblings}
+</section>
+<section aria-labelledby="sources-heading">
+<h2 id="sources-heading">${t.sourcesHeading}</h2>
+<p class="vote-sources"><a href="${meetingPath(locale, meeting.id)}#v${vote.id}">${t.meetingLink}</a> · <a href="${vote.source_url}" rel="external">${
+    vote.extracted_by === 'source' ? t.sourceVote : t.sourceMinutes
+  }</a></p>
+<p class="muted provenance">${vote.extracted_by === 'source' ? dict.votes.fromSource : dict.votes.extracted}.</p>
+<div class="vote-cite" data-cite>
+<p>${t.citeIntro}</p>
+<p class="cite-text"><span data-cite-text>${citation}</span> (${t.accessed} <span data-today>${formatDate(new Date().toISOString(), locale)}</span>).</p>
+<div class="cite-buttons">
+<button type="button" hidden data-copy-cite data-done="${t.copied}">${t.copyCite}</button>
+<button type="button" hidden data-share="${url}" data-title="${title}" data-done="${t.copied}">${t.share}</button>
+${ballots.length > 0 && html`<a class="button" href="${csvHref(ballots, locale)}" download="vahti-${vote.uuid}.csv">${t.csv}</a>`}
+</div>
+</div>
+</section>
+</article>`;
+
+  return layout({
+    locale,
+    title: `${title} · ${dict.meeting.vote} ${vote.seq}`,
+    body: html`<div class="container">${page}</div>`,
+    description: dict.seo.vote.replace('{name}', `${title} (${body} ${date})`),
+    scripts: ['vote-page', ...(ballots.length > 0 ? ['table-sort', 'peek', 'ballots'] : [])],
+    breadcrumbs,
+    section: level ?? undefined,
+    pathFor: (l) => votePath(l, vote.uuid!),
+  });
+}
