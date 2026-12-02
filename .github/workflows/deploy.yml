@@ -79,6 +79,8 @@ jobs:
           npm ci
           npm run build
           echo "define=$(node scripts/version.ts --define)" >> "$GITHUB_OUTPUT"
+          echo "site_define=$(node scripts/site.ts --define)" >> "$GITHUB_OUTPUT"
+          echo "domain=$(node scripts/site.ts --domain)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare
         id: wrangler
@@ -89,9 +91,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
           DEFINE: ${{ steps.build.outputs.define }}
+          SITE_DEFINE: ${{ steps.build.outputs.site_define }}
+          DOMAIN: ${{ steps.build.outputs.domain }}
         # Wrangler run directly, as `just site deploy` does, rather than
         # through cloudflare/wrangler-action, whose command input drops the
         # quotes in --define VAHTI_VERSION:"0.2.0" and so broke the build.
         # The define gives the Worker the release number from pyproject.toml
-        # for the footer of the pages it renders (site/src/version.ts).
-        run: npx --yes wrangler@4.163.0 deploy --define "$DEFINE"
+        # for the footer of the pages it renders (site/src/version.ts), and
+        # the site's address from [tool.vahti] site for their links
+        # (site/src/origin.ts); --domain makes that host the custom domain.
+        run: npx --yes wrangler@4.163.0 deploy --define "$DEFINE" --define "$SITE_DEFINE" --domain "$DOMAIN"

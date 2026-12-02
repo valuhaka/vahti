@@ -4,15 +4,21 @@
  *
  *   NODE_PATH=$(npm root -g) node scripts/og-images.cjs [origin]
  *
+ * The origin defaults to the live site, [tool.vahti] site in pyproject.toml.
+ *
  * Needs Playwright with Chromium (not a dependency of the site; any global
  * install will do). The page is laid out a little wider than 1200 px and
  * scaled down, so the five cards fit in the 1.91:1 frame. PNG keeps the flat page crisp at about 70 KB, well under the
  * ~300 KB WhatsApp accepts.
  */
 const { chromium } = require('playwright');
+const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const ORIGIN = process.argv[2] ?? 'https://havain.org';
+const ORIGIN =
+  process.argv[2] ??
+  /^site\s*=\s*"([^"]+)"/m.exec(readFileSync(join(__dirname, '..', '..', 'pyproject.toml'), 'utf8').split('[tool.vahti]')[1] ?? '')?.[1];
+if (!ORIGIN) throw new Error('No origin given and no [tool.vahti] site in pyproject.toml');
 const OUT = join(__dirname, '..', 'static', 'og');
 // Layout width per language: English's longer card titles wrap, so it gets more room.
 const WIDTH = { fi: 1260, sv: 1260, en: 1340 };

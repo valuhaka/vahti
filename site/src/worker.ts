@@ -16,6 +16,7 @@ import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
 import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
 import { HSTS, SITE_ORIGIN, redirectOf } from './render/layout.ts';
+import { SITE_HOST } from './origin.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
@@ -57,7 +58,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   // Static files never reach the Worker, so Cloudflare's "Always Use HTTPS"
   // does the redirect for them (docs/deploy.md); this covers the rendered
   // pages should that setting be off.
-  if (url.protocol === 'http:' && url.host === new URL(SITE_ORIGIN).host) {
+  if (url.protocol === 'http:' && url.host === SITE_HOST) {
     return Response.redirect(`${SITE_ORIGIN}${url.pathname}${url.search}`, 301);
   }
   // Old addresses (/meetings/12/, /party/kok/), should one get past dist/_redirects.
