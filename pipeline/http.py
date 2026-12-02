@@ -164,6 +164,18 @@ class Robots:
         return None if best is None or best[1] else f"Disallow: {best[2]}"
 
 
+MAX_RETRY_AFTER = 120.0
+
+
+def retry_after(resp: httpx.Response) -> float:
+    """Seconds the server asks us to wait (a numeric ``Retry-After``), capped
+    at MAX_RETRY_AFTER; 0 when it does not say."""
+    try:
+        return min(MAX_RETRY_AFTER, max(0.0, float(resp.headers.get("retry-after", ""))))
+    except ValueError:
+        return 0.0
+
+
 class PoliteClient:
     def __init__(
         self,
@@ -215,24 +227,29 @@ class PoliteClient:
         self._pacer.wait(host)
 
     def _raw_get(self, url: str) -> httpx.Response:
+        """GET with retries on 429, 5xx and network errors. The retries are
+        logged only with -v; if the last one fails too, the caller says so
+        in one line."""
         host = urlsplit(url).netloc
         attempt = 0
         while True:
             self._throttle(host)
+            wait = min(60.0, 2.0 ** (attempt + 1))
             try:
                 resp = self._client.get(url)
             except httpx.TransportError as exc:
                 if attempt >= self.max_retries:
                     raise
-                log.warning("GET %s failed (%s), retrying", url, exc)
+                log.debug("GET %s failed (%s), retrying", url, exc)
             else:
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     return resp
                 if attempt >= self.max_retries:
                     return resp
-                log.warning("GET %s -> %s, retrying", url, resp.status_code)
+                wait = max(wait, retry_after(resp))
+                log.debug("GET %s -> %s, retrying in %.0f s", url, resp.status_code, wait)
             attempt += 1
-            self._sleep(min(60.0, 2.0**attempt))
+            self._sleep(wait)
 
     def _robots_for(self, url: str) -> Robots:
         parts = urlsplit(url)

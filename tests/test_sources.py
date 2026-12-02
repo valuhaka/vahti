@@ -410,6 +410,28 @@ def test_eduskunta_unstable_paging(tmp_path, eduskunta):
     index.close()
 
 
+def test_eduskunta_stops_paging_a_vote_short_in_the_open_data(tmp_path, eduskunta, caplog):
+    """Vote 49119 has 198 member rows for 199 members under every page size;
+    paging stops once two passes add nothing, and one warning says so."""
+    api = FakeApi(per_page=100)
+    api.members["50001"] = api.members["50001"][:-1]  # one absent member missing
+    index = Index(tmp_path / "vahti.sqlite")
+    caplog.set_level("INFO")
+    with client_for(api.handler) as client:
+        EduskuntaImporter(client).import_source(
+            "e", eduskunta, LocalRawStore(tmp_path), index, today=dt.date(2022, 12, 31), limit=1
+        )
+    assert api.paged["50001"] == 3
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        "Vote 50001: the open data has 198 member rows for 199 members (3 passes);"
+        " stored marked for review"
+    ]
+    v = index.db.execute("SELECT status FROM vote WHERE external_id = 'eduskunta:50001'")
+    assert v.fetchone()[0] == "needs_review"
+    index.close()
+
+
 def test_eduskunta_reimports_flagged_votes(tmp_path, eduskunta):
     """A vote stored short of members by the old importer is fixed on the next run."""
     index = Index(tmp_path / "vahti.sqlite")

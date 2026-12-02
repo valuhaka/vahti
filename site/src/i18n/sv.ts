@@ -133,6 +133,7 @@ export const sv: Dictionary = {
     data: 'Allt som finns på webbplatsen kan laddas ner på en gång: omröstningarna, varje ledamots röst, mötena, ärendena med text och ledamöterna. Filerna skapas på nytt varje gång webbplatsen uppdateras.',
     dataFormats: 'CSV-filerna är i UTF-8 och gzip-packade; SQLite-filen har alla tabeller i en databas. Kolumnerna beskrivs i {index}.',
     dataRows: 'rader',
+    dataLicense: 'Datan publiceras under licensen {license}: du får använda den fritt om du anger Vahti (havain.org) som källa.',
   },
   parliament: {
     intro:
@@ -359,11 +360,11 @@ export const sv: Dictionary = {
     municipalCouncil: 'Fullmäktige',
     municipalCouncilEmpty: 'Ledamöterna i den här kommunens fullmäktige har inte importerats ännu.',
     ministers: 'Ministrarna',
-    ministersNote: 'Ministrarna längst fram, deras egna platser bleka.',
+    ministersNote: 'Ministrarnas platser inringade.',
     minister: 'minister',
     countyBoard: 'Regionstyrelse',
     municipalBoard: 'Styrelse',
-    boardNote: 'Styrelsens ledamöter längst fram, parti för parti.',
+    boardNote: 'Styrelseledamöternas platser inringade.',
     boardAlso: 'I styrelsen också',
     notCollected: 'Den här kommunens möten samlas inte in ännu. Ledamöterna kommer från resultatet av kommunalvalet 2025.',
     sources: 'Källor: Riksdagens öppna data (placering), Statistikcentralen (områdes- och kommungränser, CC BY 4.0) och justitieministeriet (välfärdsområdes- och kommunalvalet 2025).',

@@ -15,8 +15,10 @@ was withdrawn or is not published yet) is skipped with a warning and the rest
 of the meeting kept; the meeting is fetched again on later runs until the file
 appears or the meeting is RETRY_MISSING_DAYS old.
 
-Each fetched meeting is logged with the reason: "not collected before" (new,
-or just brought into range by an earlier ``since``), or "again: ..." with why.
+Each fetched meeting is logged with what it is and why it is fetched:
+"minutes, first time" (new, or just brought into range by an earlier
+``since``), "agenda again, checking for changes", "minutes, was agenda" and
+so on.
 """
 
 from __future__ import annotations
@@ -33,10 +35,12 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 import yaml
 
 from . import db as dbmod
 from .adapters import ADAPTERS, Source
+from .console import setup_logging
 from .eduskunta import EduskuntaImporter
 from .http import SHARED_CLOUDS, Pacer, PoliteClient, RobotsDisallowed
 from .raw_store import Index, LocalRawStore, guess_ext
@@ -48,6 +52,11 @@ FINAL_STATUS = "minutes"
 # How long after a meeting a file that 404s is looked for again. Past this the
 # file is taken to be withdrawn for good and the meeting counts as complete.
 RETRY_MISSING_DAYS = 60
+
+# After this many meetings in a row fail because the site is down or
+# overloaded (5xx after retries, timeouts), the rest of the source waits for
+# the next run instead of each meeting going through its own retries.
+SITE_DOWN_AFTER = 3
 
 # Sources with structured data, imported without documents or an LLM.
 IMPORTERS = {"eduskunta": EduskuntaImporter}
@@ -101,17 +110,41 @@ def load_sources(path: Path | None = None) -> dict[str, Source]:
     return out
 
 
-def _why(row, refresh: bool) -> str:
-    """Why a meeting is fetched this run, for the log line: a meeting never
-    collected before (new, or just brought into range by an earlier ``since``)
-    reads differently from one fetched again."""
+_STATUS_WORDS = {"minutes_unchecked": "unchecked minutes"}
+
+
+def _status_words(status: str | None) -> str:
+    return _STATUS_WORDS.get(status or "", status or "unknown")
+
+
+def _why(row, status: str, refresh: bool) -> str:
+    """What a meeting is and why it is fetched this run, for the log line: a
+    meeting never collected before (new, or just brought into range by an
+    earlier ``since``) reads differently from one fetched again."""
+    now = _status_words(status)
     if refresh:
-        return "refresh"
+        return f"{now}, fetched again (--refresh)"
     if row["collected_at"] is None:
-        return "not collected before"
+        return f"{now}, first time"
     if row["collected_status"] is None:
-        return "again: files were missing"
-    return f"again: was {row['collected_status']}"
+        return f"{now}, looking again for files that were missing"
+    if row["collected_status"] == status:
+        return f"{now} again, checking for changes"
+    return f"{now}, was {_status_words(row['collected_status'])}"
+
+
+def site_trouble(exc: BaseException) -> str | None:
+    """A short reason when ``exc`` means the site is down or overloaded, else None."""
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500:
+        r = exc.response
+        return f"{r.status_code} {r.reason_phrase} from {r.request.url.host}"
+    if isinstance(exc, httpx.TransportError):
+        try:
+            host = exc.request.url.host
+        except RuntimeError:  # raised without a request
+            host = "the site"
+        return f"{type(exc).__name__} from {host}"
+    return None
 
 
 def backfill_source(
@@ -132,6 +165,8 @@ def backfill_source(
         "files_new": 0,
         "failed": 0,
         "missing": 0,
+        "listed": 0,
+        "stopped": 0,
     }
     today = today or dt.date.today()
     run_id = index.start_run(source_id)
@@ -139,8 +174,20 @@ def backfill_source(
     error: str | None = None
     try:
         meetings = list(adapter.list_meetings(source))
-        log.info("%s: %d meetings listed", source_id, len(meetings))
-        for meeting in meetings:
+        stats["listed"] = len(meetings)
+        log.debug("%s: %d meetings listed", source_id, len(meetings))
+        down = 0  # meetings in a row that failed because the site is in trouble
+        for n, meeting in enumerate(meetings):
+            if down >= SITE_DOWN_AFTER:
+                stats["stopped"] = len(meetings) - n
+                log.error(
+                    "%s: the site failed %d meetings in a row; leaving the other %d"
+                    " listed meeting(s) for the next run",
+                    source_id,
+                    down,
+                    stats["stopped"],
+                )
+                break
             if limit is not None and stats["meetings"] >= limit:
                 break
             row = index.upsert_meeting(body_id, meeting)
@@ -152,9 +199,7 @@ def backfill_source(
                 stats["skipped"] += 1
                 continue
             stats["meetings"] += 1
-            log.info(
-                "%s %s (%s, %s)", source_id, meeting.held_on, meeting.status, _why(row, refresh)
-            )
+            log.info("%s %s: %s", source_id, meeting.held_on, _why(row, meeting.status, refresh))
             try:
                 # Skip files we already hold for this meeting, unless the
                 # meeting's status changed (e.g. unchecked -> approved minutes),
@@ -199,10 +244,27 @@ def backfill_source(
                             RETRY_MISSING_DAYS,
                         )
                     index.mark_collected(row["id"], meeting.status)
+                down = 0
             except Exception as exc:  # keep going; the meeting is retried next run
                 stats["failed"] += 1
-                log.exception("Failed: %s", meeting.source_url)
                 error = f"{meeting.source_url}: {exc!r}"
+                trouble = site_trouble(exc)
+                if trouble:
+                    down += 1
+                    log.error(
+                        "%s %s: failed, %s; retried next run (%s)",
+                        source_id,
+                        meeting.held_on,
+                        trouble,
+                        meeting.source_url,
+                        exc_info=exc,
+                        extra={"brief": True},
+                    )
+                else:
+                    down = 0
+                    log.exception(
+                        "%s %s: failed (%s)", source_id, meeting.held_on, meeting.source_url
+                    )
     except Exception as exc:
         error = repr(exc)
         raise
@@ -245,39 +307,59 @@ def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]
     return list(groups.values())
 
 
+def _n(count: int, one: str, many: str | None = None) -> str:
+    return f"{count} {one if count == 1 else (many or one + 's')}"
+
+
+def source_summary(sid: str, stats: dict, took: str) -> str:
+    """One line per source, e.g. ``= luvn-aluehallitus: 1 meeting collected,
+    71 new documents (37 files); 75 already complete; 25 s``."""
+    parts = []
+    if stats["meetings"]:
+        part = f"{_n(stats['meetings'], 'meeting')} collected"
+        if stats["documents_new"]:
+            part += f", {_n(stats['documents_new'], 'new document')}"
+            part += f" ({_n(stats['files_new'], 'file')})"
+        parts.append(part)
+    if stats["skipped"]:
+        parts.append(f"{stats['skipped']} already complete")
+    if not stats["meetings"]:
+        parts.insert(0, "nothing new")
+    if stats["missing"]:
+        parts.append(f"{_n(stats['missing'], 'file')} not found")
+    if stats["failed"]:
+        parts.append(f"!! {stats['failed']} failed")
+    if stats.get("stopped"):
+        parts.append(f"!! {stats['stopped']} left for the next run")
+    return f"= {sid}: {'; '.join(parts)}; {took}"
+
+
 def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
     """Collect one source; return its number of failed meetings or votes."""
     started = time.monotonic()
-    try:
-        return _collect_source(sid, source, client, store, index, args)
-    finally:
-        print(f"{sid}: took {_took(time.monotonic() - started)}", flush=True)
-
-
-def _collect_source(sid: str, source: Source, client, store, index, args) -> int:
     if source.platform in IMPORTERS:
         importer = IMPORTERS[source.platform](client)
         stats = importer.import_source(
             sid, source, store, index, refresh=args.refresh, limit=args.limit
         )
-        print(
-            f"{sid}: {stats['votes']} votes imported in {stats['meetings']} sessions,"
-            f" {stats['skipped']} already held, {stats['needs_review']} need review,"
-            f" {stats['rejected']} annulled, {stats['failed']} failed"
-        )
+        parts = [
+            f"{_n(stats['votes'], 'vote')} imported in {_n(stats['meetings'], 'session')}",
+            f"{stats['skipped']} already held",
+        ]
+        if stats["needs_review"]:
+            parts.append(f"{stats['needs_review']} marked for review")
+        if stats["rejected"]:
+            parts.append(f"{stats['rejected']} annulled")
+        if stats["failed"]:
+            parts.append(f"!! {stats['failed']} failed")
+        print(f"= {sid}: {'; '.join(parts)}; {_took(time.monotonic() - started)}", flush=True)
         return stats["failed"]
     adapter = ADAPTERS[source.platform](client)
     stats = backfill_source(
         sid, source, adapter, store, index, refresh=args.refresh, limit=args.limit
     )
-    print(
-        f"{sid}: {stats['meetings']} meetings collected, "
-        f"{stats['skipped']} already complete, "
-        f"{stats['documents_new']} new documents, "
-        f"{stats['files_new']} new files, {stats['missing']} files not found,"
-        f" {stats['failed']} failed"
-    )
-    return stats["failed"]
+    print(source_summary(sid, stats, _took(time.monotonic() - started)), flush=True)
+    return stats["failed"] + int(bool(stats["stopped"]))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -327,11 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.INFO,
-        format="%(asctime)s %(levelname)s %(message)s",
-    )
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    setup_logging(args.verbose)
 
     sources = load_sources(args.config)
     kinds = (args.kind,) if args.kind else collected_kinds()

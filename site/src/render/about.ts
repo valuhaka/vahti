@@ -32,6 +32,7 @@ function fileSize(bytes: number, locale: Locale): string {
 function dataSection(manifest: Manifest, locale: Locale): SafeHtml {
   const a = getDictionary(locale).about;
   const [before, after] = a.dataFormats.split('{index}');
+  const [licBefore, licAfter] = a.dataLicense.split('{license}');
   const files = manifest.files.filter((f) => !f.omitted);
   return html`<section id="open-data" class="prose" aria-labelledby="open-data-heading">
 <h2 id="open-data-heading">${a.openDataHeading}</h2>
@@ -44,6 +45,7 @@ ${files.map(
 `,
 )}</ul>
 <p class="muted">${before}<a href="/data/index.json"><code>index.json</code></a>${after ?? ''}</p>
+<p class="muted">${licBefore}<a href="https://creativecommons.org/licenses/by/4.0/" rel="license external">CC BY 4.0</a>${licAfter ?? ''}</p>
 </section>
 `;
 }
