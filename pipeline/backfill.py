@@ -26,6 +26,7 @@ import datetime as dt
 import logging
 import os
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from importlib import resources
@@ -37,7 +38,7 @@ import yaml
 from . import db as dbmod
 from .adapters import ADAPTERS, Source
 from .eduskunta import EduskuntaImporter
-from .http import PoliteClient, RobotsDisallowed
+from .http import SHARED_CLOUDS, Pacer, PoliteClient, RobotsDisallowed
 from .raw_store import Index, LocalRawStore, guess_ext
 
 log = logging.getLogger("vahti.backfill")
@@ -216,9 +217,28 @@ def backfill_source(
     return stats
 
 
+# Sites collected at once by default. Each host still gets one request a
+# second and each shared cloud its own limit (pipeline/http.py), so more jobs
+# only means more different sites at the same time.
+DEFAULT_JOBS = 6
+
+
+def _took(seconds: float) -> str:
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes} min {seconds} s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} h {minutes} min"
+
+
 def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]]:
     """Sources grouped by the host they are fetched from, in their original order.
-    Two jobs never share a host, so each host keeps its one request a second."""
+    Two jobs never share a host: a council and its board, on the same site, are
+    collected one after the other. The shared ``Pacer`` holds the per-host and
+    shared-cloud limits in any case."""
     groups: dict[str, list[tuple[str, Source]]] = {}
     for sid, source in selected:
         groups.setdefault(urlsplit(source.base_url).netloc.lower(), []).append((sid, source))
@@ -227,6 +247,14 @@ def by_host(selected: list[tuple[str, Source]]) -> list[list[tuple[str, Source]]
 
 def _collect_one(sid: str, source: Source, client, store, index, args) -> int:
     """Collect one source; return its number of failed meetings or votes."""
+    started = time.monotonic()
+    try:
+        return _collect_source(sid, source, client, store, index, args)
+    finally:
+        print(f"{sid}: took {_took(time.monotonic() - started)}", flush=True)
+
+
+def _collect_source(sid: str, source: Source, client, store, index, args) -> int:
     if source.platform in IMPORTERS:
         importer = IMPORTERS[source.platform](client)
         stats = importer.import_source(
@@ -290,9 +318,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--jobs",
         type=int,
-        default=int(os.environ.get("VAHTI_JOBS", "1")),
-        help="collect up to N sites at once (default 1, or VAHTI_JOBS); each site (host) still"
-        " gets at most one request a second. Needs Postgres; a SQLite file uses 1",
+        default=int(os.environ.get("VAHTI_JOBS", str(DEFAULT_JOBS))),
+        help=f"collect up to N sites at once (default {DEFAULT_JOBS}, or VAHTI_JOBS); each site"
+        " (host) still gets at most one request a second, and each shared cloud ("
+        + ", ".join(f"*.{c} {n:g}" for c, n in SHARED_CLOUDS.items())
+        + ") at most that many a second. Needs Postgres; a SQLite file uses 1",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args(argv)
@@ -332,12 +362,15 @@ def main(argv: list[str] | None = None) -> int:
             source = replace(source, since=args.since)
         selected.append((sid, source))
 
+    pacer = Pacer()  # shared by the jobs: per-host and shared-cloud limits hold across them
+    started = time.monotonic()
+
     def collect_group(group: list[tuple[str, Source]]) -> tuple[int, list[str]]:
         """Collect sources one after another, with this thread's own client and connection."""
         failed, failed_sources = 0, []
         index = Index.open(args.data_dir)
         try:
-            with PoliteClient(args.contact) as client:
+            with PoliteClient(args.contact, pacer=pacer) as client:
                 for sid, source in group:
                     try:
                         failed += _collect_one(sid, source, client, store, index, args)
@@ -383,6 +416,9 @@ def main(argv: list[str] | None = None) -> int:
     for n, names in results:
         failed += n
         failed_sources += names
+    print(
+        f"Collected {len(selected)} sources in {_took(time.monotonic() - started)}, {jobs} at once"
+    )
     if failed_sources:
         print(f"Sources that failed to collect: {', '.join(failed_sources)}")
     print(f"Output: {args.data_dir.resolve()}")

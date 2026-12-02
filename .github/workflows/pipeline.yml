@@ -87,8 +87,9 @@ jobs:
         continue-on-error: true
         env:
           SOURCES: ${{ inputs.sources }}
-        # Up to 4 sites at once, each still at one request a second.
-        run: uv run vahti-backfill --data-dir data --jobs 4 $SOURCES
+        # Six sites at once (the default), each still at one request a
+        # second and each shared cloud at four (pipeline/http.py).
+        run: uv run vahti-backfill --data-dir data $SOURCES
 
       - name: Step 2 (extract, split, filter)
         run: just process
