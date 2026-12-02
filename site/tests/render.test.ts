@@ -202,6 +202,14 @@ describe('meetings', () => {
     assert.match(page, /href="\/en\/kokoukset\/7\/" lang="en"/);
   });
 
+  it('notes the files the publisher did not have, only when there are some', () => {
+    assert.doesNotMatch(renderMeeting('fi', { meeting, items }), /ei saatu ladattua/);
+    const one = renderMeeting('fi', { meeting: { ...meeting, missing_files: 1 }, items });
+    assert.match(one, /<p class="muted">Yhtä kokouksen tiedostoa ei saatu ladattua julkaisijan sivulta\.<\/p>/);
+    const three = renderMeeting('sv', { meeting: { ...meeting, missing_files: 3 }, items });
+    assert.match(three, /3 filer från sammanträdet kunde inte hämtas/);
+  });
+
   it('tells apart the cards of votes on the same item by number and question', () => {
     const first = { ...vote, extracted_by: 'source', question: 'Mietintö JAA / ehdotus 1 EI' };
     const second = { ...first, id: 2, seq: 2, question: 'Mietintö JAA / ehdotus 2 EI' };

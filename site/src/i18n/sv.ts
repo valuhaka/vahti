@@ -180,6 +180,8 @@ export const sv: Dictionary = {
     showText: 'Text',
     onlyCandidates: 'Visa bara möjliga omröstningar',
     vote: 'Omröstning',
+    missingOne: 'En fil från sammanträdet kunde inte hämtas från utgivarens webbplats.',
+    missingMany: '{n} filer från sammanträdet kunde inte hämtas från utgivarens webbplats.',
   },
   person: {
     indexTitle: 'Ledamöter',
@@ -380,5 +382,6 @@ export const sv: Dictionary = {
     openData: 'Vi använder öppna data.',
     readMore: 'Läs mer.',
     repository: 'Källkoden på GitHub',
+    version: 'Version',
   },
 };

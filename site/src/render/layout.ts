@@ -24,6 +24,7 @@ export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
   about: 'about',
 };
 import { html, raw, type SafeHtml } from './html.ts';
+import { VERSION } from '../version.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
 export function localePath(locale: Locale): string {
@@ -236,6 +237,13 @@ export const REPOSITORY = 'https://github.com/valuhaka/vahti';
 export const SITE_ORIGIN = 'https://havain.org';
 
 /**
+ * Strict-Transport-Security, a year: a browser that has had one https page
+ * asks for https itself from then on. Sent as dist/_headers for the static
+ * files (scripts/build.ts) and by the Worker for its pages (src/worker.ts).
+ */
+export const HSTS = 'max-age=31536000';
+
+/**
  * The link preview image per language: a 1200×630 screenshot of the front
  * page, kept small (well under WhatsApp's ~300 KB) in static/og/. See the
  * site README for how to make it again.
@@ -390,7 +398,10 @@ ${body}
 <footer class="site-footer">
 <div class="container">
 <p>${t.footer.openData} <a href="${aboutPath(locale)}">${t.footer.readMore}</a></p>
+<div class="footer-end">
 <a class="repo-link" href="${REPOSITORY}" rel="external" aria-label="${t.footer.repository}: valuhaka/vahti">valuhaka/vahti ${GITHUB_MARK}</a>
+${VERSION && html`<span class="site-version" title="${t.footer.version} ${VERSION}">v${VERSION}</span>`}
+</div>
 </div>
 </footer>
 </body>

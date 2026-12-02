@@ -27,3 +27,7 @@ counties *args: _contact
 # Every municipal council and board (pipeline/config/municipalities.yaml)
 municipalities *args: _contact
     {{ BACKFILL }} --kind municipality "$@"
+
+# Files the publishers' servers did not have (404/410): still looked for, or given up
+missing *args:
+    @uv run python -m pipeline.status "{{ DATA_DIR }}/vahti.sqlite" --missing "$@"

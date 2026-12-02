@@ -166,13 +166,18 @@ def backfill_source(
                     return check_held and index.has_url(mid, url)
 
                 missing: list = []
-                for doc in adapter.fetch_documents(meeting, skip=skip, on_missing=missing.append):
+
+                def on_missing(ref, status: int, missing: list = missing) -> None:
+                    missing.append((ref, status))
+
+                for doc in adapter.fetch_documents(meeting, skip=skip, on_missing=on_missing):
                     ext = guess_ext(doc.content, doc.content_type, doc.filename)
                     key, sha, written = store.put(source.org, doc.content, ext)
                     stats["files_new"] += int(written)
                     stats["documents_new"] += int(index.add_document(row["id"], doc, key, sha))
                 stats["missing"] += len(missing)
                 retry = missing and (today - meeting.held_on).days <= RETRY_MISSING_DAYS
+                index.record_missing(mid, missing, gave_up=bool(missing) and not retry)
                 if retry:
                     # No collected status: the meeting is not skipped next
                     # run, and the files we now hold are not fetched again.

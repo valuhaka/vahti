@@ -129,14 +129,14 @@ class Adapter(Protocol):
         self,
         meeting: Meeting,
         skip: Callable[[str], bool] = ...,
-        on_missing: Callable[[DocumentRef], None] | None = None,
+        on_missing: Callable[[DocumentRef, int], None] | None = None,
     ) -> Iterator[FetchedDocument]: ...
 
 
 def fetch_file(
     get: Callable[[DocumentRef], FetchedDocument],
     ref: DocumentRef,
-    on_missing: Callable[[DocumentRef], None] | None = None,
+    on_missing: Callable[[DocumentRef, int], None] | None = None,
 ) -> FetchedDocument | None:
     """``get(ref)``, or None when the server says the file does not exist.
 
@@ -144,7 +144,8 @@ def fetch_file(
     attachments), not for the HTML pages the walk depends on. A recent
     meeting's attachment can 404 because it was withdrawn or is not published
     yet; the rest of the meeting is still worth keeping. ``on_missing`` is
-    told, so the caller can fetch the meeting again on a later run.
+    told the ref and the HTTP status, so the caller can record the gap and
+    fetch the meeting again on a later run.
     """
     try:
         return get(ref)
@@ -153,5 +154,5 @@ def fetch_file(
             "Skipped missing %s (%s): %s", ref.kind, exc.response.status_code, ref.source_url
         )
         if on_missing is not None:
-            on_missing(ref)
+            on_missing(ref, exc.response.status_code)
         return None

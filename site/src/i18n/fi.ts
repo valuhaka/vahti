@@ -184,6 +184,8 @@ export const fi = {
     showText: 'Teksti',
     onlyCandidates: 'Näytä vain mahdolliset äänestykset',
     vote: 'Äänestys',
+    missingOne: 'Yhtä kokouksen tiedostoa ei saatu ladattua julkaisijan sivulta.',
+    missingMany: '{n} kokouksen tiedostoa ei saatu ladattua julkaisijan sivulta.',
   },
   person: {
     indexTitle: 'Edustajat',
@@ -384,6 +386,7 @@ export const fi = {
     openData: 'Käytämme avointa dataa.',
     readMore: 'Lue lisää.',
     repository: 'Lähdekoodi GitHubissa',
+    version: 'Versio',
   },
 } as const;
 

@@ -181,6 +181,8 @@ export const en: Dictionary = {
     showText: 'Text',
     onlyCandidates: 'Show only possible votes',
     vote: 'Vote',
+    missingOne: "1 file linked from this meeting could not be downloaded from the publisher's site.",
+    missingMany: "{n} files linked from this meeting could not be downloaded from the publisher's site.",
   },
   person: {
     indexTitle: 'Representatives',
@@ -381,5 +383,6 @@ export const en: Dictionary = {
     openData: 'We use open data.',
     readMore: 'Read more.',
     repository: 'Source code on GitHub',
+    version: 'Version',
   },
 };

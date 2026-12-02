@@ -1,4 +1,4 @@
-import { formatDate, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
+import { formatDate, formatNumber, getDictionary, localisedName, type Locale } from '../i18n/index.ts';
 import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../db/index.ts';
 import { levelOf } from '../levels.ts';
 import type { PartyBallot } from '../parties.ts';
@@ -113,6 +113,14 @@ ${items.map((item) =>
 <div class="page-head-text">
 <h1 id="meeting-heading">${title}</h1>
 <p><a href="${meeting.source_url}" rel="external">${t.source}</a></p>
+${
+  (meeting.missing_files ?? 0) > 0 &&
+  html`<p class="muted">${
+    meeting.missing_files === 1
+      ? t.missingOne
+      : t.missingMany.replace('{n}', formatNumber(meeting.missing_files ?? 0, locale))
+  }</p>`
+}
 </div>
 </section>
 ${
