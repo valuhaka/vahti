@@ -208,8 +208,15 @@ const CHEVRON = raw(
 );
 
 /** Ballots in choice order, then by name: the order of both views. */
+const collators = new Map<Locale, Intl.Collator>();
+
 function inChoiceOrder(ballots: readonly PartyBallot[], locale: Locale): PartyBallot[] {
-  const collator = new Intl.Collator(locale);
+  // One collator per locale: making one per call was a tenth of a build's rendering.
+  let collator = collators.get(locale);
+  if (!collator) {
+    collator = new Intl.Collator(locale);
+    collators.set(locale, collator);
+  }
   return [...ballots].sort(
     (a, b) => CHOICES.indexOf(a.choice) - CHOICES.indexOf(b.choice) || collator.compare(a.name, b.name),
   );
