@@ -3074,3 +3074,78 @@ dfn.term:focus {
 .vote .own-page {
   margin: 4px 0 8px;
 }
+
+/*
+ * "Report an error" (src/report.ts): a quiet link at the end of a vote,
+ * meeting, person or party page and under each vote, and the form it opens.
+ */
+.page-report {
+  margin-top: 48px;
+  font-size: 15px;
+}
+
+.report-link {
+  color: var(--muted);
+}
+
+.report-link:hover {
+  color: var(--link);
+}
+
+.report-form-page {
+  max-width: calc(640px + 2 * var(--gutter));
+}
+
+.report-subject {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.report-form label {
+  display: block;
+  margin-top: 24px;
+  font-weight: 500;
+}
+
+.report-form label + .muted {
+  margin: 2px 0 8px 0;
+  font-size: 15px;
+}
+
+.report-form textarea,
+.report-form input[type='email'] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  background-color: var(--page);
+  color: var(--text);
+  font: inherit;
+}
+
+.report-form textarea {
+  resize: vertical;
+}
+
+.report-form textarea:focus-visible,
+.report-form input[type='email']:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.report-notice {
+  padding-left: 12px;
+  border-left: 3px solid var(--warn);
+}
+
+/* The honeypot: out of sight and out of reach, for people and screen readers alike. */
+.report-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

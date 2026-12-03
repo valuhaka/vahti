@@ -13,6 +13,7 @@
  * The same handler serves `npm run serve` and `npm run dev` locally
  * (scripts/serve.ts), with dist/ standing in for the ASSETS binding.
  */
+import { handleReport, type ReportEnv } from './report-worker.ts';
 import { pausedRedirectOf } from './render/layout.ts';
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
@@ -24,7 +25,7 @@ import { SITE_HOST } from './origin.ts';
 import { meetingShard, meetingShardFile, personShard, personShardFile } from './pages.ts';
 import { API_HEADERS, API_PREFIX, apiRouteOf, meetingJson, personJson } from './api.ts';
 
-export interface Env {
+export interface Env extends ReportEnv {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
 }
 
@@ -86,6 +87,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   if (url.protocol === 'http:' && url.host === SITE_HOST) {
     return Response.redirect(`${SITE_ORIGIN}${url.pathname}${url.search}`, 301);
   }
+  // "Report an error" (src/report.ts): the form, in every language, and its POST.
+  const report = await handleReport(request, env, url);
+  if (report) return report;
   // A Swedish or English data page while the language has none (DATA_LOCALES): the Finnish one.
   const paused = pausedRedirectOf(url.pathname);
   if (paused) return Response.redirect(`${url.origin}${paused}${url.search.replace('?', '&')}`, 302);

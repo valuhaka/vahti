@@ -60,6 +60,10 @@ pull:
       echo "just db pull copies production here; run it as: just prod db pull"; exit 1;; esac
     {{ DBCLI }} backup {{ LOCAL_DB_URL }}
 
+# List the open error reports from the site (just prod db reports); docs/error-reports.md
+reports:
+    psql "$VAHTI_DATABASE_URL" -c "SELECT id, created_at::date AS day, kind, item, page, left(message, 80) AS message, email IS NOT NULL AS reply FROM feedback.error_report WHERE status = 'new' ORDER BY created_at"
+
 # Open psql on VAHTI_DATABASE_URL
 psql:
     psql "$VAHTI_DATABASE_URL"

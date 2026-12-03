@@ -46,6 +46,7 @@ export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
 import { html, raw, type SafeHtml } from './html.ts';
 import { VERSION } from '../version.ts';
 import { SITE_ORIGIN } from '../origin.ts';
+import { REPORT_SEGMENT, reportHref, reportSubjectOf } from '../report.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
 export function localePath(locale: Locale): string {
@@ -206,6 +207,7 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
   ...Object.values(OLD_LEVEL_SEGMENT),
+  REPORT_SEGMENT,
 ];
 
 /** One step of the breadcrumb trail; the last one is the current page and is not linked. */
@@ -492,6 +494,10 @@ ${languageMenu(locale, languages)}
 ${pageNotes(locale, self, languages)}<main id="main">
 ${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
 ${body}
+${
+  // "Report an error" at the end of every vote, meeting, person and party page (src/report.ts).
+  reportSubjectOf(self) && html`<p class="page-report"><a class="report-link" href="${reportHref(locale, self)}" rel="nofollow">${t.report.link}</a></p>`
+}
 </main>
 <footer class="site-footer">
 <div class="container">

@@ -11,6 +11,7 @@ import { aboutPath, meetingPath, partyPath, personPath, voteHref, votePath } fro
 import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
+import { reportLink } from './report.ts';
 import { peek } from './card-table.ts';
 import { fullVoteName, shortVoteName } from './vote-name.ts';
 
@@ -426,7 +427,7 @@ ${
     ? ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${t.ballots}`, compact)
     : html`<p class="muted">${t.ballotsMissing}</p>`
 }
-<p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}.</p>
+<p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}. ${reportLink(locale, voteHref(locale, vote))}</p>
 </section>
 `;
 }
