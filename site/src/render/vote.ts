@@ -244,15 +244,26 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
  * in the warning colour when it went against the party's majority. The
  * table sorts by party, and the members within each party.
  */
+const viewIcon = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
+/** What each view looks like: blocks for the parties, a bulleted list for the members. */
+const VIEW_ICONS = {
+  parties: viewIcon('M3 5h7v6H3zM14 5h7v6h-7zM3 15h7v4H3zM14 15h7v4h-7z'),
+  members: viewIcon('M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'),
+};
+
 /**
  * The first column's header in a vote's two ballot tables: a two-part switch
- * between the parties and every member (src/client/ballots.ts), the current
- * view filled. Without JavaScript both tables show and the plain header does.
+ * between the parties and every member (src/client/ballots.ts): the current
+ * view underlined, the other outlined like a button, each with an icon of
+ * what it shows. Without JavaScript both tables show and the plain header does.
  */
 function viewSwitch(current: 'parties' | 'members', plain: string, locale: Locale): SafeHtml {
   const t = getDictionary(locale).votes;
   const part = (view: 'parties' | 'members', label: string, title: string) =>
-    html`<button type="button" data-view-to="${view}" aria-pressed="${String(view === current)}" title="${title}">${label}</button>`;
+    html`<button type="button" data-view-to="${view}" aria-pressed="${String(view === current)}" title="${title}">${raw(
+      VIEW_ICONS[view],
+    )}${label}</button>`;
   return html`<span class="view-plain">${plain}</span><span class="view-switch" role="group" aria-label="${t.view}" hidden>${part(
     'parties',
     t.party,
