@@ -97,6 +97,17 @@ just site publish ─────────┘            │                 
    `--force` replaces anyway. LLM replies only production has are
    kept. It runs in one transaction. `just prod db restore` copies
    `vahti_backup` back.
+
+   The other way, to make the local database a copy of production (say
+   after collecting with `just prod pipeline` for a while, which writes
+   production's rows but keeps the raw files and page text in your
+   `data/`): `just prod db pull` replaces the local Postgres with
+   production's tables. `just prod collect here` shows, per organisation,
+   how many of production's documents have their text or raw file in your
+   `data/`; one with neither cannot be split on this machine, and
+   `just prod collect new --refresh <source>` downloads it again. Never
+   delete `data/raw` or `data/text.sqlite` to "start clean": production
+   has only the rows, and the Actions cache only the last 30 days.
 4. Create the site's read-only login:
 
    ```sh
