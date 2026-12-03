@@ -79,6 +79,8 @@ html.night-mode {
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Keep room for the scroll bar on every page, so a page too short to scroll (the front page) does not shift the header sideways. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -195,7 +197,8 @@ a:hover {
 .site-header .container {
   display: flex;
   align-items: center;
-  gap: 8px 28px;
+  /* 14px between "About" and the globe's 32px box, so the text and the two 20px icons are 20px apart, as the icons are from each other. */
+  gap: 8px 14px;
   padding-top: 12px;
   padding-bottom: 12px;
 }
