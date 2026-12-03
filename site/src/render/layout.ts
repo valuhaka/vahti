@@ -196,6 +196,7 @@ export function pausedRedirectOf(pathname: string): string | null {
 
 /** Path segments other pages use; a region slug must not be one of these. */
 export const RESERVED_SEGMENTS: readonly string[] = [
+  'api',
   'assets',
   'data',
   'pagefind',

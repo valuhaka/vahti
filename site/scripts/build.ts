@@ -30,6 +30,8 @@ import {
   openDatabase,
 } from '../src/db/index.ts';
 import { writeDumps, type Manifest } from '../src/dumps.ts';
+import { apiHeadersRule, apiListFiles, apiMeetingFile, apiPersonFile, meetingJson, personJson } from '../src/api.ts';
+import { VERSION } from '../src/version.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
@@ -45,6 +47,7 @@ import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } f
 import {
   HSTS,
   RESERVED_SEGMENTS,
+  SITE_ORIGIN,
   redirectRules,
   aboutFile,
   levelFile,
@@ -379,6 +382,21 @@ export async function build(): Promise<void> {
     shardFiles += 1;
   }
 
+  // The JSON API (src/api.ts): lists as files; meetings and people from the
+  // shards above, and the big ones, which have no shard, as files too.
+  // Only with a database, like the dumps.
+  let apiFiles = 0;
+  if (data.overview) {
+    const lists = { regions: data.regions, parties: data.parties, people: data.people, meetings: data.meetings, votes: data.votes };
+    for (const [file, json] of apiListFiles(lists, SITE_ORIGIN, { version: VERSION, built: new Date().toISOString() })) {
+      await write(file, json);
+      apiFiles += 1;
+    }
+    for (const input of staticMeetings) await write(apiMeetingFile(input.meeting.id), meetingJson(input, SITE_ORIGIN));
+    for (const input of staticPeople) await write(apiPersonFile(input.person.slug), personJson(input, SITE_ORIGIN));
+    apiFiles += staticMeetings.length + staticPeople.length;
+  }
+
   // Keyword search: a Pagefind index of every vote (src/search.ts), searched from the front page.
   // Only with a database, like the dumps; the search box then says search is unavailable.
   // Pagefind indexes in its own process, beside the rendering below.
@@ -472,7 +490,8 @@ export async function build(): Promise<void> {
   // domain itself and never tries plain http again. Browsers ignore it on http, so the
   // first visit's http -> https redirect is Cloudflare's "Always Use HTTPS"
   // (docs/deploy.md). The Worker sends the same header on its pages.
-  await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
+  // The API may be called from any site (src/api.ts).
+  await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n${apiHeadersRule()}`);
 
   await flushWrites();
   const ms = Math.round(performance.now() - started);
@@ -484,7 +503,7 @@ export async function build(): Promise<void> {
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
   const files = await countFiles(DIST);
   console.log(
-    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files; ${files} files in all`,
+    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files, ${apiFiles} API files; ${files} files in all`,
   );
   if (compactMeetings.length > 0) {
     console.log(`[vahti] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
