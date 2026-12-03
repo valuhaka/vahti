@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { hasData } from '../src/i18n/index.ts';
+import { html } from '../src/render/html.ts';
+import { layout, peoplePath } from '../src/render/layout.ts';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { renderAbout, sourceKey } from '../src/render/about.ts';
@@ -26,10 +29,32 @@ describe('front page', () => {
     assert.match(renderLanding('en'), /href="\/en\/tietoa\/#open-data">[\s\S]*?Get the data/);
   });
 
-  it('links within its language', () => {
+  it('links within its language, or to the Finnish data pages while it has none', () => {
     const page = renderLanding('sv');
-    assert.match(page, /href="\/sv\/puolueet\/"/);
+    assert.match(page, hasData('sv') ? /href="\/sv\/puolueet\/"/ : /href="\/puolueet\/"/);
     assert.match(page, /Riksdagen/);
+  });
+
+  it('says on a front page without data pages that the data is in Finnish', (t) => {
+    if (hasData('en')) return t.skip('English has data pages (DATA_LOCALES)');
+    const page = renderLanding('en');
+    assert.match(page, /<div class="lang-banner" lang="en"><div class="container"><p>The voting data is not yet translated/);
+    assert.doesNotMatch(renderLanding('fi'), /class="lang-banner"/);
+  });
+});
+
+describe('language menu', () => {
+  it('greys out a language that has no data pages on a data page, and links it elsewhere', (t) => {
+    if (hasData('sv')) return t.skip('Swedish has data pages (DATA_LOCALES)');
+    const data = layout({ locale: 'fi', title: 'Edustajat', body: html``, pathFor: peoplePath });
+    assert.match(data, /<summary class="icon-btn" aria-label="Kieli"/);
+    assert.match(data, /<a href="\/edustajat\/" lang="fi" hreflang="fi" aria-current="page"><span class="lang-code" aria-hidden="true">FI<\/span>/);
+    assert.match(data, /<span class="lang-off" lang="sv" aria-disabled="true">[^\n]*<span class="lang-note">Uppgifterna är ännu inte översatta<\/span>/);
+    assert.doesNotMatch(data, /hreflang="sv"/);
+    assert.match(data, /<div class="lang-banner" lang="en" data-lang-note="en" hidden>/);
+    const front = renderLanding('fi');
+    assert.match(front, /<a href="\/sv\/" lang="sv" hreflang="sv">[^\n]*<span class="lang-note">Uppgifterna/);
+    assert.doesNotMatch(front, /lang-off|data-lang-note/);
   });
 });
 

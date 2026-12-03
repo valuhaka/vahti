@@ -1,4 +1,16 @@
-import { DEFAULT_LOCALE, LOCALES, LOCALE_NAMES, LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
+import {
+  DATA_IN_FINNISH,
+  DATA_NOT_TRANSLATED,
+  DEFAULT_LOCALE,
+  LOCALES,
+  LOCALE_NAMES,
+  LOCALE_TAGS,
+  PAGE_IN_FINNISH,
+  dataLocale,
+  getDictionary,
+  hasData,
+  type Locale,
+} from '../i18n/index.ts';
 import { LEVELS, LEVEL_SEGMENT, OLD_LEVEL_SEGMENT, type Level } from '../levels.ts';
 
 /**
@@ -39,7 +51,7 @@ export function localeFile(locale: Locale): string {
 
 /** URL path of a meeting page in a locale, e.g. /sv/kokoukset/12/. */
 export function meetingPath(locale: Locale, id: number): string {
-  return `${localePath(locale)}${SEGMENT.meetings}/${id}/`;
+  return `${localePath(dataLocale(locale))}${SEGMENT.meetings}/${id}/`;
 }
 
 /** Where a meeting page goes, relative to dist/. */
@@ -49,7 +61,7 @@ export function meetingFile(locale: Locale, id: number): string {
 
 /** URL path of a region page, e.g. /pirha/ or /sv/pirha/. */
 export function regionPath(locale: Locale, slug: string): string {
-  return `${localePath(locale)}${slug}/`;
+  return `${localePath(dataLocale(locale))}${slug}/`;
 }
 
 /** Where a region page goes, relative to dist/. */
@@ -59,7 +71,7 @@ export function regionFile(locale: Locale, slug: string): string {
 
 /** URL path of a level page, e.g. /hyvinvointialueet/ or /sv/kunnat/. */
 export function levelPath(locale: Locale, level: Level): string {
-  return `${localePath(locale)}${LEVEL_SEGMENT[level]}/`;
+  return `${localePath(dataLocale(locale))}${LEVEL_SEGMENT[level]}/`;
 }
 
 /** Where a level page goes, relative to dist/. */
@@ -69,7 +81,7 @@ export function levelFile(locale: Locale, level: Level): string {
 
 /** URL path of the representatives index, e.g. /sv/edustajat/. */
 export function peoplePath(locale: Locale): string {
-  return `${localePath(locale)}${SEGMENT.people}/`;
+  return `${localePath(dataLocale(locale))}${SEGMENT.people}/`;
 }
 
 /** URL path of a representative's page, e.g. /edustajat/petteri-orpo/. */
@@ -84,7 +96,7 @@ export function personFile(locale: Locale, slug: string | null): string {
 
 /** URL path of the parties index, e.g. /sv/puolueet/. */
 export function partiesPath(locale: Locale): string {
-  return `${localePath(locale)}${SEGMENT.parties}/`;
+  return `${localePath(dataLocale(locale))}${SEGMENT.parties}/`;
 }
 
 /** URL path of a party's page, e.g. /puolueet/kok/. */
@@ -143,6 +155,22 @@ export function redirectOf(pathname: string): string | null {
   const page = (Object.keys(SEGMENT) as (keyof typeof SEGMENT)[]).find((k) => OLD_SEGMENT[k] === m[2]);
   if (page) return `${p}${SEGMENT[page]}/${m[3] ?? ''}`;
   return null;
+}
+
+/**
+ * Where a data page of a language without data pages (DATA_LOCALES) went:
+ * the same page in Finnish, /sv/kokoukset/12/ to /kokoukset/12/, with
+ * ?lang=sv so the page says why (src/client/language-note.ts). Null for any
+ * other address, the language's front page and About included. The Worker
+ * sends it as a temporary redirect, so the language can come back.
+ */
+export function pausedRedirectOf(pathname: string): string | null {
+  const m = /^\/(sv|en)(\/.*)?$/.exec(pathname);
+  if (!m || hasData(m[1] as Locale)) return null;
+  const rest = m[2] ?? '/';
+  const segment = rest.split('/')[1] ?? '';
+  if (segment === '' || segment === SEGMENT.about || segment === OLD_SEGMENT.about || segment.endsWith('.html')) return null;
+  return `${rest}?lang=${m[1]}`;
 }
 
 /** Path segments other pages use; a region slug must not be one of these. */
@@ -299,6 +327,60 @@ const MENU_ICON = raw(
   '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>',
 );
 
+/** The language menu's icon (Lucide's globe, ISC). */
+const GLOBE_ICON = raw(
+  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></g></svg>',
+);
+
+interface PageLanguage {
+  locale: Locale;
+  /** This page's address in the language. */
+  path: string;
+  /** False when the language has no such page (a data page, DATA_LOCALES). */
+  available: boolean;
+}
+
+/**
+ * The language menu: a globe that opens a list of the languages. One that
+ * has no data pages has a line under it, in its own language, saying the
+ * data is not translated; on a data page it is greyed out and not a link.
+ * A <details>, so it opens without JavaScript; src/client/menu.ts closes it
+ * on Escape or a click outside.
+ */
+function languageMenu(locale: Locale, languages: readonly PageLanguage[]): SafeHtml {
+  const t = getDictionary(locale).nav;
+  return html`<details class="lang-menu">
+<summary class="icon-btn" aria-label="${t.language}" title="${t.language}">${GLOBE_ICON}</summary>
+<ul>
+${languages.map(({ locale: l, path, available }) => {
+  const label = html`<span class="lang-code" aria-hidden="true">${l.toUpperCase()}</span><span class="sr-only">${LOCALE_NAMES[l]}</span>${
+    hasData(l) ? '' : html`<span class="lang-note">${DATA_NOT_TRANSLATED[l]}</span>`
+  }`;
+  return available
+    ? html`<li><a href="${path}" lang="${l}" hreflang="${l}"${l === locale ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`
+    : html`<li><span class="lang-off" lang="${l}" aria-disabled="true">${label}</span></li>\n`;
+})}</ul>
+</details>`;
+}
+
+/**
+ * The banners under the header about languages without data pages: shown
+ * on such a language's front page, and on a Finnish data page hidden, one
+ * per language, for src/client/language-note.ts to show to a visitor who
+ * came from that language.
+ */
+function pageNotes(locale: Locale, self: string, languages: readonly PageLanguage[]): SafeHtml {
+  if (!hasData(locale) && self === localePath(locale)) {
+    return html`<div class="lang-banner" lang="${locale}"><div class="container"><p>${DATA_IN_FINNISH[locale]}</p></div></div>\n`;
+  }
+  return html`${languages
+    .filter((l) => !l.available)
+    .map(
+      ({ locale: l }) =>
+        html`<div class="lang-banner" lang="${l}" data-lang-note="${l}" hidden><div class="container"><p>${PAGE_IN_FINNISH[l].text} <a href="${localePath(l)}">${PAGE_IN_FINNISH[l].back}</a></p></div></div>\n`,
+    )}`;
+}
+
 /** The menu entry a page path belongs to, when the caller does not say. */
 function sectionOf(locale: Locale, path: string): Section | null {
   if (path === localePath(locale)) return 'home';
@@ -338,7 +420,8 @@ export function layout({
   const self = pathFor(locale);
   const data = [...structuredData, ...(breadcrumbs.length > 0 ? [breadcrumbData(locale, breadcrumbs, self)] : [])];
   // Every drop-down can be typed into (src/client/combo-select.ts); last, after the scripts that set them.
-  const allScripts = ['theme', 'menu', ...scripts, ...(body.__html.includes('<select') ? ['combo-select'] : [])];
+  const languages = LOCALES.map((l) => ({ locale: l, path: pathFor(l), available: l === locale || pathFor(l) !== self }));
+  const allScripts = ['theme', 'menu', 'language-note', ...scripts, ...(body.__html.includes('<select') ? ['combo-select'] : [])];
   const current = section ?? sectionOf(locale, pathFor(locale));
   const menu: [Section, string, string][] = [
     ...LEVELS.map((l): [Section, string, string] => [l, levelPath(locale, l), t.levels[l].name]),
@@ -358,7 +441,7 @@ ${THEME_BOOT}
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
-${LOCALES.map((l) => html`<link rel="alternate" hreflang="${l}" href="${absolute(pathFor(l))}">\n`)}<link rel="alternate" hreflang="x-default" href="${absolute(pathFor(DEFAULT_LOCALE))}">
+${languages.filter((l) => l.available).map((l) => html`<link rel="alternate" hreflang="${l.locale}" href="${absolute(l.path)}">\n`)}<link rel="alternate" hreflang="x-default" href="${absolute(pathFor(DEFAULT_LOCALE))}">
 ${data.map(jsonLd)}${allScripts.map(
     (s) => html`<script type="module" src="/assets/${s}.js"></script>\n`,
   )}</head>
@@ -373,15 +456,9 @@ ${menu.map(
   ([key, href, label]) =>
     html`<li${key === 'about' ? '' : raw(' class="menu-only"')}><a href="${href}"${key === current ? raw(' aria-current="page"') : ''}>${label}</a></li>\n`,
 )}</ul>
-<ul class="languages" aria-label="${t.nav.language}">
-${LOCALES.map(
-  (l) =>
-    html`<li><a href="${pathFor(l)}" lang="${l}" hreflang="${l}"${
-      l === locale ? raw(' aria-current="page"') : ''
-    }><span aria-hidden="true">${l.toUpperCase()}</span><span class="sr-only">${LOCALE_NAMES[l]}</span></a></li>\n`,
-)}</ul>
 </nav>
 <div class="header-tools">
+${languageMenu(locale, languages)}
 <button type="button" id="theme-toggle" class="icon-btn" hidden aria-label="${t.theme.toDark}" title="${t.theme.toDark}" data-to-dark="${t.theme.toDark}" data-to-light="${
     t.theme.toLight
   }">${THEME_ICONS}</button>
@@ -389,7 +466,7 @@ ${LOCALES.map(
 </div>
 </div>
 </header>
-<main id="main">
+${pageNotes(locale, self, languages)}<main id="main">
 ${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
 ${body}
 </main>

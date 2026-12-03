@@ -1,21 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DATA_LOCALES, hasData, type Locale } from '../src/i18n/index.ts';
 import { robotsTxt, sitemapFiles, SITEMAP_CHUNK } from '../src/sitemap.ts';
 import { aboutPath, layout, personPath } from '../src/render/layout.ts';
 import { html } from '../src/render/html.ts';
 
-test('the sitemap lists every page in each language, with its other languages', () => {
+test('the sitemap lists every page in each language it is in, with its other languages', () => {
   const files = sitemapFiles([aboutPath, (l) => personPath(l, 'aino-esimerkki')], '2026-12-02');
   assert.deepEqual([...files.keys()], ['sitemap-1.xml', 'sitemap.xml']);
   const urls = files.get('sitemap-1.xml')!;
-  assert.equal(urls.match(/<url>/g)?.length, 6);
+  // About in all three; a data page only in the languages that have data pages (DATA_LOCALES).
+  assert.equal(urls.match(/<url>/g)?.length, 3 + DATA_LOCALES.length);
+  if (!hasData('sv')) assert.doesNotMatch(urls, /\/sv\/edustajat\//);
   assert.match(urls, /<url><loc>https:\/\/havain\.org\/sv\/[^<]+<\/loc><xhtml:link rel="alternate" hreflang="fi" href="https:\/\/havain\.org\/tietoa\/"\/>/);
   assert.match(urls, /hreflang="x-default" href="https:\/\/havain\.org\/tietoa\/"/);
   assert.match(files.get('sitemap.xml')!, /<loc>https:\/\/havain\.org\/sitemap-1\.xml<\/loc><lastmod>2026-12-02<\/lastmod>/);
 });
 
 test('a big sitemap is split under one index', () => {
-  const pages = Array.from({ length: SITEMAP_CHUNK }, (_, i) => () => `/p/${i}/`);
+  const pages = Array.from({ length: SITEMAP_CHUNK }, (_, i) => (l: Locale) => `/${l}/p/${i}/`);
   const files = sitemapFiles(pages, '2026-12-02');
   assert.deepEqual([...files.keys()], ['sitemap-1.xml', 'sitemap-2.xml', 'sitemap-3.xml', 'sitemap.xml']);
 });

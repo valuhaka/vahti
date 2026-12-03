@@ -79,6 +79,7 @@ import {
   meetingRows,
   personRows,
 } from '../src/pages.ts';
+import { hasData } from '../src/i18n/index.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -353,6 +354,14 @@ export async function build(): Promise<void> {
   // A meeting too big in one language is too big in the others: build it compact straight away.
   const compactIds = new Set<number>();
   for (const locale of LOCALES) {
+    // A language without data pages (DATA_LOCALES) has the front page, About and the 404 page only.
+    if (!hasData(locale)) {
+      await write(localeFile(locale), renderLanding(locale, landing));
+      await write(aboutFile(locale), renderAbout(locale, about));
+      await write(notFoundFile(locale), renderNotFound(locale));
+      pages += 2;
+      continue;
+    }
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(notFoundFile(locale), renderNotFound(locale));
     pages += 1;
