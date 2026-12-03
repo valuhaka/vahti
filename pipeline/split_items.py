@@ -13,18 +13,28 @@ Re-running is safe: rows are upserted on (meeting_id, section_no), so their
 ids stay stable for the votes that will reference them in step 5. When a
 meeting was collected twice (unchecked, then approved minutes), the newest
 download of each URL wins.
+
+``run`` splits only the meetings with a document extracted since the
+meeting was last split (or never split); ``run(db, everything=True)`` does
+every meeting, after a change to the splitting itself. A meeting whose text
+is not here (the database is shared but the raw files and text store are
+not, as in GitHub Actions) is left as it is, never overwritten with empty
+text.
 """
 
 from __future__ import annotations
 
 import bisect
 import datetime as dt
+import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import item_text, text_store
 from .console import Progress
 from .db import Connection, Row
+
+log = logging.getLogger(__name__)
 
 # A § heading at the start of a line: "§ 104 Title", "§104", "104 § Title".
 # "104 §:n" (a reference to a law section) is not a heading.
@@ -192,8 +202,15 @@ def _latest_docs(db: Connection, meeting_id: int, kind: str) -> list[Row]:
     ).fetchall()
 
 
+class TextNotHere(Exception):
+    """A document the meeting's split needs has no text on this machine."""
+
+
 def _pages(db: Connection, document_id: int) -> list[str]:
-    return text_store.pages(db, document_id)
+    found = text_store.pages_or_none(db, document_id)
+    if found is None:
+        raise TextNotHere(document_id)
+    return found
 
 
 @dataclass
@@ -201,9 +218,21 @@ class SplitStats:
     meetings: int = 0
     from_item_pages: int = 0
     from_minutes_pdf: int = 0
+    # Meetings left as they were: a document's text is not on this machine.
+    no_text: int = 0
+    # The meetings split this run, for the vote filter.
+    meeting_ids: list[int] = field(default_factory=list)
 
 
 def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
+    try:
+        _split_meeting(db, meeting_id, stats)
+    except TextNotHere as exc:
+        stats.no_text += 1
+        log.debug("meeting %s: text of document %s not here; left as it is", meeting_id, exc)
+
+
+def _split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
     now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
     minutes = _latest_docs(db, meeting_id, "minutes")
@@ -230,7 +259,6 @@ def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
             "source": "item_page",
             "minutes_page": pdf_sec.start_page if pdf_sec else None,
         }
-        stats.from_item_pages += 1
     for no, sec in pdf_sections.items():
         if no in rows:
             continue
@@ -241,7 +269,6 @@ def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
             "source": "minutes_pdf",
             "minutes_page": sec.start_page,
         }
-        stats.from_minutes_pdf += 1
 
     for no, r in rows.items():
         db.execute(
@@ -265,15 +292,41 @@ def split_meeting(db: Connection, meeting_id: int, stats: SplitStats) -> None:
                 now,
             ),
         )
+    for r in rows.values():
+        if r["source"] == "item_page":
+            stats.from_item_pages += 1
+        else:
+            stats.from_minutes_pdf += 1
     if rows:
         stats.meetings += 1
+        stats.meeting_ids.append(meeting_id)
 
 
-def run(db: Connection) -> SplitStats:
+def meetings_to_split(db: Connection) -> list[int]:
+    """Meetings with an item page or minutes PDF extracted after the
+    meeting's agenda items were last written, or with no items yet."""
+    return [
+        row[0]
+        for row in db.execute(
+            "SELECT m.id FROM meeting m"
+            " JOIN document d ON d.meeting_id = m.id AND d.kind IN ('item', 'minutes')"
+            " JOIN extraction e ON e.document_id = d.id AND e.status IN ('ok', 'needs_ocr')"
+            " LEFT JOIN (SELECT meeting_id, max(updated_at) AS split_at FROM agenda_item"
+            "            GROUP BY meeting_id) s ON s.meeting_id = m.id"
+            " WHERE s.split_at IS NULL OR e.extracted_at > s.split_at"
+            " GROUP BY m.id, m.held_on ORDER BY m.held_on, m.id"
+        ).fetchall()
+    ]
+
+
+def run(db: Connection, *, everything: bool = False) -> SplitStats:
     stats = SplitStats()
-    meetings = db.execute("SELECT id FROM meeting ORDER BY held_on, id").fetchall()
+    if everything:
+        meetings = [r[0] for r in db.execute("SELECT id FROM meeting ORDER BY held_on, id")]
+    else:
+        meetings = meetings_to_split(db)
     with Progress("split", len(meetings), "meetings") as progress:
-        for (meeting_id,) in meetings:
+        for meeting_id in meetings:
             split_meeting(db, meeting_id, stats)
             progress.step()
     db.commit()
