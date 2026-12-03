@@ -361,6 +361,7 @@ export const fi = {
     against: 'Poikkeaa puolueesta',
     againstMark: 'poikkeaa',
     byParty: 'Puolueittain',
+    view: 'Näkymä',
     allMembers: 'Näytä kaikki edustajat',
     groupByParty: 'Näytä puolueittain',
     partyMembers: 'Näytä puolueen edustajat',

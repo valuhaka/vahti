@@ -246,10 +246,10 @@ describe('meetings', () => {
     // Built in choice order: yes before no.
     assert.ok(item.indexOf('Virtanen Matti</a>') < item.indexOf('Nieminen Pekka'));
     // How each party voted, in the same block: parties largest first, each
-    // followed by its members, the ballots with no party last; a button
-    // swaps in the list above.
+    // followed by its members, the ballots with no party last; a switch in
+    // the header swaps in the list.
     assert.match(item, /<div class="ballots" data-ballots>/);
-    assert.match(item, /<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="Näytä kaikki edustajat" data-grouped="Näytä puolueittain">Näytä kaikki edustajat<\/button>/);
+    assert.match(item, /<span class="view-switch" role="group" aria-label="Näkymä" hidden><button type="button" data-view-to="parties" aria-pressed="true" title="Näytä puolueittain">Puolue<\/button><button type="button" data-view-to="members" aria-pressed="false" title="Näytä kaikki edustajat">Edustaja<\/button><\/span>/);
     assert.match(item, /<table class="sortable grouped compact ballot-groups">/);
     assert.match(item, /<a href="\/puolueet\/kok\/"><span class="party-full">Kansallinen Kokoomus<\/span><abbr class="party-short" title="Kansallinen Kokoomus">KOK<\/abbr><\/a> <span class="group-size">\(2\)<\/span><\/th>\n<td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
     const grouped = item.slice(item.indexOf('ballot-groups'), item.indexOf('data-view="members"'));

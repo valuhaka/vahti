@@ -1450,14 +1450,7 @@ table.counts td {
   width: fit-content;
 }
 
-.ballots-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px 16px;
-  padding: 8px 0 4px;
-}
+
 
 /* The list's caption repeats the line above it; the card still has its title. */
 .ballots .ballot-table caption {
@@ -1480,26 +1473,53 @@ table.counts td {
 }
 
 
-.ballots-mode {
-  min-height: 36px;
-  padding: 4px 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
-  background: var(--page);
+/* The view switch in the first column's header: two parts, the current one filled. */
+.view-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin: -4px 0;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.view-switch[hidden],
+.view-plain[hidden] {
+  display: none;
+}
+
+.view-switch button {
+  padding: 1px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
   color: var(--link);
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   cursor: pointer;
 }
 
-.ballots-mode:hover {
-  border-color: var(--link);
+.view-switch button:hover {
   color: var(--link-hover);
 }
 
-.ballots-mode[hidden] {
+.view-switch button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--page);
+  cursor: default;
+}
+
+/* In the card that opens a long list the switch has nothing to swap. */
+.table-card-body .view-switch {
   display: none;
 }
+
+.table-card-body .view-plain[hidden] {
+  display: inline;
+}
+
 
 .js .ballots-view[data-view='members'],
 .js .ballots.show-members .ballots-view[data-view='parties'] {

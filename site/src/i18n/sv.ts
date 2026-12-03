@@ -357,6 +357,7 @@ export const sv: Dictionary = {
     against: 'Avviker från partiet',
     againstMark: 'avviker',
     byParty: 'Per parti',
+    view: 'Vy',
     allMembers: 'Visa alla ledamöter',
     groupByParty: 'Visa per parti',
     partyMembers: 'Visa partiets ledamöter',

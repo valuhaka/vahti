@@ -244,12 +244,28 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
  * in the warning colour when it went against the party's majority. The
  * table sorts by party, and the members within each party.
  */
+/**
+ * The first column's header in a vote's two ballot tables: a two-part switch
+ * between the parties and every member (src/client/ballots.ts), the current
+ * view filled. Without JavaScript both tables show and the plain header does.
+ */
+function viewSwitch(current: 'parties' | 'members', plain: string, locale: Locale): SafeHtml {
+  const t = getDictionary(locale).votes;
+  const part = (view: 'parties' | 'members', label: string, title: string) =>
+    html`<button type="button" data-view-to="${view}" aria-pressed="${String(view === current)}" title="${title}">${label}</button>`;
+  return html`<span class="view-plain">${plain}</span><span class="view-switch" role="group" aria-label="${t.view}" hidden>${part(
+    'parties',
+    t.party,
+    t.groupByParty,
+  )}${part('members', t.member, t.allMembers)}</span>`;
+}
+
 function groupedTable(groups: readonly PartyBallot[][], locale: Locale, { members = true } = {}): SafeHtml {
   const t = getDictionary(locale).votes;
   return html`<div class="scroll">
 <table class="sortable grouped compact ballot-groups">
 <caption class="sr-only">${t.byParty}</caption>
-<thead><tr><th scope="col" data-type="text">${t.party} / ${t.member.toLowerCase()}</th>${CHOICES.map(
+<thead><tr><th scope="col" data-type="text" data-nosort>${viewSwitch('parties', `${t.party} / ${t.member.toLowerCase()}`, locale)}</th>${CHOICES.map(
     (c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`,
   )}</tr></thead>
 <tbody>
@@ -297,7 +313,7 @@ ${CHOICES.map((c) =>
  * known), party (linked to its page), vote, and whether the vote went
  * against the party's majority. Built in choice order, then by name.
  */
-function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: string): SafeHtml {
+function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: string, withSwitch = false): SafeHtml {
   const t = getDictionary(locale).votes;
   const withParty = ballots.some((b) => b.party_row || b.party);
   const rows = inChoiceOrder(ballots, locale);
@@ -306,7 +322,11 @@ function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: str
 <table class="sortable compact ballot-table">
 <caption>${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</caption>
 <thead><tr>
-<th scope="col" data-type="text">${t.member}</th>
+${
+  withSwitch
+    ? html`<th scope="col" data-type="text" data-nosort>${viewSwitch('members', t.member, locale)}</th>`
+    : html`<th scope="col" data-type="text">${t.member}</th>`
+}
 ${withParty && html`<th scope="col" data-type="text">${t.party}</th>`}
 <th scope="col" data-type="number">${t.choice}</th>
 ${withParty && html`<th scope="col" data-type="number">${t.against}</th>`}
@@ -344,14 +364,11 @@ export function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, 
   const groups = partyGroups(ballots);
   if (!groups) return ballotTable(ballots, locale, title);
   return html`<div class="ballots" data-ballots>
-<div class="ballots-head">
-<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="${t.allMembers}" data-grouped="${t.groupByParty}">${t.allMembers}</button>
-</div>
 <div class="ballots-view" data-view="parties">
 ${groupedTable(groups, locale, { members: !compact })}
 </div>
 <div class="ballots-view" data-view="members">
-${ballotTable(ballots, locale, title)}
+${ballotTable(ballots, locale, title, true)}
 </div>
 <p class="ballots-count">${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</p>
 </div>`;

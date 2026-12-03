@@ -358,6 +358,7 @@ export const en: Dictionary = {
     against: 'Against party',
     againstMark: 'against',
     byParty: 'By party',
+    view: 'View',
     allMembers: 'Show all members',
     groupByParty: 'Show by party',
     partyMembers: "Show the party's members",
