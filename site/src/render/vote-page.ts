@@ -136,7 +136,7 @@ function seatRows(ballots: readonly PartyBallot[], sides: Sides, locale: Locale)
   const rows = SIDE_ORDER.map((c) => ({ c, list: ballots.filter((b) => b.choice === c) })).filter((r) => r.list.length > 0);
   const label = (c: Choice) => (c === 'yes' || c === 'no' ? sideName(c, sides, locale) : t.votes[c]);
   const anyRebel = ballots.some(dissents);
-  const parties = byParty(ballots.filter((b) => b.choice !== 'absent')).map((g) => g[0]!);
+  const parties = byParty([...ballots]).map((g) => g[0]!);
   return html`<figure class="vote-seats">
 <div class="seat-rows" role="img" aria-label="${t.votePage.seats}">
 ${rows.map(
@@ -146,9 +146,7 @@ ${rows.map(
     (group, i) =>
       html`${i > 0 && html`<i class="gap"></i>`}${group.map(
         (b) =>
-          html`<i class="${c === 'absent' ? 'absent' : ''}${dissents(b) ? ' rebel' : ''}"${
-            c === 'absent' ? '' : html` style="background:${partyColour(b.party_row)}"`
-          } title="${b.name}${b.party_row || b.party ? ` (${shortParty(b, locale)})` : ''}"></i>`,
+          html`<i${dissents(b) ? html` class="rebel"` : ''} style="background:${partyColour(b.party_row)}" title="${b.name}${b.party_row || b.party ? ` (${shortParty(b, locale)})` : ''}"></i>`,
       )}`,
   )}</div></div>`,
 )}
