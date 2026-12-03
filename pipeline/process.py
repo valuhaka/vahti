@@ -1,4 +1,4 @@
-"""Command line for build step 2: vahti-process {extract,split,filter,all,candidates}.
+"""Command line for build step 2: vahti-process {extract,split,filter,sizes,all,candidates}.
 
 Works only on files already in the raw store, so it needs no network.
 ``all`` and ``split`` touch only the meetings with newly extracted text;
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from . import db as dbmod
-from . import extract_text, filter_votes, split_items
+from . import doc_sizes, extract_text, filter_votes, split_items
 from .console import setup_logging
 from .raw_store import Index
 
@@ -50,6 +50,15 @@ def _filter(index: Index, args, meeting_ids: list[int] | None = None) -> None:
         print(f"filter: {stats.no_text} items left as they were: attachment text not here")
 
 
+def _sizes(index: Index, args) -> None:
+    stats = doc_sizes.run(index.db, args.data_dir)
+    if stats.filled or stats.not_here:
+        print(
+            f"sizes: {stats.filled} file sizes recorded"
+            + (f", {stats.not_here} files not on this machine" if stats.not_here else "")
+        )
+
+
 def candidates(db, limit: int | None = None) -> list[str]:
     sql = (
         "SELECT m.held_on, ai.section_no, ai.title, ai.vote_terms, ai.minutes_page,"
@@ -80,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_ex = sub.add_parser("extract", help="text from queued documents")
-    p_all = sub.add_parser("all", help="extract, split and filter")
+    p_all = sub.add_parser("all", help="extract, split, filter and record file sizes")
     for p in (p_ex, p_all):
         p.add_argument("--ocr", action="store_true", help="OCR scanned pages with tesseract")
         p.add_argument(
@@ -100,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
             help="split every meeting (after a change to the splitting), and filter every item",
         )
     sub.add_parser("filter", help="mark every item that may contain a vote")
+    sub.add_parser("sizes", help="record the size of stored files that have none yet")
     p_c = sub.add_parser("candidates", help="list items marked as possible votes")
     p_c.add_argument("--limit", type=int)
 
@@ -120,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
             _filter(index, args, _split(index, args))
         if args.cmd == "filter":
             _filter(index, args)
+        if args.cmd in ("sizes", "all"):
+            _sizes(index, args)
         if args.cmd == "candidates":
             _candidates(index, args)
     finally:

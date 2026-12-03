@@ -366,3 +366,32 @@ def test_split_is_incremental_and_never_blanks_text_it_cannot_see(store, capsys)
         db.execute("SELECT vote_candidate FROM agenda_item WHERE section_no = '105'").fetchone()[0]
         == 1
     )
+
+
+def test_file_sizes_are_recorded_and_filled_in(tmp_path):
+    from pipeline import doc_sizes
+
+    index = Index(tmp_path / "vahti.sqlite")
+    store = LocalRawStore(tmp_path)
+    body = index.body_id(SOURCE)
+    meeting = index.upsert_meeting(
+        body,
+        Meeting(SOURCE, dt.date(2025, 12, 3), MEETING_URL, "minutes"),
+    )
+    ref = DocumentRef(kind="minutes", source_url=f"{BASE}/a.pdf")
+    content = b"%PDF-1.4 twelve"
+    key, sha, _ = store.put("pirha", content, "pdf")
+    index.add_document(meeting["id"], FetchedDocument(ref, content, "application/pdf"), key, sha)
+    assert index.db.execute("SELECT bytes FROM document").fetchone()[0] == len(content)
+
+    # A file stored before sizes were recorded, and one whose file is elsewhere.
+    index.db.execute("UPDATE document SET bytes = NULL")
+    index.db.execute(
+        "INSERT INTO document (meeting_id, kind, source_url, r2_key, sha256, fetched_at)"
+        " VALUES (?, 'attachment', 'x', 'raw/pirha/gone.pdf', 'gone', 'now')",
+        (meeting["id"],),
+    )
+    stats = doc_sizes.run(index.db, tmp_path)
+    assert (stats.filled, stats.not_here) == (1, 1)
+    sizes = [r[0] for r in index.db.execute("SELECT bytes FROM document ORDER BY id")]
+    assert sizes == [len(content), None]

@@ -932,6 +932,217 @@ main > .about-layout {
   stroke-dasharray: 2 3;
 }
 
+/*
+ * The About page's inventory under the timeline (src/render/inventory.ts):
+ * the record-type diagram (wide and narrow), the counts table with a bar in
+ * each cell, small bar charts by year and the size bars. One ink, as the
+ * timeline: bars in the link blue, text in the text colours.
+ */
+.inv-figure {
+  margin: 12px 0 8px;
+}
+
+#coverage-structure,
+#coverage-amounts,
+#coverage-years,
+#coverage-sizes {
+  margin-top: 32px;
+}
+
+.inv-structure {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.inv-structure.inv-narrow {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .inv-structure.inv-wide {
+    display: none;
+  }
+
+  .inv-structure.inv-narrow {
+    display: block;
+  }
+}
+
+.inv-node rect {
+  fill: var(--page);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+.inv-node:hover rect {
+  stroke: var(--link);
+}
+
+.inv-name {
+  fill: var(--text);
+  font-size: 13px;
+}
+
+.inv-n {
+  fill: var(--text);
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-note {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.inv-link {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.inv-arrowhead {
+  fill: var(--muted);
+}
+
+.inv-table {
+  font-size: 14px;
+}
+
+.inv-table th[scope='row'] {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inv-table tr.inv-sub th[scope='row'] {
+  padding-left: 1.4em;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.inv-table tr.inv-years td {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.inv-cell {
+  position: relative;
+  min-width: 88px;
+}
+
+.inv-cell .inv-bar {
+  position: absolute;
+  left: 8px;
+  bottom: 3px;
+  height: 3px;
+  max-width: calc(100% - 16px);
+}
+
+.inv-cell .inv-v,
+.inv-total {
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-total {
+  font-weight: 600;
+}
+
+.inv-bar {
+  display: block;
+  background: var(--link);
+  border-radius: 2px;
+}
+
+.inv-years-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px 32px;
+  margin: 12px 0 8px;
+}
+
+.inv-small {
+  margin: 0;
+}
+
+.inv-small figcaption {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.inv-small svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.inv-col {
+  fill: var(--link);
+}
+
+.inv-hit {
+  fill: transparent;
+}
+
+.inv-year:hover .inv-col {
+  fill: var(--link-hover);
+}
+
+.inv-col-label {
+  fill: var(--text);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-size-heading {
+  margin: 16px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.inv-sizes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.inv-sizes li {
+  display: grid;
+  grid-template-columns: minmax(120px, 14em) 1fr minmax(150px, auto);
+  align-items: center;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.inv-size-track .inv-bar {
+  height: 10px;
+}
+
+.inv-size-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .inv-sizes li {
+    grid-template-columns: 1fr auto;
+    gap: 2px 12px;
+  }
+
+  .inv-size-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+.inv-sizes-block > p {
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
 /* Meeting and vote counts under a heading, on one quiet line. */
 .figures {
   display: flex;

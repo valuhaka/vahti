@@ -3,6 +3,8 @@ import { PLATFORM_NAMES, SOURCES_FILE, type CountySource, type SourceStatus } fr
 import type { Manifest } from '../dumps.ts';
 import type { Coverage } from '../coverage.ts';
 import { coverageFigure } from './coverage.ts';
+import type { Inventory } from '../inventory.ts';
+import { inventorySection } from './inventory.ts';
 import { html, raw, type SafeHtml } from './html.ts';
 import { REPOSITORY, aboutPath, layout, regionPath } from './layout.ts';
 
@@ -17,6 +19,8 @@ export interface AboutData {
   dumps?: Manifest | null;
   /** The coverage timeline (src/coverage.ts); null or absent without data. */
   coverage?: Coverage | null;
+  /** The record types, counts and sizes under the timeline (src/inventory.ts); null or absent without data. */
+  inventory?: Inventory | null;
   /** URL of the author's photo as a local thumbnail; the full photo on the author's site when absent. */
   authorPhoto?: string;
 }
@@ -143,7 +147,21 @@ export function renderAbout(locale: Locale, data: AboutData): string {
       id: 'data',
       label: a.dataHeading,
       children: [
-        ...(data.coverage ? [{ id: 'coverage', label: a.coverageHeading }] : []),
+        ...(data.coverage
+          ? [
+              {
+                id: 'coverage',
+                label: a.coverageHeading,
+                children: data.inventory
+                  ? [
+                      { id: 'coverage-structure', label: a.inventory.structureHeading },
+                      { id: 'coverage-amounts', label: a.inventory.amountsHeading },
+                      { id: 'coverage-sizes', label: a.inventory.sizesHeading },
+                    ]
+                  : undefined,
+              },
+            ]
+          : []),
         { id: 'data-sources', label: a.sourcesHeading },
         { id: 'data-extraction', label: a.extractionHeading },
         { id: 'data-collection', label: a.politeHeading },
@@ -178,6 +196,7 @@ ${
 <p>${a.coverageIntro.replace('{date}', formatDate(data.coverage.asOf, locale))}</p>
 </div>
 ${coverageFigure(data.coverage, locale)}
+${data.inventory && inventorySection(data.inventory, data.dumps, locale)}
 `
 }<div class="prose">
 <h3 id="data-sources">${a.sourcesHeading}</h3>
