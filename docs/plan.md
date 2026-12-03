@@ -129,9 +129,9 @@ These differ from, or narrow down, the target design in the stack doc.
   and says `colima start` when it is down. `just db up-native` needs no
   Docker: it runs a cluster in `data/postgres` from Homebrew's
   `postgresql@17` on the same port and URL.
-- **Import**: `just db import` copies `data/vahti.sqlite` into an empty
+- **Import**: `vahti-db import` copies `data/vahti.sqlite` into an empty
   database, keeping ids, and moves the identity sequences past them
-  (`just db import-replace` empties the tables first). The uploaded file
+  (`--replace` empties the tables first). The uploaded file
   of 16 November (12 meetings, 1,095 documents, 6,378 text pages, 200
   items, 9 votes, 711 ballots) imports in under a second; `just status`,
   `just votes`, `just process split && just process filter`, `BACKEND=rules just votes extract`
@@ -145,7 +145,7 @@ These differ from, or narrow down, the target design in the stack doc.
 To connect the Supabase project: in the dashboard, Connect, copy the
 session pooler connection string (port 5432; IPv4), then
 `export VAHTI_DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres'`,
-`just db migrate` and `just db import`. The site build can use the same
+`just db migrate` and `vahti-db import`. The site build can use the same
 URL, or a read-only role.
 
 ## Step 1: adapter and raw store (done)
@@ -589,7 +589,7 @@ The person's steps (accounts, keys, domain) are in [deploy.md](deploy.md).
   home when needed.
 - **Domain: havain.org** (19 November 2026), a Workers custom domain in
   `site/wrangler.jsonc`; `www` redirects to it with a Cloudflare rule.
-- **Moving data to Supabase**: `just db import` copies the SQLite file and
+- **Moving data to Supabase**: `vahti-db import` copies the SQLite file and
   `just db push` the local Postgres (`vahti-db import <postgresql URL>`),
   both into an empty database with ids kept.
 - **Not done**: no

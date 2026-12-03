@@ -357,7 +357,7 @@ SELECT c.relname,
 """
 
 # Item text (agenda_item) by source, as stored on disk: text_z
-# (zlib-compressed) plus whatever is still in text before `just db repack`.
+# (zlib-compressed) plus whatever is still in text before `vahti-db repack`.
 # Then the packed ballots: the choices on vote and the roster members.
 SIZE_BY_KIND = """
 SELECT 'agenda_item', source, count(*),
@@ -425,7 +425,7 @@ def size_report(db: dbmod.PgConnection) -> str:
     if "document_text" in names:
         lines += [
             "",
-            "document_text is still here: run `just db repack` to move it to the local text store.",
+            "document_text is still here: run `vahti-db repack` to move it to the text store.",
         ]
     unpacked = (
         db.execute("SELECT count(*) FROM agenda_item WHERE text_z IS NULL").fetchone()[0]
@@ -433,7 +433,7 @@ def size_report(db: dbmod.PgConnection) -> str:
         else 0
     )
     if unpacked:
-        lines.append(f"{unpacked:,} agenda items have uncompressed text: run `just db repack`.")
+        lines.append(f"{unpacked:,} agenda items have uncompressed text: run `vahti-db repack`.")
     return "\n".join(lines)
 
 
