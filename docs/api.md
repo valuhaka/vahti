@@ -21,7 +21,15 @@ Every address ends in `.json`. `/api/v1/` redirects to the index.
 | `/api/v1/people/{slug}.json` | A person: seats, party history, links, every ballot | Worker, from the person's shard; a file for MPs and other big pages |
 
 A meeting or person record is the input of its page (`MeetingData`,
-`PersonData`), with `api` and `page` (the Finnish page's address) added.
+`PersonData`), with `api` and `page` (the Finnish page's address) added. In a
+meeting, each named ballot names its party by `party_slug`, and the party
+rows are given once, in `parties`.
+
+A meeting too big for one file (over 25 MiB, an Eduskunta budget session)
+has its ballots in parts: `ballots` is empty and `ballot_parts` lists
+`/api/v1/meetings/{id}/ballots-{n}.json`, each holding whole votes. If it
+is still too big, the agenda items go the same way (`item_parts`,
+`items-{n}.json`).
 Field meanings are the types in `site/src/db/types.ts`. Unknown records get
 a JSON 404. Every answer has `Access-Control-Allow-Origin: *`, so browsers
 can call it from any site.
