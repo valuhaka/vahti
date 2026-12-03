@@ -16,9 +16,9 @@ import { fullVoteName, shortVoteName } from './vote-name.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
-/** A count, or a dash when the source does not give it. */
+/** A count, or empty when the source does not give it. */
 export function countText(n: number | null, locale: Locale): string {
-  return n === null ? '–' : formatNumber(n, locale);
+  return n === null ? '' : formatNumber(n, locale);
 }
 
 /** "Yes (Board's proposal)", or "Tie". */
@@ -48,7 +48,7 @@ export function reviewBadge(vote: VoteSummary, locale: Locale): SafeHtml | false
 export function tally(vote: VoteSummary, locale: Locale): SafeHtml {
   const t = getDictionary(locale).votes;
   const side = (c: 'yes' | 'no') => {
-    const text = `${t[c]} ${countText(vote.counts[c], locale)}`;
+    const text = `${t[c]} ${countText(vote.counts[c], locale)}`.trim();
     return vote.outcome === c ? html`<strong>${text}</strong>` : text;
   };
   return html`<span class="tally">${side('yes')} – ${side('no')}</span>`;
@@ -199,7 +199,7 @@ export function partyLink(party: Party, locale: Locale, { full = false }: { full
 /** A ballot's party: a link when it is a known party, else the text as printed. */
 function ballotParty(b: PartyBallot, locale: Locale, full = false): SafeHtml | string {
   if (b.party_row) return partyLink(b.party_row, locale, { full });
-  return b.party ?? html`<span class="muted">–</span>`;
+  return b.party ?? '';
 }
 
 /** Lucide's chevron-right (ISC), turned down by CSS while the party is open. */

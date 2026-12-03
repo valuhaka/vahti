@@ -69,6 +69,7 @@ export const fi = {
   },
   landing: {
     peopleImage: 'Eduskunnan paikat puolueittain',
+    getData: 'Lataa data',
   },
   about: {
     title: 'Tietoa Vahdista',
@@ -138,6 +139,7 @@ export const fi = {
     dataFormats: 'CSV-tiedostot ovat UTF-8-muotoisia ja gzip-pakattuja; SQLite-tiedostossa ovat kaikki taulut yhdessä. Sarakkeiden kuvaukset ovat tiedostossa {index}.',
     dataRows: 'riviä',
     dataLicense: 'Aineisto julkaistaan {license} -lisenssillä: sitä saa käyttää vapaasti, kun lähteeksi mainitaan Vahti (havain.org).',
+    api: 'Työn alla on myös julkinen rajapinta (API), jolla tietoja voi hakea suoraan omiin sovelluksiin.',
   },
   parliament: {
     intro:

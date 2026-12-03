@@ -231,14 +231,14 @@ describe('meetings', () => {
     assert.match(item, /<section class="vote" id="v1">/);
     assert.match(item, /Äänestys 1: Talousarvio &lt;2026&gt;/);
     assert.match(item, /Jaa: pohjaehdotus · Ei: Virtasen ehdotus/);
-    assert.match(item, /<td class="num count-yes">45<\/td><td class="num count-no">30<\/td><td class="num count-blank">2<\/td><td class="num count-absent">–<\/td>/);
+    assert.match(item, /<td class="num count-yes">45<\/td><td class="num count-no">30<\/td><td class="num count-blank">2<\/td><td class="num count-absent"><\/td>/);
     assert.match(item, /Tulos: <strong>Jaa \(pohjaehdotus\)<\/strong>/);
     assert.match(item, /JAA 45, EI 30, tyhjiä 2\./);
     // Named ballots: a sortable table, open, with member and party links.
     assert.doesNotMatch(item, /<summary>Nimetyt äänet/);
     assert.match(item, /<table class="sortable ballot-table">\n<caption>Nimetyt äänet \(4\)<\/caption>/);
     assert.match(item, /<td><a href="\/edustajat\/matti-virtanen\/">Virtanen Matti<\/a><\/td>\n<td><a href="\/puolueet\/kok\/"><abbr title="Kansallinen Kokoomus">KOK<\/abbr><\/a><\/td>/);
-    assert.match(item, /<td>Korhonen &lt;Liisa&gt;<\/td>\n<td><span class="muted">–<\/span><\/td>/);
+    assert.match(item, /<td>Korhonen &lt;Liisa&gt;<\/td>\n<td><\/td>/);
     // Kokoomus split 1–1, so no majority and no dissent; an unknown party is shown as printed.
     assert.match(item, /<td>Salo Aino<\/td>\n<td>sd<\/td>/);
     assert.doesNotMatch(item, /class="dissent"/);
@@ -662,7 +662,7 @@ describe('representative page', () => {
     assert.match(page, /<code>6f1c1a52-0000-5000-8000-000000000007<\/code>/);
     assert.match(page, /ensimmäinen ja viimeinen havaittu äänestys/);
     assert.doesNotMatch(page, /class="mock-note"/);
-    assert.match(page, /<dt>Läsnäolo<\/dt><dd>–<\/dd>/);
+    assert.match(page, /<dt>Läsnäolo<\/dt><dd><\/dd>/);
     assert.match(page, /<form class="vote-filters"[^>]* hidden data-person-filter>/);
     assert.match(page, /Äänestyksiä ei ole vielä kerätty\./);
     assert.match(page, /href="\/sv\/edustajat\/aino-esimerkki\/" lang="sv"/);
@@ -706,22 +706,29 @@ describe('representative page', () => {
   it('lists everyone in the browser, with the data the filters need', () => {
     const page = renderPeople('fi', [aino, councillor]);
     assert.match(page, /<form class="vote-filters people-filters" role="search"[^>]* hidden data-people-filter>/);
-    assert.match(page, /<tr data-search="aino esimerkki maria aino[^"]*esimerkki aino" data-party="kok" data-areas="eduskunta pirha" data-districts="pirkanmaan vaalipiiri" data-current="1">/);
+    assert.match(page, /<tr data-search="aino esimerkki maria aino[^"]*esimerkki aino" data-party="kok" data-areas="eduskunta pirha" data-levels="parliament county" data-districts="pirkanmaan vaalipiiri" data-current="1">/);
     assert.match(page, /<a href="\/edustajat\/aino-esimerkki\/">Aino Esimerkki<\/a>/);
     assert.match(page, /<abbr title="Kansallinen Kokoomus">KOK<\/abbr>/);
     assert.match(page, /Eduskunta, Pirkanmaan vaalipiiri<br>Pirkanmaan aluevaltuusto/);
     // Folded, so "hakkinen" finds Häkkinen; former members are marked.
-    assert.match(page, /<tr data-search="pekka hakkinen[^"]*" data-party="" data-areas="pirha" data-districts="" data-current="0">/);
+    assert.match(page, /<tr data-search="pekka hakkinen[^"]*" data-party="" data-areas="pirha" data-levels="county" data-districts="" data-current="0">/);
     assert.match(page, /<span class="muted">Entinen<\/span>/);
     assert.match(page, /<option value="kok">Kansallinen Kokoomus \(KOK\)<\/option>/);
-    assert.match(page, /<optgroup label="Eduskunta">\n<option value="eduskunta"[^>]*>Eduskunta<\/option>/);
-    assert.match(page, /<optgroup label="Hyvinvointialueet">\n<option value="pirha"[^>]*>Pirkanmaan hyvinvointialue<\/option>/);
+    assert.match(page, /<optgroup label="Eduskunta">\n<option value="level-parliament" data-group-head>Koko eduskunta<\/option>\n<option value="eduskunta"[^>]*>Eduskunta<\/option>/);
+    assert.match(page, /<optgroup label="Hyvinvointialueet">\n<option value="level-county" data-group-head>Kaikki hyvinvointialueet<\/option>\n<option value="pirha"[^>]*>Pirkanmaan hyvinvointialue<\/option>/);
     assert.match(page, /<option value="pirkanmaan vaalipiiri">Pirkanmaan vaalipiiri<\/option>/);
     assert.match(page, /people-filter\.js/);
     assert.match(page, /table-sort\.js/);
     // Folded to its top, with a button that opens the whole list in a card.
     assert.match(page, /<div class="peek" data-peek data-title="Edustajat"[^>]*>\n<form class="vote-filters people-filters"/);
     assert.match(page, /peek\.js/);
+  });
+
+  it('orders the party menu by seats in Eduskunta, then by name', () => {
+    const ahven: Party = { ...kok, slug: 'ahven', name_fi: 'Ahvenpuolue', name_sv: null, name_en: null, abbreviation_fi: 'AHV', abbreviation_sv: null };
+    const local: Person = { ...councillor, id: 8, slug: 'outi-ahven', party: ahven };
+    const page = renderPeople('fi', [local, aino]);
+    assert.match(page, /<option value="kok">[^\n]*\n<option value="ahven">/);
   });
 
   it('names county councils briefly and takes a councillor\'s party from the seat', () => {
@@ -832,7 +839,7 @@ describe('representative page', () => {
       assert.match(page, /<a href="\/en\/puolueet\/kok\/">National Coalition Party<\/a>/);
       // Representatives at each level, not vote tallies: Eduskunta 3, county councils 1, municipalities none.
       assert.match(page, /<th scope="col" class="num" data-type="number" aria-sort="descending">Parliament<\/th>/);
-      assert.match(page, /puolueet\/kok\/">National Coalition Party<\/a> <span class="muted">KOK<\/span><\/td>\n<td class="num" data-sort="3">3<\/td>\n<td class="num" data-sort="1">1<\/td>\n<td class="num" data-sort="0"><span class="muted">–<\/span><\/td>/);
+      assert.match(page, /puolueet\/kok\/">National Coalition Party<\/a> <span class="muted">KOK<\/span><\/td>\n<td class="num" data-sort="3">3<\/td>\n<td class="num" data-sort="1">1<\/td>\n<td class="num" data-sort="0"><\/td>/);
       assert.doesNotMatch(page, /Cohesion|>Votes</);
       assert.match(page, /table-sort\.js/);
       assert.match(renderParties('fi', []), /Puolueita ei ole vielä tuotu\./);

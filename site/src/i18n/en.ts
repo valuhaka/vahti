@@ -66,6 +66,7 @@ export const en: Dictionary = {
   },
   landing: {
     peopleImage: 'Parliament’s seats by party',
+    getData: 'Get the data',
   },
   about: {
     title: 'About Vahti',
@@ -135,6 +136,7 @@ export const en: Dictionary = {
     dataFormats: 'The CSV files are UTF-8 and gzipped; the SQLite file has every table in one database. The columns are described in {index}.',
     dataRows: 'rows',
     dataLicense: 'The data is published under the {license} license: you may reuse it freely if you credit Vahti (havain.org).',
+    api: 'We are also working on a public API, so the data can be fetched straight into your own programs.',
   },
   parliament: {
     intro:

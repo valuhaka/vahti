@@ -1,7 +1,7 @@
 import { LOCALE_TAGS, getDictionary, type Locale } from '../i18n/index.ts';
 import type { Party } from '../db/index.ts';
 import { html, raw, type SafeHtml } from './html.ts';
-import { absolute, layout, levelPath, localePath, partiesPath, peoplePath } from './layout.ts';
+import { aboutPath, absolute, layout, levelPath, localePath, partiesPath, peoplePath } from './layout.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { searchBox } from './search.ts';
 import type { Level } from '../levels.ts';
@@ -76,6 +76,12 @@ const PEOPLE_ICON = raw(`<svg class="landing-icon" viewBox="0 0 24 24" aria-hidd
 <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--link)"/>
 </svg>`);
 
+/** The open data link: Lucide's download (ISC licence), small, beside its title. */
+const DOWNLOAD_ICON = raw(`<svg class="landing-data-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+<path d="M7 10l5 5 5-5M12 15V3" stroke="var(--link)"/>
+</svg>`);
+
 /** The parties in Eduskunta side by side in seating order: logos where the site has them, else coloured tiles. */
 function partyCollage(locale: Locale, data: LandingData): SafeHtml {
   return html`<span class="party-collage" aria-hidden="true">${SEATING_ORDER.map((slug) => {
@@ -98,7 +104,8 @@ interface Card {
  * The front page: the search box (src/render/search.ts) on top, then five
  * cards, each its title over an image, no data. The three levels on the
  * first row (Eduskunta, hyvinvointialueet, kunnat), parties and
- * representatives on the second. While a search is open its results take
+ * representatives on the second, and under them a full-width link to the
+ * open data files on the About page. While a search is open its results take
  * the cards' place. The question stays as the page's heading for screen
  * readers and search engines, not shown. The whole sits in the middle of
  * the window's height.
@@ -128,7 +135,10 @@ ${cards.map(
 <span class="landing-card-image">${c.image}</span>
 </a></li>
 `,
-)}</ul>
+)}<li class="landing-wide"><a class="landing-card landing-data" href="${aboutPath(locale)}#open-data">
+${DOWNLOAD_ICON}<span class="landing-card-title">${l.getData}</span>
+</a></li>
+</ul>
 </section>`;
   return layout({
     locale,

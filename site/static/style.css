@@ -542,6 +542,25 @@ select,
   text-decoration: none;
 }
 
+/* The open data link: one row across the grid under the cards, its icon beside the title. */
+.landing-cards li.landing-wide {
+  grid-column: 1 / -1;
+}
+
+.landing-card.landing-data {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 22px;
+}
+
+.landing-data-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
 .landing-card:hover {
   border-color: var(--link);
   color: var(--text);
@@ -1732,7 +1751,7 @@ main:has(> .home-head .search-results:not([hidden])) {
 }
 
 .search-status:empty,
-.search-results .vote-list:empty {
+.search-results .search-table:has(tbody:empty) {
   display: none;
 }
 
@@ -1856,6 +1875,10 @@ details.more section {
   .landing-cards li,
   .landing-cards li:nth-child(n + 4) {
     grid-column: auto;
+  }
+
+  .landing-cards li.landing-wide {
+    grid-column: 1 / -1;
   }
 
   main > section,
@@ -2221,7 +2244,8 @@ h2 .count {
 .seat-figure .seat.empty { fill: none; stroke: var(--rule-strong); }
 .seat-figure a:hover .seat,
 .seat-figure a:focus .seat { stroke: var(--text); stroke-width: 1.6; }
-.seat-figure .county { fill: var(--rule); stroke: var(--rule-strong); stroke-width: 0.6; }
+/* The county map in the link blue, the site's one accent; the county pointed at or shown darker. */
+.seat-figure .county { fill: var(--link); stroke: var(--page); stroke-width: 0.6; }
 .seat-figure .county.no-data { fill: none; }
 .seat-figure .county.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 2 2; }
 .seat-figure .block-bg { fill: var(--page); stroke: var(--rule-strong); stroke-width: 0.6; }
@@ -2236,9 +2260,9 @@ h2 .count {
 .seat-figure.hall.linked a:focus .seat { stroke: var(--page); stroke-width: 0.8; opacity: 0.85; }
 /* A county with a page links to it from its area and its block. */
 .seat-figure a:hover .county.has-page,
-.seat-figure a:focus .county.has-page { fill: var(--rule-strong); }
+.seat-figure a:focus .county.has-page { fill: var(--link-hover); }
 .seat-figure .county.selected,
-.seat-figure a:hover .county.selected { fill: var(--link); stroke: var(--page); }
+.seat-figure a:hover .county.selected { fill: var(--link-hover); stroke: var(--text); stroke-width: 1.2; }
 /* --- Hyvinvointialueet: the map alone, then a county's map and council --- */
 /* The Hyvinvointialueet page: heading and drop-down on the left, the map top right, sized to fit the window. */
 .county-map-head {
@@ -2273,7 +2297,7 @@ h2 .count {
   color: var(--page);
 }
 /* The county a button points at, picked out on the map. */
-.seat-figure a.hover .county.has-page { fill: var(--link); stroke: var(--page); }
+.seat-figure a.hover .county.has-page { fill: var(--link-hover); stroke: var(--page); }
 .seat-figure a.council-frame.hover .block-bg { stroke: var(--link); stroke-width: 1.6; }
 .county-map-head .seat-figure.counties svg {
   width: auto;
@@ -2424,4 +2448,6 @@ h2 .count {
 .combo-list li[aria-selected='true'] { font-weight: 600; }
 .combo-list li.active { background: var(--link); color: var(--page); }
 .combo-list .combo-group { cursor: default; color: var(--muted); font-size: 0.85em; padding-top: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.combo-list .combo-group.combo-pick { cursor: pointer; }
+.combo-list .combo-group.combo-pick:hover { color: var(--link); }
 .combo-list .combo-empty { cursor: default; color: var(--muted); }

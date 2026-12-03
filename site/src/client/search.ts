@@ -1,7 +1,7 @@
 /**
  * The search box on the front page (src/render/search.ts): runs the query,
  * narrowed by level, against the Pagefind index the build writes
- * (src/search.ts), and draws the results as vote cards in place of the
+ * (src/search.ts), and draws the results as rows of a vote table in place of the
  * front page's cards. Clearing the box brings the cards back.
  *
  * The box starts from the URL (?q=, ?level=) and keeps it in step, so a
@@ -49,7 +49,7 @@ const box = document.querySelector<HTMLElement>('[data-search-box]');
 const form = box?.querySelector<HTMLFormElement>('form[data-search]');
 const resultsBox = box?.querySelector<HTMLElement>('[data-search-results-box]');
 const status = box?.querySelector<HTMLElement>('[data-search-status]');
-const list = box?.querySelector<HTMLUListElement>('[data-search-results]');
+const list = box?.querySelector<HTMLTableSectionElement>('[data-search-results]');
 const more = box?.querySelector<HTMLButtonElement>('[data-search-more]');
 const cards = document.querySelector<HTMLElement>('[data-landing-cards]');
 const stringsEl = document.getElementById('search-strings');
@@ -86,58 +86,58 @@ if (box && form && resultsBox && status && list && more && stringsEl) {
   /** "/kokoukset/12/#v34" in the reader's language: "/sv/kokoukset/12/#v34". */
   const localUrl = (url: string) => `${s.prefix}${url.replace(/^\//, '')}`;
 
-  const card = (data: PagefindResultData): HTMLLIElement => {
+  /** One result as a row of the vote table: the item, yes and no (the winning side in bold), date, place. */
+  const row = (data: PagefindResultData): HTMLTableRowElement => {
     const m = data.meta;
-    const li = document.createElement('li');
-    li.className = 'vote-card';
+    const tr = document.createElement('tr');
+    const cell = (className: string, label?: string) => {
+      const td = document.createElement('td');
+      td.className = className;
+      if (label) td.dataset.label = label;
+      tr.append(td);
+      return td;
+    };
 
-    const h3 = document.createElement('h3');
+    const name = cell('vote-name');
     const a = document.createElement('a');
     a.href = localUrl(data.url);
     a.textContent = m.title ?? data.url;
-    h3.append(a);
+    name.append(a);
     if (m.review) {
       const badge = document.createElement('span');
       badge.className = 'badge';
       badge.textContent = s.review;
-      h3.append(' ', badge);
+      name.append(' ', badge);
     }
-    li.append(h3);
+    if (m.detail) {
+      const detail = document.createElement('span');
+      detail.className = 'vote-org';
+      detail.textContent = m.detail;
+      name.append(detail);
+    }
 
-    const line = document.createElement('p');
-    line.className = 'card-meta';
+    for (const choice of ['yes', 'no'] as const) {
+      const td = cell('num count', s[choice]);
+      const text = m[choice] === undefined ? '' : numbers.format(Number(m[choice]));
+      if (m.outcome === choice) {
+        const strong = document.createElement('strong');
+        strong.textContent = text;
+        td.append(strong);
+      } else td.textContent = text;
+    }
+
+    const when = cell('nowrap meta');
     if (m.date) {
       const time = document.createElement('time');
       time.dateTime = m.date;
       time.textContent = dates.format(new Date(`${m.date}T00:00:00Z`));
-      line.append(time, ' · ');
+      when.append(time);
     }
-    const place = m[`place_${s.locale}`] ?? m.place_fi;
-    if (place) line.append(place, ' · ');
-    const tally = document.createElement('span');
-    tally.className = 'tally';
-    const side = (choice: 'yes' | 'no') => {
-      const n = m[choice];
-      const text = `${s[choice]} ${n === undefined ? '–' : numbers.format(Number(n))}`;
-      if (m.outcome !== choice) return document.createTextNode(text);
-      const strong = document.createElement('strong');
-      strong.textContent = text;
-      return strong;
-    };
-    tally.append(side('yes'), ' – ', side('no'));
-    line.append(tally);
-    li.append(line);
-
-    if (m.detail) {
-      const detail = document.createElement('p');
-      detail.className = 'card-meta';
-      detail.textContent = m.detail;
-      li.append(detail);
-    }
-    return li;
+    cell('meta').textContent = m[`place_${s.locale}`] ?? m.place_fi ?? '';
+    return tr;
   };
 
-  /** Draws the next page of results; `fresh` replaces what is shown, once the new cards are ready. */
+  /** Draws the next page of results; `fresh` replaces what is shown, once the new rows are ready. */
   const showMore = async (mine: number, fresh = false) => {
     const next = results.slice(shown, shown + PAGE);
     shown += next.length;
@@ -145,7 +145,7 @@ if (box && form && resultsBox && status && list && more && stringsEl) {
     const found = await Promise.all(next.map((r) => r.data()));
     if (mine !== generation) return;
     if (fresh) list.replaceChildren();
-    list.append(...found.map(card));
+    list.append(...found.map(row));
     more.hidden = shown >= results.length;
   };
 
