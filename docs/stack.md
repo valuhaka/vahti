@@ -130,6 +130,7 @@ Any failure sets `needs_review`. Review order: one retry with the frontier model
 | `/person/{id}` | Votes, attendance, party-line agreement rate, contact details |
 | `/compare?a=&b=` | Agreement between two people or parties on shared votes |
 | `/corrections` | How to report an error; writes to `correction` |
+| `/api/v1/` | Read-only JSON of the same data, from files and shards ([docs/api.md](api.md)) |
 
 Every vote shown links to the original document on the publisher's site. The UI is in Finnish, Swedish and English (in that order) from the start: Finnish at `/`, Swedish at `/sv/`, English at `/en/`. Finnish is the source language; the other two are translation dictionaries with the same keys.
 

@@ -7,14 +7,16 @@
  * from the site's own files and renders the page with the same functions
  * the build uses. Anything else goes back to the static files, which answer
  * with the right language's 404 page. An old address (src/render/layout.ts
- * redirectOf) is sent to its new one.
+ * redirectOf) is sent to its new one. The JSON API (src/api.ts) answers a
+ * meeting or person from the same shards.
  *
  * The same handler serves `npm run serve` and `npm run dev` locally
  * (scripts/serve.ts), with dist/ standing in for the ASSETS binding.
  */
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
-import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
+import { meetingShard, meetingShardFile, personShard, personShardFile, routeOf, shardFileOf, type PageRoute } from './pages.ts';
+import { API_HEADERS, API_PREFIX, apiRouteOf, meetingJson, personJson } from './api.ts';
 import { HSTS, SITE_ORIGIN, redirectOf } from './render/layout.ts';
 import { SITE_HOST } from './origin.ts';
 
@@ -47,6 +49,24 @@ async function loadShard(env: Env, origin: string, file: string): Promise<Record
   return shard;
 }
 
+/** The JSON API: a meeting or person from its shard; the lists and big records are files. */
+async function handleApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+  if (!url.pathname.startsWith(API_PREFIX)) return null;
+  const route = apiRouteOf(url.pathname);
+  const json = (status: number, body: string) =>
+    new Response(request.method === 'HEAD' ? null : body, { status, headers: API_HEADERS });
+  if (route?.kind === 'index') return Response.redirect(`${url.origin}${API_PREFIX}/index.json`, 302);
+  if (route && (request.method === 'GET' || request.method === 'HEAD')) {
+    const file = route.kind === 'meeting' ? meetingShardFile(meetingShard(route.id)) : personShardFile(personShard(route.slug));
+    const shard = await loadShard(env, url.origin, file);
+    const input = shard?.[route.kind === 'meeting' ? String(route.id) : route.slug];
+    if (input) {
+      return json(200, route.kind === 'meeting' ? meetingJson(input as MeetingData, url.origin) : personJson(input as PersonData, url.origin));
+    }
+  }
+  return json(404, JSON.stringify({ error: 'not found', index: `${url.origin}${API_PREFIX}/index.json` }));
+}
+
 function renderRoute(route: PageRoute, input: unknown): string {
   return route.kind === 'meeting'
     ? renderMeeting(route.locale, input as MeetingData)
@@ -64,6 +84,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   // Old addresses (/meetings/12/, /party/kok/), should one get past dist/_redirects.
   const moved = redirectOf(url.pathname);
   if (moved) return Response.redirect(`${url.origin}${moved}${url.search}`, 301);
+  const api = await handleApi(request, env, url);
+  if (api) return api;
   const route = request.method === 'GET' || request.method === 'HEAD' ? routeOf(url.pathname) : null;
   if (route) {
     const shard = await loadShard(env, url.origin, shardFileOf(route));
