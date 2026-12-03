@@ -269,7 +269,7 @@ function partiesTable(
     .map((p) => ({ p, seats: LEVELS.map((l) => seatCount(p, l)) }))
     .sort((a, b) => b.seats[0]! - a.seats[0]! || b.seats[1]! - a.seats[1]! || b.seats[2]! - a.seats[2]!);
   return html`<div class="scroll">
-<table class="sortable parties-table">
+<table class="sortable fit parties-table">
 ${caption && html`<caption>${caption}</caption>`}
 <thead>
 <tr>

@@ -247,7 +247,7 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
 function groupedTable(groups: readonly PartyBallot[][], locale: Locale, { members = true } = {}): SafeHtml {
   const t = getDictionary(locale).votes;
   return html`<div class="scroll">
-<table class="sortable grouped ballot-groups">
+<table class="sortable grouped compact fit ballot-groups">
 <caption class="sr-only">${t.byParty}</caption>
 <thead><tr><th scope="col" data-type="text">${t.party} / ${t.member.toLowerCase()}</th>${CHOICES.map(
     (c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`,
@@ -303,7 +303,7 @@ function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: str
   const rows = inChoiceOrder(ballots, locale);
   return peek(
     html`<div class="scroll">
-<table class="sortable ballot-table">
+<table class="sortable compact fit ballot-table">
 <caption>${t.ballots} (${formatNumber(ballots.length, locale)})</caption>
 <thead><tr>
 <th scope="col" data-type="text">${t.member}</th>
