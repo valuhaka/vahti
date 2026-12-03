@@ -30,7 +30,7 @@ import {
   openDatabase,
 } from '../src/db/index.ts';
 import { writeDumps, type Manifest } from '../src/dumps.ts';
-import { DATA_LOCALES, LOCALES, hasData } from '../src/i18n/index.ts';
+import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
 import { REST_FILE, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { AUTHOR_THUMBNAIL, renderAbout, sourceKey } from '../src/render/about.ts';
@@ -79,6 +79,7 @@ import {
   meetingRows,
   personRows,
 } from '../src/pages.ts';
+import { DATA_LOCALES, hasData } from '../src/i18n/index.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -326,13 +327,11 @@ export async function build(): Promise<void> {
   }
   let pages = 0;
   const compactMeetings: number[] = [];
-  for (const locale of LOCALES) {
+  for (const locale of DATA_LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
     pages += 2;
-    // The data pages only in the languages that have them (DATA_LOCALES); the rest link to the Finnish ones.
-    if (!hasData(locale)) continue;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
       await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
@@ -366,6 +365,14 @@ export async function build(): Promise<void> {
       await write(meetingFile(locale, input.meeting.id), page);
       pages += 1;
     }
+  }
+
+  // The languages without data pages (DATA_LOCALES) have the front page, About and the 404 page only.
+  for (const locale of LOCALES.filter((l) => !hasData(l))) {
+    await write(localeFile(locale), renderLanding(locale, landing));
+    await write(aboutFile(locale), renderAbout(locale, about));
+    await write(notFoundFile(locale), renderNotFound(locale));
+    pages += 2;
   }
 
   // For search engines: every page in each language (src/sitemap.ts), and robots.txt pointing to it.
@@ -402,7 +409,7 @@ export async function build(): Promise<void> {
   const peak = Math.round(process.resourceUsage().maxRSS / 1024);
   const files = await countFiles(DIST);
   console.log(
-    `[vahti] ${pages} static pages, ${shards.pageCount * DATA_LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files; ${files} files in all`,
+    `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files; ${files} files in all`,
   );
   if (compactMeetings.length > 0) {
     console.log(`[vahti] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
