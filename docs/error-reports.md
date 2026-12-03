@@ -1,8 +1,8 @@
 # Error reports
 
 Vote, meeting, representative and party pages have an "Ilmoita virheestä"
-("Report an error") flag in their top right corner, a box with an
-exclamation mark, and each vote on a meeting page has the box in its corner.
+("Report an error") link in a thin outlined box in their top right corner,
+and each vote on a meeting page has a smaller one in its corner.
 It opens a short form at `/virheilmoitus/?sivu=<page>` (and `/sv/…`,
 `/en/…`): what is wrong (with a ghost text naming the page), and an
 optional email for a reply. The footer of every page links to the same form

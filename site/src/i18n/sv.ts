@@ -502,7 +502,7 @@ export const sv: Dictionary = {
     link: 'Rapportera ett fel',
     footer: 'Rapportera ett fel.',
     title: 'Rapportera ett fel',
-    message: 'Vad är fel?',
+    message: 'Beskriv problemet.',
     /** The message box's ghost text; {page} is the page's address,, or the site's address and … from the footer's link. */
     example: 'Hej, på sidan {page} finns ett fel. Under X borde det stå Y, men där står Z.\n\nVänliga hälsningar,\nPasi-Anssi Pakka',
     email: 'E-post',
@@ -513,7 +513,7 @@ export const sv: Dictionary = {
     back: 'Tillbaka till sidan',
     notices: {
       page: 'Fel på den här sidan kan inte rapporteras. Öppna formuläret från en omröstnings, ett mötes, en ledamots eller ett partis sida.',
-      message: 'Skriv vad som är fel.',
+      message: 'Beskriv problemet.',
       long: 'Meddelandet är för långt: högst 2 000 tecken.',
       email: 'Kontrollera e-postadressen, eller lämna fältet tomt.',
       spam: 'Rapporten kunde inte skickas. Vänta en stund och skicka igen.',

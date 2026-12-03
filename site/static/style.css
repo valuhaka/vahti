@@ -3076,88 +3076,50 @@ dfn.term:focus {
 }
 
 /*
- * "Report an error" (src/report.ts): a flag in the top right corner of a
+ * "Report an error" (src/report.ts): a box in the top right corner of a
  * vote, meeting, person or party page (in the breadcrumb row) and of each
  * vote on a meeting page, a link in the footer, and the form they open.
  */
 .crumb-bar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
 }
 
 .report-flag {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  flex: 0 0 auto;
   margin-left: auto;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.2;
-  text-align: center;
-  text-decoration: none;
-}
-
-.report-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
+  padding: 4px 10px;
   border: 1px solid var(--control-border);
   border-radius: 4px;
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.crumb-bar .breadcrumbs {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.report-label {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.3;
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .report-flag:hover,
 .report-flag:focus-visible {
+  border-color: var(--link);
   color: var(--link);
 }
 
-.report-flag:hover .report-mark,
-.report-flag:focus-visible .report-mark {
-  border-color: var(--link);
-}
-
-/* Under each vote on a meeting page: the box alone, in the vote's corner. */
+/* Each vote on a meeting page: a smaller box in the vote's corner. */
 .vote {
   position: relative;
 }
 
 .vote > h4 {
-  padding-right: 40px;
+  padding-right: 140px;
 }
 
 .report-flag-small {
   position: absolute;
   top: 4px;
   right: 0;
-}
-
-.report-flag-small .report-mark {
-  width: 26px;
-  height: 26px;
-  font-size: 16px;
-}
-
-.report-flag-small .report-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 13px;
 }
 
 .report-form-page {

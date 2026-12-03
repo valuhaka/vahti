@@ -506,7 +506,7 @@ export const fi = {
     link: 'Ilmoita virheestä',
     footer: 'Ilmoita virheestä.',
     title: 'Ilmoita virheestä',
-    message: 'Mikä on väärin?',
+    message: 'Kuvaile ongelma.',
     /** The message box's ghost text; {page} is the page's address,, or the site's address and … from the footer's link. */
     example: 'Hei, sivulla {page} on virhe. Kohdassa X pitäisi lukea Y, mutta siinä lukee Z.\n\nYstävällisin terveisin,\nPasi-Anssi Pakka',
     email: 'Sähköposti',
@@ -517,7 +517,7 @@ export const fi = {
     back: 'Takaisin sivulle',
     notices: {
       page: 'Tältä sivulta ei voi ilmoittaa virheestä. Avaa lomake äänestyksen, kokouksen, edustajan tai puolueen sivulta.',
-      message: 'Kirjoita, mikä on väärin.',
+      message: 'Kuvaile ongelma.',
       long: 'Viesti on liian pitkä: enintään 2 000 merkkiä.',
       email: 'Tarkista sähköpostiosoite, tai jätä kenttä tyhjäksi.',
       spam: 'Ilmoitusta ei voitu lähettää. Odota hetki ja lähetä uudelleen.',

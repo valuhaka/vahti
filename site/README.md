@@ -233,7 +233,7 @@ not by a later one.
 
 ## Error reports
 
-Vote, meeting, person and party pages have a "Report an error" flag in the
+Vote, meeting, person and party pages have a "Report an error" box in the
 top right corner, in the breadcrumb row (added by `layout()` for any page
 whose path is one of those, `src/render/report-flag.ts`), and each vote on a
 meeting page has one in its corner; the footer links to the same form with no

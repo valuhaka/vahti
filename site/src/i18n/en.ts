@@ -503,7 +503,7 @@ export const en: Dictionary = {
     link: 'Report an error',
     footer: 'Report an error.',
     title: 'Report an error',
-    message: 'What is wrong?',
+    message: 'Describe the problem.',
     /** The message box's ghost text; {page} is the page's address,, or the site's address and … from the footer's link. */
     example: 'Hello, there is an error on {page}. Under X it should say Y, but it says Z.\n\nKind regards,\nPasi-Anssi Pakka',
     email: 'Email',
@@ -514,7 +514,7 @@ export const en: Dictionary = {
     back: 'Back to the page',
     notices: {
       page: 'Errors on this page cannot be reported. Open the form from a vote, meeting, representative or party page.',
-      message: 'Write what is wrong.',
+      message: 'Describe the problem.',
       long: 'The message is too long: 2,000 characters at most.',
       email: 'Check the email address, or leave the field empty.',
       spam: 'The report could not be sent. Wait a moment and send it again.',

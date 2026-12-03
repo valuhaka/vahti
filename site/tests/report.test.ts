@@ -132,7 +132,7 @@ describe('the form', () => {
   it('has a ghost text naming the page, a required message and an optional email', () => {
     const body = renderReportForm('fi', { page: '/puolueet/kok/' });
     assert.match(body, /placeholder="Hei, sivulla [^"]*\/puolueet\/kok\/ on virhe\./);
-    assert.match(body, /Mikä on väärin\? <span class="required" aria-hidden="true">\*<\/span><\/label>/);
+    assert.match(body, /Kuvaile ongelma\. <span class="required" aria-hidden="true">\*<\/span><\/label>/);
     assert.match(body, /<label for="report-email">Sähköposti<\/label>/);
     assert.doesNotMatch(body, /<input type="email"[^>]*required/);
   });
