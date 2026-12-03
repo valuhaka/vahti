@@ -55,6 +55,10 @@ class FakeSite:
         ):
             body = (FIX / "decision_vote.html").read_bytes()
             self.pages[(SITE, f"/fi/asia/{diary}/{uid}")] = (body, html)
+        self.pages[(SITE, "/fi/asia/eb472f32-6935-c6da-a87c-99bd22700003")] = (
+            "<html><body>Kokouksessa jätetyt aloitteet</body></html>".encode(),
+            html,
+        )
         self.pages[(SITE, "/fi/asia/hel-2025-000103")] = (
             b"<html><body>Aloitteet</body></html>",
             html,
@@ -99,6 +103,7 @@ def test_items_and_pdf():
         ("201", "11111111-1111-1111-1111-111111111111"),
         ("202", "22222222-2222-2222-2222-222222222222"),
         ("203", "hel-2025-000103?paatos=33333333-3333-3333-3333-333333333333"),
+        ("204", "eb472f32-6935-c6da-a87c-99bd22700003"),
     ]
     pdf = parse_minutes_pdf(html, url)
     assert pdf is not None and pdf.source_url.endswith("9E2A75A00000.pdf")
@@ -137,7 +142,7 @@ def test_backfill(tmp_path):
     )
     assert kinds == sorted(
         [("meeting_page", "minutes"), ("minutes", "minutes"), ("item", "minutes"),
-         ("item", "minutes"), ("item", "minutes"),
+         ("item", "minutes"), ("item", "minutes"), ("item", "minutes"),
          ("meeting_page", "agenda"), ("agenda", "agenda"), ("item", "agenda")]
     )  # fmt: skip
     # The meeting pages read while listing are not fetched a second time.

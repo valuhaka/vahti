@@ -52,8 +52,13 @@ from .cloudnc import _filename, _text
 log = logging.getLogger(__name__)
 
 MEETING_PATH = "/fi/paattajat/{slug}/asiakirjat/{meeting_id}"
-# /fi/asia/hel-2025-015831/54956c12-7e8b-45ef-8632-b61868fb42ea, or ?paatos=<uuid>
-DECISION_HREF = re.compile(r"^/(?:fi/)?asia/(hel-\d{4}-\d+)(?:/([0-9a-f-]{36}))?/?$", re.I)
+# /fi/asia/hel-2025-015831/54956c12-7e8b-45ef-8632-b61868fb42ea, or ?paatos=<uuid>;
+# items with no diary number (roll call, initiatives left at the meeting) are
+# /fi/asia/<uuid> alone.
+DECISION_HREF = re.compile(
+    r"^/(?:fi/)?asia/(?:(hel-\d{4}-\d+)(?:/([0-9a-f-]{36}))?|([0-9a-f]{8}-[0-9a-f-]{27}))/?$",
+    re.I,
+)
 PDF_HOST = "ahjojulkaisu.hel.fi"
 KOKOUSAIKA = re.compile(r"Kokousaika\s*:?\s*(\d{1,2})\.(\d{1,2})\.(\d{4})", re.I)
 ANY_DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
@@ -159,7 +164,7 @@ def parse_item_links(html: str, page_url: str) -> list[DocumentRef]:
         if parts.netloc and parts.netloc != urlsplit(page_url).netloc:
             continue
         m = DECISION_HREF.match(parts.path)
-        if not m or (m.group(2) is None and "paatos=" not in parts.query):
+        if not m or (m.group(1) and m.group(2) is None and "paatos=" not in parts.query):
             continue
         key = url.split("#", 1)[0]
         if key in refs:
@@ -277,7 +282,9 @@ class AhjoAdapter:
                 doc = fetch_file(self._get, pdf, on_missing)
             except RobotsDisallowed as exc:
                 # The decision pages carry the same text; go on without the PDF.
-                log.warning("Skipped the minutes PDF: %s", exc)
+                # Expected: ahjojulkaisu.hel.fi disallows every crawler. The
+                # decision pages carry each item's text and vote results.
+                log.debug("Skipped the minutes PDF: %s", exc)
                 doc = None
             if doc:
                 yield doc
