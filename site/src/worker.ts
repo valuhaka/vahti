@@ -15,10 +15,12 @@
  */
 import { renderMeeting, type MeetingData } from './render/meeting.ts';
 import { renderPerson, type PersonData } from './render/person.ts';
-import { meetingShard, meetingShardFile, personShard, personShardFile, routeOf, shardFileOf, type PageRoute } from './pages.ts';
-import { API_HEADERS, API_PREFIX, apiRouteOf, meetingJson, personJson } from './api.ts';
+import { routeOf, shardFileOf, type PageRoute } from './pages.ts';
 import { HSTS, SITE_ORIGIN, redirectOf } from './render/layout.ts';
 import { SITE_HOST } from './origin.ts';
+// The API's imports stand apart from the page routes' above.
+import { meetingShard, meetingShardFile, personShard, personShardFile } from './pages.ts';
+import { API_HEADERS, API_PREFIX, apiRouteOf, meetingJson, personJson } from './api.ts';
 
 export interface Env {
   ASSETS: { fetch(request: Request | URL | string): Promise<Response> };
