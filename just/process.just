@@ -23,10 +23,6 @@ ocr *args:
 split *args:
     {{ PROCESS }} split "$@"
 
-# Record the size of stored files that have none yet (for the About page's charts)
-sizes:
-    {{ PROCESS }} sizes
-
 # Re-run the vote keyword filter over all agenda items
 filter:
     {{ PROCESS }} filter

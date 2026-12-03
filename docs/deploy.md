@@ -71,7 +71,7 @@ just site publish ─────────┘            │                 
    just prod db migrate     # supabase/migrations/ -> the project
    just prod db push        # one-off: your local Postgres (just db up) -> Supabase
    # or, if your data is still in the SQLite file:
-   just prod db import      # one-off: data/vahti.sqlite -> Supabase
+   bash scripts/prod.sh uv run vahti-db import data/vahti.sqlite
    just prod status         # reads Supabase
    ```
 

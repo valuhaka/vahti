@@ -32,14 +32,6 @@ down:
 migrate:
     {{ DBCLI }} migrate
 
-# One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (must be empty)
-import *args:
-    {{ DBCLI }} import "{{ DATA_DIR }}/vahti.sqlite" "$@"
-
-# As import, but empties the target's Vahti tables first
-import-replace *args:
-    {{ DBCLI }} import --replace "{{ DATA_DIR }}/vahti.sqlite" "$@"
-
 # One-off: copy the local Postgres (just db up) into VAHTI_DATABASE_URL (must be empty)
 push *args:
     {{ DBCLI }} import {{ LOCAL_DB_URL }} "$@"
@@ -79,10 +71,6 @@ size:
 # Read-only integrity checks: orphans, duplicates, ballots against counts (just prod db check)
 check *args:
     {{ DBCLI }} check "$@"
-
-# Move page text to DATA_DIR/text.sqlite, compress item text, VACUUM FULL (once)
-repack *args:
-    {{ DBCLI }} repack --data-dir "{{ DATA_DIR }}" "$@"
 
 # Create the site build's read-only login; prints its connection string
 site-role *args:

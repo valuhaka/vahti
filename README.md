@@ -107,7 +107,7 @@ alone lists that group. Words after a command go to the CLI it runs:
 | `just collect history` | Every meeting the sites list, all years, ignoring `since` |
 | `just collect counties` | Every wellbeing-county council with an adapter |
 | `just smoke` / `just smoke run <id>` / `just smoke counties` | Live check of every source / of the sources given / of every council: list the meetings and fetch a few documents of the newest; prints a table and exits 1 if any failed (nothing is stored) |
-| `just people` | List representatives (`just people list --org pirha --q virtanen`); `just people update` links ballots to people offline, `just people eduskunta` fetches the MP roster (`just pipeline` runs it; `just people eduskunta-all` for every MP since 1907), `just people aluevaalit` takes county councillors and their parties from the 2025 county election results (minutes seldom print a party; `just pipeline` runs it before step 3, so the vote extractor gets each council's members with their ids, and merges MPs who also sit on a county council), `just people show <slug>` prints everything stored about one person |
+| `just people` | List representatives (`just people list --org pirha --q virtanen`); `just people update` links ballots to people offline, `just people eduskunta` fetches the MP roster (`just pipeline` runs it; `--all` for every MP since 1907), `just people aluevaalit` takes county councillors and their parties from the 2025 county election results (minutes seldom print a party; `just pipeline` runs it before step 3, so the vote extractor gets each council's members with their ids, and merges MPs who also sit on a county council), `just people show <slug>` prints everything stored about one person |
 | `just process` | Step 2: extract, split and filter, offline |
 | `just process text` | Text from new documents only (`--redo error` retries failures) |
 | `just process ocr` | Retry `needs_ocr` documents with local Tesseract |
@@ -120,8 +120,8 @@ alone lists that group. Words after a command go to the CLI it runs:
 | `just votes` / `just votes review` | List extracted votes / only those that failed a check |
 | `just gym` / `just gym stored` / `list` / `check` / `export --sample 20` | Score vote extraction against human-read cases / score what the database holds / list the cases / check the case files / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
 | `just db up` / `just db up-native` / `just db down` | Local Postgres in Docker / from Homebrew / stop it |
-| `just db migrate` / `just db import` / `just db import-replace` / `just db push` / `just db push-check` / `just db push-replace` / `just db backup` / `just db restore` / `just db pull` / `just db psql` / `just db site-role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
-| `just db size` / `just db repack` | How storage splits across tables / move page text out and compress item text, once (see [docs/storage.md](docs/storage.md)) |
+| `just db migrate` / `just db push` / `just db push-check` / `just db push-replace` / `just db backup` / `just db restore` / `just db pull` / `just db psql` / `just db site-role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `just db size` | How storage splits across tables (see [docs/storage.md](docs/storage.md)) |
 | `just prod <command>` | Run one command against Supabase with `.env.supabase`: `just prod db migrate`, `just prod pipeline`, `just prod db size` |
 | `just site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |
 | `just site images` | Download the party logos and the About photo thumbnail into `site/static/` |
@@ -351,14 +351,14 @@ just db up                      # local Postgres 17 in Docker on :54322, migrate
                                 # (or: just db up-native, no Docker; just init does either)
 export VAHTI_DATABASE_URL=postgresql://postgres:postgres@localhost:54322/postgres
                                 # or put that line, without export, in .env
-just db import                  # one-off: copy data/vahti.sqlite into it
 just status                     # every target now reads and writes Postgres
 just site dev
 ```
 
 For the Supabase project, put its session pooler connection string
 (dashboard, Connect) in `.env.supabase` and run `just prod db migrate` and,
-once, `just prod db import`. `just db psql` opens psql on the database. `just db down`
+once, `just prod db push`. A database still in `data/vahti.sqlite` copies
+over with `uv run vahti-db import data/vahti.sqlite`. `just db psql` opens psql on the database. `just db down`
 stops the local one; its data stays in the `vahti-db` Docker volume (or in
 `data/postgres` for the native one).
 
