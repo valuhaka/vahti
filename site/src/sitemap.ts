@@ -19,9 +19,14 @@ export type PagePath = (locale: Locale) => string;
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** The languages a page is in: a data page has no address of its own in a language without data pages. */
+function localesOf(page: PagePath): Locale[] {
+  return LOCALES.filter((l) => l === DEFAULT_LOCALE || page(l) !== page(DEFAULT_LOCALE));
+}
+
 function entry(page: PagePath, locale: Locale): string {
   const links = [
-    ...LOCALES.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${escape(absolute(page(l)))}"/>`),
+    ...localesOf(page).map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${escape(absolute(page(l)))}"/>`),
     `<xhtml:link rel="alternate" hreflang="x-default" href="${escape(absolute(page(DEFAULT_LOCALE)))}"/>`,
   ];
   return `<url><loc>${escape(absolute(page(locale)))}</loc>${links.join('')}</url>`;
@@ -29,7 +34,7 @@ function entry(page: PagePath, locale: Locale): string {
 
 /** The sitemap files by path under dist/: sitemap.xml (the index) and sitemap-N.xml. */
 export function sitemapFiles(pages: readonly PagePath[], lastmod: string): Map<string, string> {
-  const entries = pages.flatMap((page) => LOCALES.map((l) => entry(page, l)));
+  const entries = pages.flatMap((page) => localesOf(page).map((l) => entry(page, l)));
   const files = new Map<string, string>();
   for (let i = 0; i * SITEMAP_CHUNK < Math.max(entries.length, 1); i++) {
     const chunk = entries.slice(i * SITEMAP_CHUNK, (i + 1) * SITEMAP_CHUNK);

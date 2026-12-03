@@ -176,7 +176,7 @@ a:hover {
 }
 
 /*
- * Header: the bulldog and the name on the left; "About", the languages and
+ * Header: the bulldog and the name on the left; "About", the language menu and
  * the day / night toggle on the right. The levels, representatives and parties
  * are in the menu only on narrow screens (src/client/menu.ts); on wide ones
  * the front page cards and the breadcrumbs lead to them.
@@ -258,19 +258,97 @@ a:hover {
   text-underline-offset: 6px;
 }
 
-/* "About" and the languages together on the right. */
+/* "About" on the right. */
 .main-nav > ul:first-child {
   margin-left: auto;
 }
 
-.main-nav .languages {
-  gap: 10px;
+/*
+ * The language menu: a globe that opens a small panel (src/render/layout.ts
+ * languageMenu). A language without data pages carries a line in its own
+ * language, and is greyed out where the page has no version in it.
+ */
+.lang-menu {
+  position: relative;
+}
+
+.lang-menu > summary {
+  list-style: none;
+}
+
+.lang-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lang-menu[open] > summary {
+  color: var(--text);
+}
+
+.lang-menu ul {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 6px 0;
+  border: 1px solid var(--rule-strong);
+  background: var(--page);
+  box-shadow: 0 12px 24px -16px rgb(0 0 0 / 0.35);
+  list-style: none;
+}
+
+.lang-menu li a,
+.lang-menu .lang-off {
+  display: block;
+  padding: 7px 16px;
+  color: var(--text);
+}
+
+.lang-menu li a:hover {
+  background: var(--rule);
+  text-decoration: none;
+}
+
+.lang-menu .lang-code {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.lang-menu a[aria-current='page'] .lang-code {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.lang-menu .lang-note {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.lang-menu .lang-off {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Under the header on a Swedish or English front page, and on a data page for a visitor from one. */
+.lang-banner {
+  border-bottom: 1px solid var(--rule);
+  background: var(--rule);
   font-size: 15px;
 }
 
-.main-nav .languages a[aria-current='page'] {
-  color: var(--text);
-  text-decoration: none;
+.lang-banner[hidden] {
+  display: none;
+}
+
+.lang-banner p {
+  margin: 0;
+  padding: 10px 0;
 }
 
 .header-tools {
@@ -1915,28 +1993,18 @@ details.more section {
     display: flex;
   }
 
-  .has-menu .main-nav ul:not(.languages) {
+  .has-menu .main-nav ul {
     flex-direction: column;
     width: 100%;
     gap: 0;
   }
 
-  .has-menu .main-nav ul:not(.languages) a {
+  .has-menu .main-nav ul a {
     display: block;
     padding: 10px 0;
     border-bottom: 1px solid var(--rule);
     color: var(--text);
     font-size: 18px;
-  }
-
-  .has-menu .main-nav .languages {
-    gap: 20px;
-    font-size: 17px;
-  }
-
-  .has-menu .main-nav .languages a {
-    display: inline-block;
-    padding: 6px 0;
   }
 
   thead th {

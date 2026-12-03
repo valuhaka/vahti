@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { DATA_LOCALES, hasData } from '../src/i18n/index.ts';
+import { localePath, pausedRedirectOf } from '../src/render/layout.ts';
 import { redirectOf, redirectRules } from '../src/render/layout.ts';
 import { describe, it } from 'node:test';
 import type { MeetingSummary } from '../src/db/index.ts';
@@ -99,14 +101,28 @@ describe('pages rendered on request', () => {
     writer.addMeeting(input);
     assert.equal(writer.pageCount, 1);
     const env = { ASSETS: assets(shardsOf(writer)) };
-    const res = await handle(new Request('https://havain.org/sv/kokoukset/17/'), env);
+    const locale = DATA_LOCALES.at(-1)!;
+    const res = await handle(new Request(`https://havain.org${localePath(locale)}kokoukset/17/`), env);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type') ?? '', /text\/html/);
     assert.match(res.headers.get('strict-transport-security') ?? '', /max-age=\d+/);
     const page = await res.text();
-    assert.match(page, /<html lang="sv/);
+    assert.match(page, new RegExp(`<html lang="${locale}`));
     assert.match(page, /Investoinnit/);
-    assert.equal(page, (await import('../src/render/meeting.ts')).renderMeeting('sv', JSON.parse(JSON.stringify(input))));
+    assert.equal(page, (await import('../src/render/meeting.ts')).renderMeeting(locale, JSON.parse(JSON.stringify(input))));
+  });
+
+  it('sends a data page of a language without data pages to the Finnish one', async (t) => {
+    if (hasData('sv')) return t.skip('Swedish has data pages (DATA_LOCALES)');
+    const env = { ASSETS: assets({}) };
+    const res = await handle(new Request('https://havain.org/sv/kokoukset/17/?x=1'), env);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), 'https://havain.org/kokoukset/17/?lang=sv&x=1');
+    const region = await handle(new Request('https://havain.org/en/pirha/'), env);
+    assert.equal(region.headers.get('location'), 'https://havain.org/pirha/?lang=en');
+    for (const path of ['/sv/', '/en/tietoa/', '/sv/404.html']) {
+      assert.equal(pausedRedirectOf(path), null, path);
+    }
   });
 
   it('adds the trailing slash like the static pages', async () => {

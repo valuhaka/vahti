@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { AgendaItem, MeetingSummary, Party, Person, PersonBallot, Region, VoteBallot, VoteSummary } from '../src/db/index.ts';
 import { LOCALES } from '../src/i18n/index.ts';
+// Every language's data pages, as if all were built (DATA_LOCALES).
+import './all-languages.ts';
 import { levelOf } from '../src/levels.ts';
 import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.ts';
 import { html } from '../src/render/html.ts';
@@ -94,7 +96,7 @@ describe('renderHome', () => {
   it('sets the language and marks the current locale', () => {
     const page = renderHome('sv', { overview, votes: [], meetings: [], regions: [pirha] }, county);
     assert.match(page, /<html lang="sv-FI">/);
-    assert.match(page, /href="\/sv\/hyvinvointialueet\/"[^>]*aria-current="page"><span aria-hidden="true">SV<\/span><span class="sr-only">Svenska<\/span>/);
+    assert.match(page, /<details class="lang-menu">[\s\S]*href="\/sv\/hyvinvointialueet\/"[^>]*aria-current="page"><span class="lang-code" aria-hidden="true">SV<\/span><span class="sr-only">Svenska<\/span>/);
     assert.match(page, /Inga omröstningsresultat har publicerats ännu\./);
   });
 
