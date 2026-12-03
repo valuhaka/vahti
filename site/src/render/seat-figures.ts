@@ -42,7 +42,7 @@ export interface OutlineKey {
  * Colour key: each party's swatch, name and number of seats. `noParty`
  * names the seats with no party (on a municipal council, the local lists).
  * With `outline`, a last entry for the outlined seats (ministers, the board):
- * a dot outlined as they are, split into their parties' colours.
+ * an empty circle, outlined as their seats are.
  */
 export function seatLegend(seats: readonly FigureSeat[], locale: Locale, noParty?: string, outline?: OutlineKey): SafeHtml {
   const marked = outline ? outlined(seats) : [];
@@ -54,31 +54,13 @@ ${partyTally(seats).map(
 )}${
     outline &&
     marked.length > 0 &&
-    html`<li class="board-key" title="${outline.note}"><span class="swatch board" style="background:${splitColours(marked)}"></span>${outline.label} <span class="muted">${formatNumber(marked.length, locale)}</span></li>\n`
+    html`<li class="board-key" title="${outline.note}"><span class="swatch board"></span>${outline.label} <span class="muted">${formatNumber(marked.length, locale)}</span></li>\n`
   }</ul>`;
 }
 
 /** The outlined seats, party by party; never the Speaker's chair. */
 function outlined(seats: readonly FigureSeat[]): FigureSeat[] {
   return byParty(seats.filter((s) => s.board && s.seat !== 0));
-}
-
-/** A CSS background of the seats' party colours side by side, left to right, each as wide as its share. */
-function splitColours(seats: readonly FigureSeat[]): string {
-  const runs: { colour: string; n: number }[] = [];
-  for (const s of byParty(seats)) {
-    const colour = partyColour(s.party);
-    const last = runs.at(-1);
-    if (last?.colour === colour) last.n += 1;
-    else runs.push({ colour, n: 1 });
-  }
-  let at = 0;
-  const stops = runs.map(({ colour, n }) => {
-    const from = at;
-    at += (n / seats.length) * 100;
-    return `${colour} ${fix(from)}% ${fix(at)}%`;
-  });
-  return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
 /**

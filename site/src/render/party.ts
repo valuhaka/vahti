@@ -16,7 +16,7 @@ import type { CountyMapFile, FigureSeat } from '../seat-figures.ts';
 import { CHOICES, outcomeText, voteLabel } from './vote.ts';
 
 function percentText(share: number | null, locale: Locale): string {
-  return share === null ? '–' : `${formatNumber(Math.round(100 * share), locale)} %`;
+  return share === null ? '' : `${formatNumber(Math.round(100 * share), locale)} %`;
 }
 
 function bodyName(row: { body_fi: string; body_sv: string | null }, locale: Locale): string {
@@ -24,7 +24,7 @@ function bodyName(row: { body_fi: string; body_sv: string | null }, locale: Loca
 }
 
 function choiceText(choice: Choice | null, locale: Locale): string {
-  return choice === null ? '–' : getDictionary(locale).votes[choice];
+  return choice === null ? '' : getDictionary(locale).votes[choice];
 }
 
 /** 'Anna Maria Virtanen' as 'Virtanen Anna Maria', for sorting by family name. */
@@ -33,9 +33,9 @@ function familyFirst(name: string): string {
   return `${words.at(-1) ?? ''} ${words.slice(0, -1).join(' ')}`;
 }
 
-/** a / b as a whole percentage, or a dash with nothing to divide. */
+/** a / b as a whole percentage, or empty with nothing to divide. */
 function shareText(a: number, b: number, locale: Locale): string {
-  return b === 0 ? '–' : `${formatNumber(Math.round((100 * a) / b), locale)} %`;
+  return b === 0 ? '' : `${formatNumber(Math.round((100 * a) / b), locale)} %`;
 }
 
 /**
@@ -62,9 +62,9 @@ function membersSection(data: PartyData, locale: Locale): SafeHtml {
     }</td>
 <td data-sort="${level ? LEVELS.indexOf(level) : 9}">${levelName}</td>
 <td>${g.organisation_slug ? html`<a href="${regionPath(locale, g.organisation_slug)}">${org}</a>` : org}</td>
-<td class="num" data-sort="${b?.votes ?? 0}">${b ? formatNumber(b.votes, locale) : '–'}</td>
-<td class="num" data-sort="${b && b.votes > 0 ? b.present / b.votes : -1}">${b ? shareText(b.present, b.votes, locale) : '–'}</td>
-<td class="num" data-sort="${b && b.withMajorityOf > 0 ? b.withMajority / b.withMajorityOf : -1}">${b ? shareText(b.withMajority, b.withMajorityOf, locale) : '–'}</td>
+<td class="num" data-sort="${b?.votes ?? 0}">${b ? formatNumber(b.votes, locale) : ''}</td>
+<td class="num" data-sort="${b && b.votes > 0 ? b.present / b.votes : -1}">${shareText(b?.present ?? 0, b?.votes ?? 0, locale)}</td>
+<td class="num" data-sort="${b && b.withMajorityOf > 0 ? b.withMajority / b.withMajorityOf : -1}">${shareText(b?.withMajority ?? 0, b?.withMajorityOf ?? 0, locale)}</td>
 </tr>
 `;
     });
@@ -109,7 +109,7 @@ function formerSection(data: PartyData, locale: Locale): SafeHtml | false {
 ${data.former.map(
   (m) => html`<tr>
 <td><a href="${personPath(locale, m.slug)}">${m.name}</a></td>
-<td data-sort="${m.until ?? ''}">${m.until ? formatDate(m.until, locale) : '–'}</td>
+<td data-sort="${m.until ?? ''}">${m.until ? formatDate(m.until, locale) : ''}</td>
 <td>${m.now ? html`<a href="${partyPath(locale, m.now.slug)}">${partyName(m.now, locale)}</a>` : html`<span class="muted">${q.noneNow}</span>`}</td>
 </tr>
 `,
@@ -141,12 +141,11 @@ function votesSection(data: PartyData, locale: Locale): SafeHtml {
 <td class="nowrap meta" data-sort="${vote.held_on}">${formatDate(vote.held_on, locale)}</td>
 <td class="meta">${body}${
       organisations.size > 1 &&
-      vote.organisation_slug !== 'eduskunta' &&
       html`<span class="vote-org">${localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale)}</span>`
     }</td>
 <td class="vote-name"><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${label}</a></td>
 ${CHOICES.map((c) => html`<td class="num count" data-label="${t.votes[c]}" data-sort="${counts[c]}">${majority === c ? html`<strong>${formatNumber(counts[c], locale)}</strong>` : formatNumber(counts[c], locale)}</td>`)}
-<td class="outcome" data-label="${p.outcome}">${outcomeText(vote, locale) ?? '–'}</td>
+<td class="outcome" data-label="${p.outcome}">${outcomeText(vote, locale) ?? ''}</td>
 </tr>
 `;
   });
@@ -283,7 +282,7 @@ ${rows.map(({ p, seats }) => {
 <td class="party-name" data-sort="${partyName(p.party, locale)}">${
     hasLogos && partyMark(logo(p.party.slug))
   }<a href="${partyPath(locale, p.party.slug)}">${partyName(p.party, locale)}</a>${abbr && html` <span class="muted">${abbr}</span>`}</td>
-${seats.map((n) => html`<td class="num" data-sort="${n}">${n === 0 ? html`<span class="muted">–</span>` : formatNumber(n, locale)}</td>\n`)}</tr>
+${seats.map((n) => html`<td class="num" data-sort="${n}">${n === 0 ? '' : formatNumber(n, locale)}</td>\n`)}</tr>
 `;
 })}</tbody>
 </table>

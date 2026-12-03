@@ -65,6 +65,7 @@ export const sv: Dictionary = {
   },
   landing: {
     peopleImage: 'Riksdagens platser efter parti',
+    getData: 'Ladda ner data',
   },
   about: {
     title: 'Om Vahti',
@@ -134,6 +135,7 @@ export const sv: Dictionary = {
     dataFormats: 'CSV-filerna är i UTF-8 och gzip-packade; SQLite-filen har alla tabeller i en databas. Kolumnerna beskrivs i {index}.',
     dataRows: 'rader',
     dataLicense: 'Datan publiceras under licensen {license}: du får använda den fritt om du anger Vahti (havain.org) som källa.',
+    api: 'Vi arbetar också på ett öppet API, så att uppgifterna kan hämtas direkt till egna program.',
   },
   parliament: {
     intro:

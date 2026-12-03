@@ -1,6 +1,6 @@
 /**
  * Filters on the representatives browser (/person/): name search, party,
- * area, constituency, and "include former members". Rows carry the values
+ * area (one region, or a whole level: ?area=level-county), constituency, and "include former members". Rows carry the values
  * in data-* attributes (see renderPeople in src/render/person.ts).
  *
  * The form starts from the URL (?q=, ?party=, ?area=, ?district=,
@@ -42,7 +42,10 @@ if (form) {
         // Every word of the query starts a word of some name: "aino esim" finds "Aino Esimerkki".
         words.every((w) => text.includes(` ${w}`)) &&
         (!party || d.party === party) &&
-        (!area || (d.areas ?? '').split(' ').includes(area)) &&
+        (!area ||
+          (area.startsWith('level-')
+            ? (d.levels ?? '').split(' ').includes(area.slice('level-'.length))
+            : (d.areas ?? '').split(' ').includes(area))) &&
         (!district || (d.districts ?? '').split('|').includes(district)) &&
         // A search by name finds former members too.
         (includeFormer || !anyCurrent || words.length > 0 || d.current === '1');
