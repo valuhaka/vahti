@@ -16,9 +16,9 @@ import { fullVoteName, shortVoteName } from './vote-name.ts';
 
 export const CHOICES: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
-/** A count, or a dash when the source does not give it. */
+/** A count, or 0 when the source does not give it. */
 export function countText(n: number | null, locale: Locale): string {
-  return n === null ? '–' : formatNumber(n, locale);
+  return formatNumber(n ?? 0, locale);
 }
 
 /** "Yes (Board's proposal)", or "Tie". */

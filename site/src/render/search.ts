@@ -2,8 +2,8 @@
  * The search box at the top of the front page (src/render/landing.ts): a
  * keyword search over the Pagefind index of every vote (src/search.ts),
  * narrowed by level, with three example searches under it. The results are
- * found and drawn in the browser by src/client/search.ts, in place of the
- * front page's cards while a search is open.
+ * found and drawn in the browser by src/client/search.ts, as rows of a vote
+ * table like the level pages' one, in place of the front page's cards while a search is open.
  *
  * The box starts from the URL (?q=, ?level=), so a search can be linked:
  * /?q=ukraina. Everything here is hidden in the HTML and shown by the
@@ -65,7 +65,20 @@ ${levels.map((level) => html`<option value="${level}">${t.levels[level].name}</o
   )}</p>
 <div class="search-results" hidden data-search-results-box>
 <p class="muted search-status" aria-live="polite" data-search-status></p>
-<ul class="vote-list" data-search-results></ul>
+<div class="scroll search-table">
+<table class="stack vote-table">
+<thead>
+<tr>
+<th scope="col">${t.votes.question}</th>
+<th scope="col" class="num count">${t.votes.yes}</th>
+<th scope="col" class="num count">${t.votes.no}</th>
+<th scope="col">${t.votes.date}</th>
+<th scope="col">${t.votes.body}</th>
+</tr>
+</thead>
+<tbody data-search-results></tbody>
+</table>
+</div>
 <button type="button" class="peek-toggle" hidden data-search-more>${s.more}</button>
 </div>
 <script type="application/json" id="search-strings">${raw(scriptJson(strings))}</script>

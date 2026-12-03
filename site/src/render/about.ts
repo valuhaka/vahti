@@ -45,6 +45,7 @@ ${files.map(
 `,
 )}</ul>
 <p class="muted">${before}<a href="/data/index.json"><code>index.json</code></a>${after ?? ''}</p>
+<p>${a.api}</p>
 <p class="muted">${licBefore}<a href="https://creativecommons.org/licenses/by/4.0/" rel="license external">CC BY 4.0</a>${licAfter ?? ''}</p>
 </section>
 `;

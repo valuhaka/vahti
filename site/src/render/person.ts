@@ -172,9 +172,9 @@ function headlineSeats(person: Person): PersonSeat[] {
   return main.length > 0 ? main : current.slice(0, 1);
 }
 
-/** Share of `part` in `whole` as a whole percent, or a dash with no data. */
+/** Share of `part` in `whole` as a whole percent, or 0 % with no data. */
 function percent(part: number, whole: number, locale: Locale): string {
-  return whole === 0 ? '–' : `${formatNumber(Math.round((100 * part) / whole), locale)} %`;
+  return `${formatNumber(whole === 0 ? 0 : Math.round((100 * part) / whole), locale)} %`;
 }
 
 function linkLabel(link: PersonLink, locale: Locale): string {
@@ -414,6 +414,9 @@ ${identitySection(person, locale)}
   });
 }
 
+/** Area filter value for every seat at a level: "level-county". */
+const LEVEL_AREA_PREFIX = 'level-';
+
 /** Area filter value of a seat: the organisation's slug, or its folded name when Vahti does not collect it. */
 function areaOf(seat: PersonSeat): string {
   return seat.organisation_slug ?? `x-${foldName(seat.organisation_fi).replace(/ /g, '-')}`;
@@ -448,9 +451,22 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
   const collator = new Intl.Collator(locale);
   const byName = <T,>(entries: Iterable<[string, T]>, name: (v: T) => string) =>
     [...entries].sort((a, b) => collator.compare(name(a[1]), name(b[1])));
+  // Parties by their current seats in Eduskunta, most first; the rest by name.
+  const eduskuntaSeats = new Map<string, number>();
+  for (const person of people) {
+    const party = personParty(person);
+    if (party && currentSeats(person).some((s) => s.organisation_kind === 'parliament' && s.role !== 'deputy')) {
+      eduskuntaSeats.set(party.slug, (eduskuntaSeats.get(party.slug) ?? 0) + 1);
+    }
+  }
+  const byEduskuntaSeats = byName(parties, (party) => partyName(party, locale)).sort(
+    ([a], [b]) => (eduskuntaSeats.get(b) ?? 0) - (eduskuntaSeats.get(a) ?? 0),
+  );
   const levelNames = getDictionary(locale).levels;
   const areaGroups = LEVELS.map((level) => ({
+    level,
     label: levelNames[level].name,
+    all: levelNames[level].all,
     options: byName(
       [...areas].filter(([, a]) => levelOf(a.kind) === level),
       (a) => a.name,
@@ -462,9 +478,10 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
     const current = currentSeats(person).length > 0;
     const searchText = foldName([person.display_name, person.given_names ?? '', ...person.names].join(' '));
     const seatAreas = [...new Set(person.seats.filter((s) => s.organisation_kind !== 'government').map(areaOf))];
+    const seatLevels = [...new Set(person.seats.map((s) => levelOf(s.organisation_kind)).filter(Boolean))];
     const seatDistricts = [...new Set(person.seats.map((s) => s.constituency_fi && foldName(s.constituency_fi)).filter(Boolean))];
     const headline = current ? headlineSeats(person) : [];
-    return html`<tr data-search="${searchText}" data-party="${party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
+    return html`<tr data-search="${searchText}" data-party="${party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-levels="${seatLevels.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
 <td data-sort="${person.sort_key}"><a href="${personPath(locale, person.slug)}">${person.display_name}</a></td>
 <td>${party ? html`<a href="${partyPath(locale, party.slug)}"><abbr title="${partyName(party, locale)}">${partyAbbreviation(party, locale)}</abbr></a>` : html`<span class="muted">–</span>`}</td>
 <td>${headline.length > 0 ? headline.map((s, i) => html`${i > 0 && html`<br>`}${seatSummary(s, locale)}`) : html`<span class="muted">${p.former}</span>`}</td>
@@ -482,7 +499,7 @@ ${
 <input type="search" name="q" placeholder="${p.searchName}" aria-label="${p.searchName}" autocomplete="off">
 <select name="party" aria-label="${p.party}">
 <option value="">${p.allParties}</option>
-${byName(parties, (party) => partyName(party, locale)).map(
+${byEduskuntaSeats.map(
   ([slug, party]) => {
     const abbr = partyAbbreviationShown(party, locale);
     return html`<option value="${slug}">${partyName(party, locale)}${abbr && ` (${abbr})`}</option>\n`;
@@ -492,6 +509,7 @@ ${byName(parties, (party) => partyName(party, locale)).map(
 <option value="">${p.allAreas}</option>
 ${areaGroups.map(
   (g) => html`<optgroup label="${g.label}">
+<option value="${LEVEL_AREA_PREFIX}${g.level}" data-group-head>${g.all}</option>
 ${g.options.map(([value, a]) => html`<option value="${value}"${a.aliases.length > 0 && html` data-aliases="${a.aliases.join('|')}"`}>${a.name}</option>\n`)}</optgroup>
 `,
 )}</select>

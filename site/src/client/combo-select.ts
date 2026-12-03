@@ -70,7 +70,16 @@ function enhance(select: HTMLSelectElement): void {
       head.textContent = child.label;
       list.append(head);
       groups.push(head);
-      for (const option of child.querySelectorAll('option')) add(option, head);
+      // A group's option marked data-group-head ("Kaikki kunnat") is picked by its heading.
+      const headOption = child.querySelector<HTMLOptionElement>('option[data-group-head]');
+      if (headOption) {
+        head.id = `combo-${n}-${rows.length}`;
+        head.setAttribute('role', 'option');
+        head.classList.add('combo-pick');
+        head.title = headOption.text;
+        rows.push({ li: head, option: headOption, text: `${child.label} ${headOption.text}`, group: head });
+      }
+      for (const option of child.querySelectorAll('option:not([data-group-head])')) add(option as HTMLOptionElement, head);
     } else if (child instanceof HTMLOptionElement) add(child, null);
   }
   const empty = document.createElement('li');
@@ -105,10 +114,13 @@ function enhance(select: HTMLSelectElement): void {
     } else input.removeAttribute('aria-activedescendant');
   };
   const filter = (query: string) => {
-    for (const r of rows) r.li.hidden = !matches(r.text, query);
-    for (const g of groups) g.hidden = !rows.some((r) => r.group === g && !r.li.hidden);
-    empty.hidden = rows.some((r) => !r.li.hidden);
-    const first = rows.findIndex((r) => !r.li.hidden);
+    const hits = new Set(rows.filter((r) => matches(r.text, query)));
+    for (const r of rows) r.li.hidden = !hits.has(r);
+    // A heading shows while any row of its group does; one that is a choice too stays a choice.
+    for (const g of groups) g.hidden = !rows.some((r) => r.group === g && hits.has(r));
+    empty.hidden = hits.size > 0;
+    // Typing picks the first row that matched itself, not a heading shown for its rows.
+    const first = rows.findIndex((r) => hits.has(r));
     setActive(query ? first : Math.max(0, rows.findIndex((r) => r.option.selected && !r.li.hidden)));
   };
   const open = () => {

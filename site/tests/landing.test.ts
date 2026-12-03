@@ -15,7 +15,15 @@ describe('front page', () => {
     const page = renderLanding('fi');
     const hrefs = [...page.matchAll(/<a class="landing-card" href="([^"]+)">/g)].map((m) => m[1]);
     assert.deepEqual(hrefs, ['/eduskunta/', '/hyvinvointialueet/', '/kunnat/', '/puolueet/', '/edustajat/']);
-    assert.doesNotMatch(page, /id="votes"|<select|<table/);
+    // The search results' table is there, empty, for src/client/search.ts to fill.
+    assert.doesNotMatch(page, /id="votes"|<select|<td/);
+    assert.match(page, /<tbody data-search-results><\/tbody>/);
+  });
+
+  it('ends with a full-width link to the open data', () => {
+    assert.match(renderLanding('fi'), /<li class="landing-wide"><a class="landing-card landing-data" href="\/tietoa\/#open-data">[\s\S]*?Lataa data<\/span>/);
+    assert.match(renderLanding('sv'), /href="\/sv\/tietoa\/#open-data">[\s\S]*?Ladda ner data/);
+    assert.match(renderLanding('en'), /href="\/en\/tietoa\/#open-data">[\s\S]*?Get the data/);
   });
 
   it('links within its language', () => {
