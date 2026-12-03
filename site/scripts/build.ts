@@ -174,7 +174,17 @@ async function writeRest(pageFile: string, rows: string | null): Promise<void> {
   if (rows !== null) await write(join(dirname(pageFile), REST_FILE), rows);
 }
 
+/**
+ * Files being written. The build renders the next page while the last ones
+ * are written, up to WRITES_IN_FLIGHT at a time; flushWrites() waits for
+ * them all and raises the first error.
+ */
+const writing = new Set<Promise<void>>();
+const WRITES_IN_FLIGHT = 64;
+let writeError: unknown = null;
+
 async function write(relative: string, content: string): Promise<void> {
+  if (writeError !== null) throw writeError;
   // Fail here, with the page named, rather than at the deploy's upload.
   const bytes = Buffer.byteLength(content);
   if (bytes > MAX_ASSET_BYTES) {
@@ -183,8 +193,19 @@ async function write(relative: string, content: string): Promise<void> {
     );
   }
   const file = join(DIST, relative);
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, content);
+  const done: Promise<void> = mkdir(dirname(file), { recursive: true })
+    .then(() => writeFile(file, content))
+    .catch((error: unknown) => {
+      writeError ??= error;
+    })
+    .finally(() => writing.delete(done));
+  writing.add(done);
+  if (writing.size >= WRITES_IN_FLIGHT) await Promise.race(writing);
+}
+
+async function flushWrites(): Promise<void> {
+  await Promise.all(writing);
+  if (writeError !== null) throw writeError;
 }
 
 /** Cloudflare Workers static assets: files per deploy on the free plan (100,000 on Workers Paid). */
@@ -262,8 +283,10 @@ export async function build(): Promise<void> {
   const regionBySlug = new Map(data.regions.map((r) => [r.slug, r]));
 
   // Open data: the same rows, unpacked, as files to download (src/dumps.ts).
-  // Only with a database: the empty state has nothing to publish.
-  const dumps: Manifest | null = data.overview ? await writeDumps(join(DIST, 'data'), data) : null;
+  // Only with a database: the empty state has nothing to publish. Compressed
+  // on the thread pool while the pages render; the About page, which lists
+  // the files, is rendered once they are done.
+  const dumpsDone: Promise<Manifest | null> = data.overview ? writeDumps(join(DIST, 'data'), data) : Promise.resolve(null);
 
   // The About page's sources table: the registry as it is in this checkout.
   const meetingCounts = new Map<string, number>();
@@ -285,7 +308,7 @@ export async function build(): Promise<void> {
     coverage,
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
-    dumps,
+    dumps: null as Manifest | null,
     // The author's photo as a small local thumbnail once `just site images` has made it.
     authorPhoto: existsSync(join(SITE, 'static', 'about', AUTHOR_THUMBNAIL)) ? `/assets/about/${AUTHOR_THUMBNAIL}` : undefined,
   };
@@ -319,18 +342,20 @@ export async function build(): Promise<void> {
 
   // Keyword search: a Pagefind index of every vote (src/search.ts), searched from the front page.
   // Only with a database, like the dumps; the search box then says search is unavailable.
-  let searchFiles = 0;
-  if (data.overview) {
-    await writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions));
-    searchFiles = await countFiles(join(DIST, SEARCH_DIR));
-  }
+  // Pagefind indexes in its own process, beside the rendering below.
+  const searchDone: Promise<number> = data.overview
+    ? writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions)).then(() =>
+        countFiles(join(DIST, SEARCH_DIR)),
+      )
+    : Promise.resolve(0);
   let pages = 0;
   const compactMeetings: number[] = [];
+  // A meeting too big in one language is too big in the others: build it compact straight away.
+  const compactIds = new Set<number>();
   for (const locale of LOCALES) {
     await write(localeFile(locale), renderLanding(locale, landing));
-    await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
-    pages += 2;
+    pages += 1;
     for (const level of LEVELS) {
       await write(levelFile(locale, level), renderHome(locale, home, { kind: 'level', level }));
       await writeRest(levelFile(locale, level), renderVoteRest(locale, home, { kind: 'level', level }));
@@ -356,15 +381,26 @@ export async function build(): Promise<void> {
       pages += 1;
     }
     for (const input of staticMeetings) {
-      let page = renderMeeting(locale, input);
-      if (Buffer.byteLength(page) > COMPACT_PAGE_BYTES) {
+      const id = input.meeting.id;
+      let page = compactIds.has(id) ? null : renderMeeting(locale, input);
+      if (page === null || Buffer.byteLength(page) > COMPACT_PAGE_BYTES) {
         page = renderMeeting(locale, input, { compact: true });
-        if (locale === 'fi') compactMeetings.push(input.meeting.id);
+        if (!compactIds.has(id)) {
+          compactIds.add(id);
+          compactMeetings.push(id);
+        }
       }
       await write(meetingFile(locale, input.meeting.id), page);
       pages += 1;
     }
   }
+
+  about.dumps = await dumpsDone;
+  for (const locale of LOCALES) {
+    await write(aboutFile(locale), renderAbout(locale, about));
+    pages += 1;
+  }
+  const searchFiles = await searchDone;
 
   // For search engines: every page in each language (src/sitemap.ts), and robots.txt pointing to it.
   const sitemapPages: PagePath[] = [
@@ -391,6 +427,7 @@ export async function build(): Promise<void> {
   // (docs/deploy.md). The Worker sends the same header on its pages.
   await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
 
+  await flushWrites();
   const ms = Math.round(performance.now() - started);
   const itemCount = [...data.items.values()].reduce((n, list) => n + list.length, 0);
   const source = data.overview

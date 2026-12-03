@@ -409,3 +409,18 @@ def test_backup_creates_a_copy(store, pg_url, monkeypatch):  # noqa: F811
         copy.close()
     finally:
         _drop_db(name)
+
+
+@needs_pg
+def test_integrity_checks_run_on_the_schema(pg_url):
+    from pipeline import db_check
+
+    pg = dbmod.connect_postgres(pg_url)
+    try:
+        results = db_check.run_checks(pg)
+        # Read only: a write in the same session still works afterwards.
+        pg.execute("SELECT 1").fetchone()
+    finally:
+        pg.close()
+    assert [r[0].name for r in results] == [c.name for c in db_check.CHECKS]
+    assert all(n == 0 for _, n, _, _ in results), [(r[0].name, r[2]) for r in results if r[1] != 0]

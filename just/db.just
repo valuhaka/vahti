@@ -70,6 +70,10 @@ psql:
 size:
     {{ DBCLI }} size
 
+# Read-only integrity checks: orphans, duplicates, ballots against counts (just prod db check)
+check *args:
+    {{ DBCLI }} check "$@"
+
 # Move page text to DATA_DIR/text.sqlite, compress item text, VACUUM FULL (once)
 repack *args:
     {{ DBCLI }} repack --data-dir "{{ DATA_DIR }}" "$@"

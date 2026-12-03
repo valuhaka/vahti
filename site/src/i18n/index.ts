@@ -50,6 +50,7 @@ export function localisedName(
  */
 const dateFormats = new Map<Locale, Intl.DateTimeFormat>();
 const numberFormats = new Map<Locale, Intl.NumberFormat>();
+const formattedDates = new Map<string, string>();
 
 export function formatDate(isoDate: string, locale: Locale): string {
   let format = dateFormats.get(locale);
@@ -57,7 +58,15 @@ export function formatDate(isoDate: string, locale: Locale): string {
     format = new Intl.DateTimeFormat(LOCALE_TAGS[locale], { dateStyle: 'medium', timeZone: 'UTC' });
     dateFormats.set(locale, format);
   }
-  return format.format(new Date(`${isoDate.slice(0, 10)}T00:00:00Z`));
+  // A build formats the same few thousand days hundreds of thousands of times.
+  const day = isoDate.slice(0, 10);
+  const key = `${locale}${day}`;
+  let text = formattedDates.get(key);
+  if (text === undefined) {
+    text = format.format(new Date(`${day}T00:00:00Z`));
+    formattedDates.set(key, text);
+  }
+  return text;
 }
 
 export function formatNumber(value: number, locale: Locale): string {

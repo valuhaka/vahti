@@ -33,7 +33,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gzip as gzipCallback } from 'node:zlib';
 import { SITE_HOST } from './origin.ts';
 import type {
   AgendaItem,
@@ -44,6 +45,16 @@ import type {
   VoteBallot,
   VoteSummary,
 } from './db/index.ts';
+
+const gzipAsync = promisify(gzipCallback);
+
+/**
+ * gzip level for the dumps. Level 9 took about 22 s of a 50 s build for
+ * files 0.7% smaller than level 6 (the default), which takes about 4 s.
+ * The compression runs on libuv's thread pool, several files at once and
+ * beside the page rendering (scripts/build.ts).
+ */
+export const GZIP_LEVEL = 6;
 
 /** Cloudflare Workers static assets: the largest file it serves. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -329,62 +340,64 @@ export async function writeDumps(
 ): Promise<Manifest> {
   await mkdir(dir, { recursive: true });
   const tables = dumpTables(data);
-  const files: DumpFile[] = [];
   const entry = (path: string, format: DumpFile['format'], description: string, gz: Buffer, rows: number | null, table?: Table): DumpFile => {
     const e: DumpFile = { path, format, description, rows, bytes: gz.length, sha256: sha256(gz) };
     if (table) e.columns = table.columns.map(([name, type, desc]) => ({ name, type, description: desc }));
     return e;
   };
-  const save = async (e: DumpFile, gz: Buffer) => {
-    await writeFile(join(dir, e.path), gz);
-    files.push(e);
-  };
-  const omit = (e: DumpFile) => {
+  /** A file to write, or (gz null) one left out for its size. */
+  type Out = [DumpFile, Buffer | null];
+  const omit = (e: DumpFile): Out => {
     e.omitted = `over ${maxBytes / 1024 / 1024} MiB, the largest file Cloudflare serves`;
     console.warn(`[vahti] data dump ${e.path} is ${(e.bytes / 1024 / 1024).toFixed(1)} MiB; left out (see docs/storage.md)`);
-    files.push(e);
+    return [e, null];
   };
-  const gzip = (text: string) => gzipSync(Buffer.from(text, 'utf8'), { level: 9 });
+  const gzip = (text: string) => gzipAsync(Buffer.from(text, 'utf8'), { level: GZIP_LEVEL });
 
   // A table as one CSV file, or split by rows into as many parts as it takes.
-  const addCsv = async (t: Table) => {
+  const addCsv = async (t: Table): Promise<Out[]> => {
     const path = `${t.name}.csv.gz`;
-    const whole = gzip(toCsv(t));
-    if (whole.length <= maxBytes) return save(entry(path, 'csv.gz', t.description, whole, t.rows.length, t), whole);
+    const whole = await gzip(toCsv(t));
+    if (whole.length <= maxBytes) return [[entry(path, 'csv.gz', t.description, whole, t.rows.length, t), whole]];
     for (let n = Math.ceil(whole.length / (maxBytes * 0.9)); n <= t.rows.length; n += 1) {
       const size = Math.ceil(t.rows.length / n);
       const parts = Array.from({ length: Math.ceil(t.rows.length / size) }, (_, i) => t.rows.slice(i * size, (i + 1) * size));
-      const gzs = parts.map((rows) => gzip(toCsv({ ...t, rows })));
+      const gzs = await Promise.all(parts.map((rows) => gzip(toCsv({ ...t, rows }))));
       if (gzs.some((g) => g.length > maxBytes)) continue;
-      for (const [i, gz] of gzs.entries()) {
+      return gzs.map((gz, i): Out => {
         const e = entry(partPath(path, i + 1), 'csv.gz', `${t.description} Part ${i + 1} of ${gzs.length}, by row order.`, gz, parts[i]!.length, t);
         e.part = { index: i + 1, of: gzs.length, of_file: path };
-        await save(e, gz);
-      }
-      return;
+        return [e, gz];
+      });
     }
-    omit(entry(path, 'csv.gz', t.description, whole, t.rows.length, t));
+    return [omit(entry(path, 'csv.gz', t.description, whole, t.rows.length, t))];
   };
 
-  for (const t of tables.filter((t) => !t.csvOnly)) await addCsv(t);
-
   // The SQLite file is one database: split by bytes, joined again with cat.
-  const sqlitePath = 'vahti.sqlite.gz';
-  const sqliteText = 'The tables above in one SQLite database (gunzip, then open with sqlite3, DuckDB, Datasette, ...).';
-  const db = gzipSync(await toSqlite(tables, dir), { level: 9 });
-  if (db.length <= maxBytes) {
-    await save(entry(sqlitePath, 'sqlite.gz', sqliteText, db, null), db);
-  } else {
+  const addSqlite = async (): Promise<Out[]> => {
+    const sqlitePath = 'vahti.sqlite.gz';
+    const sqliteText = 'The tables above in one SQLite database (gunzip, then open with sqlite3, DuckDB, Datasette, ...).';
+    const db = await gzipAsync(await toSqlite(tables, dir), { level: GZIP_LEVEL });
+    if (db.length <= maxBytes) return [[entry(sqlitePath, 'sqlite.gz', sqliteText, db, null), db]];
     const of = Math.ceil(db.length / maxBytes);
-    for (let i = 0; i < of; i += 1) {
+    return Array.from({ length: of }, (_, i): Out => {
       const gz = db.subarray(i * maxBytes, (i + 1) * maxBytes);
       const e = entry(partPath(sqlitePath, i + 1), 'sqlite.gz', `${sqliteText} Part ${i + 1} of ${of}: join the parts in order (cat ${sqlitePath}.part* > ${sqlitePath}).`, gz, null);
       e.part = { index: i + 1, of, of_file: sqlitePath };
-      await save(e, gz);
-    }
-  }
+      return [e, gz];
+    });
+  };
 
-  for (const t of tables.filter((t) => t.csvOnly)) await addCsv(t);
+  // Every file is compressed at once, on the thread pool; index.json keeps this order.
+  const outs = (
+    await Promise.all([
+      ...tables.filter((t) => !t.csvOnly).map(addCsv),
+      addSqlite(),
+      ...tables.filter((t) => t.csvOnly).map(addCsv),
+    ])
+  ).flat();
+  await Promise.all(outs.map(([e, gz]) => (gz ? writeFile(join(dir, e.path), gz) : undefined)));
+  const files = outs.map(([e]) => e);
   const manifest: Manifest = {
     generated_at: now.toISOString(),
     description:

@@ -7,7 +7,7 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts && tsc -p tsconfig.client.json",
+    "build": "node --max-semi-space-size=64 --disable-warning=ExperimentalWarning scripts/build.ts && tsc -p tsconfig.client.json",
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=src --watch-path=static --watch-path=scripts scripts/dev.ts",
     "serve": "node scripts/serve.ts",
     "check": "tsc -p tsconfig.json && tsc -p tsconfig.client.json --noEmit",

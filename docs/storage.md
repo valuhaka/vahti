@@ -1,5 +1,94 @@
 # Database storage
 
+## Build time, and when to use R2, 3 December 2026
+
+Production's build took 52 s (50 s of it pages) and 3.3 GB at its peak.
+Profiled on the full-size model (`scripts/storage_model.py`, with parties
+and people added: 830 meetings, 4,815 votes, 1,865 people) it took 86 s
+and 2.2 GB, and the time went to three things:
+
+- **gzip at level 9 for the open data: 19 to 23 s.** Level 6 makes files
+  0.7% bigger in a sixth of the time. The dumps are now level 6,
+  compressed on libuv's thread pool, every file at once and beside the
+  page rendering (`src/dumps.ts`); the About page, which lists them, is
+  rendered after they are done. The Pagefind index also builds beside the
+  pages now.
+- **Rendering the static pages: about 3 GB of HTML.** Every page that is
+  too big for the Worker (an Eduskunta session, an MP: over 600 rows) is a
+  file in three languages, 1 to 2.5 MB each. Fixed here: a collator and
+  a date format made per call instead of once, an escape pass over values
+  with nothing to escape, and a meeting that is over 8 MiB in Finnish is
+  now built compact in Swedish and English straight away instead of being
+  rendered twice. The output is byte for byte the same.
+- **Waiting on the disk** for each file in turn: files are now written
+  while the next page renders (64 at a time), and Node gets a bigger young
+  generation (`--max-semi-space-size=64`), which cut garbage collection.
+
+The model now builds in 52 s at 1.8 GB (from 86 s at 2.2 GB). Expect
+production to drop by about the same third.
+
+### What grows with municipalities
+
+Municipal meetings are small: nearly all of them go into the Worker's
+shards as JSON, which costs little to write. What grows the build is:
+
+1. **Eduskunta's static pages.** An MP's page lists every ballot since
+   2020, so each one grows by about 800 rows a year, and every MP page is
+   rendered again on every build. This is already the biggest cost and it
+   grows whether or not municipalities come.
+2. **The open data**: item text for 138 municipalities is about five
+   times today's, so roughly 10 s of compression, now spread over the
+   thread pool.
+3. **Reading the database**: about 1 GB a build at the goal, which is a
+   Supabase egress question (free plan 5 GB a month), not a time one.
+
+### Next steps, in order
+
+1. **Split the big pages by year** (a decision for you, since it changes
+   the pages): an MP's page shows the current year and links to
+   `/edustajat/<slug>/2024/` and so on; an Eduskunta session stays one
+   page. Past years never change, so with step 2 they are never rendered
+   again, and the pages people open become a fraction of today's 2 MB,
+   which matters on phones.
+2. **Incremental rendering**: hash each static page's render input
+   together with the renderer's source files, and keep the rendered HTML
+   of the last build in a cache directory (the GitHub Actions cache,
+   compressed, holds it in about 300 MB). A page whose hash has not changed is
+   copied, not rendered. Daily builds then render only the new meetings
+   and the pages they touch.
+3. **Render the three languages in parallel** with worker threads: about
+   2.5 times faster on the 4-core Actions runner, but each worker holds its
+   own copy of the data (about 3 times the memory). Worth it only if 1 and
+   2 are not enough.
+
+### When to start using R2
+
+R2 does not make the build faster: the time is spent making HTML, not
+moving files. Turn it on for one of these, whichever comes first:
+
+- **The raw archive leaves your machine.** Collecting the municipalities
+  beyond the pilot in GitHub Actions needs it, because the Actions cache
+  keeps only 6 GB of raw files (the projection: 85 GB for 138
+  municipalities). This is the likely first reason: free up to 10 GB, then
+  $0.015 per GB-month, about $1.10 a month for those 85 GB.
+- **Static files near 15,000** (the free plan deploys 20,000; the build
+  log prints the count): move the shards (`dist/_pages/`) or the open data
+  to R2 and let the Worker read them from there.
+- **A single dump part over 25 MiB that should stay whole**, or open data
+  that should not count toward the file limit.
+
+None of these applies with the pilot's three cities: start R2 when the
+municipalities beyond the pilot are collected.
+
+### Checking the data
+
+`just prod db check` (pipeline/db_check.py) runs read-only integrity
+checks on the database: packed ballots that do not fit their roster,
+ballots that do not add up to the stated counts, orphans where there is no
+foreign key, people linked to the wrong MP id, duplicate people, votes and
+meetings, impossible dates, and pipeline leftovers. It runs in one READ
+ONLY transaction and exits with 1 when an error-level check finds rows.
+
 ## Municipal councils and boards, 1 December 2026
 
 The municipal pipeline is in (docs/municipalities/README.md): the councils

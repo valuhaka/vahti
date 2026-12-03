@@ -470,6 +470,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply supabase/migrations to VAHTI_DATABASE_URL")
     sub.add_parser("size", help="show how storage is split across tables and text kinds")
+    p_chk = sub.add_parser("check", help="read-only integrity checks: orphans, duplicates, counts")
+    p_chk.add_argument("--examples", type=int, default=5, help="rows to show per finding")
     p_rep = sub.add_parser(
         "repack",
         help="move document_text to the local text store, compress item text, VACUUM FULL",
@@ -533,6 +535,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "size":
             print(f"{where}\n\n{size_report(target)}")
             return 0
+        if args.cmd == "check":
+            from pipeline.db_check import report, run_checks
+
+            text, errors = report(run_checks(target, examples=args.examples))
+            print(f"{where} (read only)\n\n{text}")
+            print(f"\n{errors} error-level check(s) found rows." if errors else "\nNo errors.")
+            return 1 if errors else 0
         applied = dbmod.apply_migrations(target)
         if args.cmd == "migrate":
             print(f"{where}: applied {', '.join(applied)}" if applied else f"{where}: up to date")
