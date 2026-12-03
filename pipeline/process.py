@@ -1,6 +1,8 @@
 """Command line for build step 2: vahti-process {extract,split,filter,all,candidates}.
 
 Works only on files already in the raw store, so it needs no network.
+``all`` and ``split`` touch only the meetings with newly extracted text;
+``--all`` redoes every meeting. ``filter`` alone marks every item.
 """
 
 from __future__ import annotations
@@ -23,18 +25,29 @@ def _extract(index: Index, args) -> None:
     print(f"extract: {stats.done} documents ({summary})")
 
 
-def _split(index: Index, args) -> None:
-    stats = split_items.run(index.db)
+def _split(index: Index, args) -> list[int] | None:
+    """Split; return the meetings split, or None when every meeting was."""
+    everything = getattr(args, "all", False)
+    stats = split_items.run(index.db, everything=everything)
     print(
         f"split: {stats.from_item_pages + stats.from_minutes_pdf} items in {stats.meetings}"
         f" meetings ({stats.from_item_pages} from item pages,"
         f" {stats.from_minutes_pdf} from minutes PDFs)"
+        + ("" if everything else ", only meetings with new text")
     )
+    if stats.no_text:
+        print(
+            f"split: {stats.no_text} meetings left as they were: their text is not on this"
+            " machine (collected elsewhere; split them where the raw files are)"
+        )
+    return None if everything else stats.meeting_ids
 
 
-def _filter(index: Index, args) -> None:
-    stats = filter_votes.run(index.db)
+def _filter(index: Index, args, meeting_ids: list[int] | None = None) -> None:
+    stats = filter_votes.run(index.db, meeting_ids)
     print(f"filter: {stats.candidates} of {stats.items} items may contain a vote")
+    if stats.no_text:
+        print(f"filter: {stats.no_text} items left as they were: attachment text not here")
 
 
 def candidates(db, limit: int | None = None) -> list[str]:
@@ -77,8 +90,16 @@ def main(argv: list[str] | None = None) -> int:
             help="also redo documents with this status (needs_ocr, error, ...); repeatable",
         )
         p.add_argument("--limit", type=int, help="at most this many documents")
-    sub.add_parser("split", help="agenda items (§) from extracted text")
-    sub.add_parser("filter", help="mark items that may contain a vote")
+    p_split = sub.add_parser(
+        "split", help="agenda items (§) of the meetings with newly extracted text"
+    )
+    for p in (p_split, p_all):
+        p.add_argument(
+            "--all",
+            action="store_true",
+            help="split every meeting (after a change to the splitting), and filter every item",
+        )
+    sub.add_parser("filter", help="mark every item that may contain a vote")
     p_c = sub.add_parser("candidates", help="list items marked as possible votes")
     p_c.add_argument("--limit", type=int)
 
@@ -92,9 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd in ("extract", "all"):
             _extract(index, args)
-        if args.cmd in ("split", "all"):
+        if args.cmd == "split":
             _split(index, args)
-        if args.cmd in ("filter", "all"):
+        if args.cmd == "all":
+            # Filter the meetings just split (and unmarked items), not all of them.
+            _filter(index, args, _split(index, args))
+        if args.cmd == "filter":
             _filter(index, args)
         if args.cmd == "candidates":
             _candidates(index, args)

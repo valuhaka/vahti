@@ -91,11 +91,18 @@ def vote_terms(text: str) -> list[str]:
 class FilterStats:
     items: int = 0
     candidates: int = 0
+    # Items left as they were: an attachment's text is not on this machine.
+    no_text: int = 0
     by_meeting: dict[str, int] = field(default_factory=dict)
 
 
+class _TextNotHere(Exception):
+    pass
+
+
 def _attachments(db: Connection, meeting_id: int, section_no: str) -> list[dict]:
-    """The item's attachments that have text: {"id", "text"} each."""
+    """The item's attachments that have text: {"id", "text"} each. Raises
+    ``_TextNotHere`` when an attachment's text is not on this machine."""
     out = []
     for (doc_id,) in db.execute(
         "SELECT d.id FROM document d"
@@ -103,25 +110,44 @@ def _attachments(db: Connection, meeting_id: int, section_no: str) -> list[dict]
         " ORDER BY d.id",
         (meeting_id, section_no),
     ).fetchall():
-        pages = text_store.pages(db, doc_id)
+        pages = text_store.pages_or_none(db, doc_id)
+        if pages is None:
+            raise _TextNotHere(doc_id)
         if pages:
             out.append({"id": doc_id, "text": "\n".join(pages)})
     return out
 
 
-def run(db: Connection) -> FilterStats:
-    stats = FilterStats()
-    items = db.execute(
+def run(db: Connection, meeting_ids: list[int] | None = None) -> FilterStats:
+    """Mark the items of ``meeting_ids`` (the meetings just split) and any
+    item not marked yet; with None, every item. An item whose attachment
+    text is not on this machine is left as it is."""
+    sql = (
         "SELECT ai.id, ai.meeting_id, ai.section_no, ai.text, ai.text_z, m.held_on"
         " FROM agenda_item ai JOIN meeting m ON m.id = ai.meeting_id"
         # Items imported from structured data already have their votes.
         " WHERE ai.source != 'api'"
-    ).fetchall()
+    )
+    params: tuple = ()
+    if meeting_ids is not None:
+        sql += " AND (ai.vote_terms IS NULL"
+        if meeting_ids:
+            sql += f" OR ai.meeting_id IN ({', '.join('?' * len(meeting_ids))})"
+            params = tuple(meeting_ids)
+        sql += ")"
+    stats = FilterStats()
+    items = db.execute(sql, params).fetchall()
     with Progress("filter", len(items), "agenda items") as progress:
         for item in items:
             terms = vote_terms(item_text.of(item))
             att_ids = []
-            for att in _attachments(db, item["meeting_id"], item["section_no"]):
+            try:
+                attachments = _attachments(db, item["meeting_id"], item["section_no"])
+            except _TextNotHere:
+                stats.no_text += 1
+                progress.step()
+                continue
+            for att in attachments:
                 found = vote_terms(att["text"] or "")
                 if found:
                     att_ids.append(att["id"])

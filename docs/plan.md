@@ -341,7 +341,7 @@ bugs, found with the database the person uploaded:
   the "Käsitellyt asiat" list of the meeting's other items at the foot of the
   page, which repeats "§ 33 …". Many items were just that list, which is
   also what the site showed. Fixed: the heading may span lines, and the
-  list is cut off. Re-run `just process split` (or `just process`).
+  list is cut off. Re-run `just process split --all`.
 - **The filter flagged the wrong items** (see step 2). With the item text
   fixed, 30 of 200 items are candidates, 29 of them with CloudNC's
   "Äänestystulokset" block.

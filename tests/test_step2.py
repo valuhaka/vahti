@@ -333,3 +333,36 @@ def test_progress_lines_into_a_log():
     assert out.getvalue().splitlines() == [
         "extract: 60 of 400 documents (15%), 2.0 a second, about 2 min 50 s left",
     ]
+
+
+def test_split_is_incremental_and_never_blanks_text_it_cannot_see(store, capsys):
+    data_dir, index = store
+    db = index.db
+    assert process_main(["--data-dir", str(data_dir), "all"]) == 0
+    capsys.readouterr()
+    texts = "SELECT section_no, text, text_z FROM agenda_item"
+    before = {r[0]: item_text.of(r) for r in db.execute(texts)}
+    assert before["104"].startswith("§ 104 Pirkanmaan")
+
+    # Nothing new: nothing split, nothing filtered.
+    assert process_main(["--data-dir", str(data_dir), "all"]) == 0
+    out = capsys.readouterr().out
+    assert "split: 0 items in 0 meetings" in out and "filter: 0 of 0 items" in out
+
+    # The text store and raw files are elsewhere (GitHub Actions); a newer
+    # extraction makes the meeting due for a split.
+    (data_dir / "text.sqlite").unlink()
+    for f in (data_dir / "raw").rglob("*.*"):
+        f.unlink()
+    db.execute("UPDATE extraction SET extracted_at = '2999-01-01T00:00:00+00:00'")
+    db.commit()
+    stats = split_items.run(db)
+    assert stats.no_text == 1 and stats.meetings == 0
+    fstats = filter_votes.run(db)
+    after = {r[0]: item_text.of(r) for r in db.execute(texts)}
+    assert after == before
+    assert fstats.no_text == 1  # § 105: its vote list attachment is not here
+    assert (
+        db.execute("SELECT vote_candidate FROM agenda_item WHERE section_no = '105'").fetchone()[0]
+        == 1
+    )
