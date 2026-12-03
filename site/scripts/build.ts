@@ -79,7 +79,7 @@ import {
   meetingRows,
   personRows,
 } from '../src/pages.ts';
-import { DATA_LOCALES, hasData } from '../src/i18n/index.ts';
+import { hasData } from '../src/i18n/index.ts';
 
 const SITE = fileURLToPath(new URL('..', import.meta.url));
 export const DIST = join(SITE, 'dist');
@@ -327,7 +327,15 @@ export async function build(): Promise<void> {
   }
   let pages = 0;
   const compactMeetings: number[] = [];
-  for (const locale of DATA_LOCALES) {
+  for (const locale of LOCALES) {
+    // A language without data pages (DATA_LOCALES) has the front page, About and the 404 page only.
+    if (!hasData(locale)) {
+      await write(localeFile(locale), renderLanding(locale, landing));
+      await write(aboutFile(locale), renderAbout(locale, about));
+      await write(notFoundFile(locale), renderNotFound(locale));
+      pages += 2;
+      continue;
+    }
     await write(localeFile(locale), renderLanding(locale, landing));
     await write(aboutFile(locale), renderAbout(locale, about));
     await write(notFoundFile(locale), renderNotFound(locale));
@@ -365,14 +373,6 @@ export async function build(): Promise<void> {
       await write(meetingFile(locale, input.meeting.id), page);
       pages += 1;
     }
-  }
-
-  // The languages without data pages (DATA_LOCALES) have the front page, About and the 404 page only.
-  for (const locale of LOCALES.filter((l) => !hasData(l))) {
-    await write(localeFile(locale), renderLanding(locale, landing));
-    await write(aboutFile(locale), renderAbout(locale, about));
-    await write(notFoundFile(locale), renderNotFound(locale));
-    pages += 2;
   }
 
   // For search engines: every page in each language (src/sitemap.ts), and robots.txt pointing to it.
