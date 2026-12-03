@@ -108,6 +108,17 @@ def pages(db: Connection, document_id: int) -> list[str]:
     Missing from the store but extracted before (the store was made on
     another machine, or cleared): extracted again from the raw file, the
     same way, and kept."""
+    return pages_or_none(db, document_id) or []
+
+
+def pages_or_none(db: Connection, document_id: int) -> list[str] | None:
+    """``pages``, but None when the document was extracted and its text is
+    not here: not in this store, no raw file to extract it again, and not
+    shared in the database. That is "unknown", not "empty": a caller that
+    writes derived rows (agenda items, vote flags) must leave them as they
+    are rather than overwrite them from nothing. This happens where the
+    database is shared but the files are not, e.g. GitHub Actions working on
+    meetings first collected on another machine."""
     doc = db.execute(
         "SELECT d.sha256, d.r2_key, e.status, e.method FROM document d"
         " LEFT JOIN extraction e ON e.document_id = d.id WHERE d.id = ?",
@@ -128,7 +139,7 @@ def pages(db: Connection, document_id: int) -> list[str]:
             store.put(doc[0], shared)
             return shared
         log.debug("document %s: no text stored and no raw file %s", document_id, doc[1])
-        return []
+        return None
     from .extract_text import extract_bytes, tesseract_available
 
     ocr = doc[3] == "pdf+ocr" and tesseract_available()

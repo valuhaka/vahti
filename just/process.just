@@ -19,9 +19,9 @@ text *args:
 ocr *args:
     {{ PROCESS }} extract --ocr --redo needs_ocr "$@"
 
-# Rebuild agenda items (§) from extracted text
-split:
-    {{ PROCESS }} split
+# Agenda items (§) of meetings with newly extracted text; --all for every meeting
+split *args:
+    {{ PROCESS }} split "$@"
 
 # Re-run the vote keyword filter over all agenda items
 filter:

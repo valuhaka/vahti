@@ -111,7 +111,7 @@ alone lists that group. Words after a command go to the CLI it runs:
 | `just process` | Step 2: extract, split and filter, offline |
 | `just process text` | Text from new documents only (`--redo error` retries failures) |
 | `just process ocr` | Retry `needs_ocr` documents with local Tesseract |
-| `just process split` / `just process filter` | Re-run one stage over everything |
+| `just process split` / `just process filter` | Re-run one stage: `split` does the meetings with newly extracted text (`--all` for every meeting, after a change to the splitting); `filter` marks every item |
 | `just votes candidates` | List items that may contain a vote (`--limit 20`) |
 | `just votes check` | Check the step 3 backend (`BACKEND`, default `codex`) is installed and logged in |
 | `just votes dry` | Step 3 dry run: calls a run would make, cache hits; sends nothing |
@@ -252,7 +252,11 @@ just votes candidates   # the flagged items, newest first, with source links
 `just process` prints one line per stage, e.g.
 `extract: 412 documents (needs_ocr 6, ok 398, unsupported 8)`,
 `split: 230 items in 12 meetings (...)`, `filter: 41 of 230 items may contain a vote`.
-Run it again after each backfill; it only extracts new documents. Without just:
+Run it again after each backfill; it only extracts new documents, and only
+splits and filters the meetings with newly extracted text (`just process
+--all` redoes every meeting). A meeting whose text is not on this machine
+(collected and extracted elsewhere, as for GitHub Actions working on what you
+collected locally) is left as it is, never overwritten with empty text. Without just:
 `uv run vahti-process all` (or `extract`, `split`, `filter`, `candidates`).
 
 To browse the result, `just site setup` once, then `just site dev` and open
