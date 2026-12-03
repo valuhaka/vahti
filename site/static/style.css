@@ -3076,41 +3076,108 @@ dfn.term:focus {
 }
 
 /*
- * "Report an error" (src/report.ts): a quiet link at the end of a vote,
- * meeting, person or party page and under each vote, and the form it opens.
+ * "Report an error" (src/report.ts): a flag in the top right corner of a
+ * vote, meeting, person or party page (in the breadcrumb row) and of each
+ * vote on a meeting page, a link in the footer, and the form they open.
  */
-.page-report {
-  margin-top: 48px;
-  font-size: 15px;
+.crumb-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
 }
 
-.report-link {
+.report-flag {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
   color: var(--muted);
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
 }
 
-.report-link:hover {
+.report-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.crumb-bar .breadcrumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.report-label {
+  white-space: nowrap;
+}
+
+.report-flag:hover,
+.report-flag:focus-visible {
   color: var(--link);
+}
+
+.report-flag:hover .report-mark,
+.report-flag:focus-visible .report-mark {
+  border-color: var(--link);
+}
+
+/* Under each vote on a meeting page: the box alone, in the vote's corner. */
+.vote {
+  position: relative;
+}
+
+.vote > h4 {
+  padding-right: 40px;
+}
+
+.report-flag-small {
+  position: absolute;
+  top: 4px;
+  right: 0;
+}
+
+.report-flag-small .report-mark {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+}
+
+.report-flag-small .report-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .report-form-page {
   max-width: calc(640px + 2 * var(--gutter));
 }
 
-.report-subject {
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.required {
+  color: var(--warn);
+}
+
+.report-form button {
+  margin-top: 24px;
 }
 
 .report-form label {
   display: block;
-  margin-top: 24px;
+  margin: 24px 0 8px 0;
   font-weight: 500;
 }
 
-.report-form label + .muted {
-  margin: 2px 0 8px 0;
-  font-size: 15px;
-}
 
 .report-form textarea,
 .report-form input[type='email'] {
@@ -3127,6 +3194,11 @@ dfn.term:focus {
 
 .report-form textarea {
   resize: vertical;
+}
+
+.report-form textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
 }
 
 .report-form textarea:focus-visible,

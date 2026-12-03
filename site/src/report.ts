@@ -1,6 +1,7 @@
 /**
- * "Report an error": a link on vote, meeting, person and party pages to a
- * short form at /virheilmoitus/?sivu=<page> (and under /sv/, /en/). The
+ * "Report an error": a flag on vote, meeting, person and party pages to a
+ * short form at /virheilmoitus/?sivu=<page> (and under /sv/, /en/), and a
+ * link in every page's footer to the same form with no page. The
  * Worker renders the form, so it is filled in from the address without
  * JavaScript, and takes the form's POST: it checks it, rate-limits it and
  * stores it in Supabase (feedback.error_report, through the
@@ -22,7 +23,8 @@ export const REPORT_SEGMENT = 'virheilmoitus';
 /** The form's query parameter: the page the report is about. */
 export const PAGE_PARAM = 'sivu';
 
-export type ReportKind = 'vote' | 'person' | 'party' | 'meeting';
+/** `general`: from the footer's link, about no page in particular. */
+export type ReportKind = 'vote' | 'person' | 'party' | 'meeting' | 'general';
 
 /** What a report is about: the kind of page and its key; a vote on a meeting page is a vote. */
 export interface ReportSubject {
@@ -58,7 +60,10 @@ export function reportSubjectOf(page: string): ReportSubject | null {
   return { kind, item: m[2]!, page };
 }
 
-/** The form's path in a language. */
+/** A report from the footer's link, about no page in particular. */
+export const GENERAL_SUBJECT: ReportSubject = { kind: 'general', item: '-', page: '/' };
+
+/** The form's path in a language: with no page, the general form. */
 export function reportFormPath(locale: Locale): string {
   return `${locale === 'fi' ? '' : `/${locale}`}/${REPORT_SEGMENT}/`;
 }
@@ -108,7 +113,7 @@ const EMAIL = /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[^\s@<>()",;]+$/;
 
 /** Check a posted form: the report to store, or what is wrong with it. */
 export function checkReport(form: ReportForm, locale: Locale, now = Date.now()): ReportInput | ReportProblem {
-  const subject = reportSubjectOf(form.page);
+  const subject = form.page === '' ? GENERAL_SUBJECT : reportSubjectOf(form.page);
   if (!subject) return 'page';
   const message = form.message.replace(/\r\n?/g, '\n').trim();
   const email = form.email.trim();
