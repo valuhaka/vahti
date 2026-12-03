@@ -64,6 +64,14 @@ export const fi = {
       all: 'Kaikki kunnat',
       choose: 'Valitse kunta',
     },
+    coverage: {
+      since: 'Vain vuoteen {year} saakka.',
+      someCounties: 'Vain osassa hyvinvointialueista, ja niissäkin vain vuoteen {year} saakka.',
+      somePlaces: 'Vain {places}, ja niissäkin vain vuoteen {year} saakka.',
+      places: '{places}',
+      count: '{n} kunnassa',
+      and: 'ja',
+    },
   },
   home: {
     title: 'Miten päättäjäsi äänestävät?',

@@ -313,6 +313,8 @@ export async function build(): Promise<void> {
         stopped: new Set([...countyOrgs].filter((org) => !collectedOrgs.has(org))),
       })
     : null;
+  // Each level page's banner says what of it the database has (src/render/home.ts coverageBanner).
+  home.dataCoverage = coverage;
   const about = {
     counties,
     coverage,

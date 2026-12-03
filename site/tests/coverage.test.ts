@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { computeCoverage } from '../src/coverage.ts';
 import type { CoverageSpan } from '../src/db/types.ts';
 import { renderAbout } from '../src/render/about.ts';
+import { coverageBanner, renderHome } from '../src/render/home.ts';
 
 const span = (slug: string, kind: string, body_kind: string, first: string, last: string): CoverageSpan => ({
   organisation_slug: slug,
@@ -68,4 +69,50 @@ test('the About page draws the timeline, dashed where partial', () => {
   assert.match(page, /Municipalities<tspan class="cov-count" dx="8">not yet/);
   assert.match(page, /Parliamentary election/);
   assert.doesNotMatch(renderAbout('en', { counties: null, meetings: null, regions: new Set() }), /id="coverage"/);
+});
+
+test('each level page says in one line what data it has', () => {
+  const spans = [
+    ...SPANS,
+    span('helsinki', 'municipality', 'council', '2024-01-17', '2026-11-19'),
+    span('tampere', 'municipality', 'council', '2023-08-28', '2026-11-17'),
+    span('espoo', 'municipality', 'council', '2025-06-16', '2026-11-24'),
+  ];
+  const coverage = computeCoverage(spans, { asOf: '2026-11-27', expected: { parliament: 1, county: 21 } });
+  const regions = [
+    { slug: 'helsinki', name_fi: 'Helsinki', name_sv: 'Helsingfors', kind: 'municipality' },
+    { slug: 'tampere', name_fi: 'Tampere', name_sv: 'Tammerfors', kind: 'municipality' },
+    { slug: 'espoo', name_fi: 'Espoo', name_sv: 'Esbo', kind: 'municipality' },
+  ];
+  const data = { overview: null, votes: [], meetings: [], regions, dataCoverage: coverage };
+  assert.equal(coverageBanner(data, 'parliament', 'fi'), 'Vain vuoteen 2020 saakka.');
+  assert.equal(
+    coverageBanner(data, 'county', 'fi'),
+    'Vain osassa hyvinvointialueista, ja niissäkin vain vuoteen 2022 saakka.',
+  );
+  assert.equal(
+    coverageBanner(data, 'municipality', 'fi'),
+    'Vain Helsingissä, Tampereella ja Espoossa, ja niissäkin vain vuoteen 2023 saakka.',
+  );
+  assert.equal(
+    coverageBanner(data, 'municipality', 'sv'),
+    'Bara i Helsingfors, Tammerfors och Esbo, och även där bara från och med 2023.',
+  );
+  // Every county collected: the year only.
+  const all = computeCoverage(SPANS, { asOf: '2026-11-27', expected: { county: 2 } });
+  assert.equal(coverageBanner({ ...data, dataCoverage: all }, 'county', 'en'), 'Only from 2022 onward.');
+  // A municipality the sentence cannot inflect: a count.
+  const more = computeCoverage([...spans, span('oulu', 'municipality', 'council', '2025-01-01', '2026-11-01')], {
+    asOf: '2026-11-27',
+  });
+  assert.equal(
+    coverageBanner({ ...data, dataCoverage: more }, 'municipality', 'fi'),
+    'Vain 4 kunnassa, ja niissäkin vain vuoteen 2023 saakka.',
+  );
+  // No data, no banner; and the banner is on the page under the header.
+  assert.equal(coverageBanner({ ...data, dataCoverage: null }, 'parliament', 'fi'), null);
+  assert.match(
+    renderHome('fi', data, { kind: 'level', level: 'parliament' }),
+    /<div class="lang-banner data-banner" role="note"><div class="container"><p>Vain vuoteen 2020 saakka\.<\/p>/,
+  );
 });

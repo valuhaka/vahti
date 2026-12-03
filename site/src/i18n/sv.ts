@@ -60,6 +60,14 @@ export const sv: Dictionary = {
       all: 'Alla kommuner',
       choose: 'Välj kommun',
     },
+    coverage: {
+      since: 'Bara från och med {year}.',
+      someCounties: 'Bara en del av välfärdsområdena, och även där bara från och med {year}.',
+      somePlaces: 'Bara {places}, och även där bara från och med {year}.',
+      places: 'i {places}',
+      count: 'i {n} kommuner',
+      and: 'och',
+    },
   },
   home: {
     title: 'Hur röstar dina beslutsfattare?',

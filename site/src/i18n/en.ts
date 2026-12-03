@@ -61,6 +61,14 @@ export const en: Dictionary = {
       all: 'All municipalities',
       choose: 'Choose a municipality',
     },
+    coverage: {
+      since: 'Only from {year} onward.',
+      someCounties: 'Only some of the wellbeing services counties, and only from {year} onward there too.',
+      somePlaces: 'Only {places}, and only from {year} onward there too.',
+      places: 'in {places}',
+      count: 'in {n} municipalities',
+      and: 'and',
+    },
   },
   home: {
     title: 'How do your representatives vote?',
