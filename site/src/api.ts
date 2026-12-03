@@ -12,6 +12,7 @@
  *   /api/v1/meetings.json         every meeting, without its items
  *   /api/v1/votes/{year}.json     every vote of a year, without ballots
  *   /api/v1/meetings/{id}.json    a meeting: items, votes, named ballots
+ *                                 (a very big one: ballots in parts, see meetingFiles)
  *   /api/v1/people/{slug}.json    a person: seats, parties, links, ballots
  *
  * The lists are files the build writes. A meeting or a person is the input
@@ -26,6 +27,7 @@
  */
 import type { MeetingSummary, Party, Person, Region, VoteSummary } from './db/index.ts';
 import type { MeetingData } from './render/meeting.ts';
+import type { PartyBallot } from './parties.ts';
 import type { PersonData } from './render/person.ts';
 import { meetingPath, personPath } from './render/layout.ts';
 
@@ -66,17 +68,122 @@ export function apiPersonFile(slug: string): string {
   return `${API_DIR}/people/${slug}.json`;
 }
 
-/** A meeting as the API gives it: its page input, with the page's address. */
-export function meetingJson(data: MeetingData, origin: string): string {
-  return JSON.stringify({
+/** Cloudflare Workers static assets: the largest file it serves (as src/pages.ts MAX_ASSET_BYTES). */
+export const API_MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * A named ballot as the API gives it: the party by slug (its row once, in
+ * the meeting's `parties`), not repeated on every ballot as on the page.
+ */
+export function apiBallot(b: PartyBallot) {
+  return {
+    vote_id: b.vote_id,
+    name: b.name,
+    party: b.party,
+    party_slug: b.party_row?.slug ?? null,
+    majority: b.majority,
+    choice: b.choice,
+    person_id: b.person_id,
+    person_slug: b.person_slug,
+  };
+}
+
+const encoder = new TextEncoder();
+/** UTF-8 size; TextEncoder, not Buffer, as this module is also bundled into the Worker. */
+function utf8Bytes(text: string): number {
+  return encoder.encode(text).length;
+}
+
+/** Every party the ballots name, by slug. */
+function partiesOf(ballots: readonly PartyBallot[]): Record<string, Party> {
+  const out: Record<string, Party> = {};
+  for (const b of ballots) if (b.party_row) out[b.party_row.slug] = b.party_row;
+  return out;
+}
+
+function meetingRecord(data: MeetingData, origin: string) {
+  const ballots = data.ballots ?? [];
+  return {
     api: API_VERSION,
     page: `${origin}${meetingPath('fi', data.meeting.id)}`,
     meeting: data.meeting,
     region: data.region ?? null,
     items: data.items,
     votes: data.votes ?? [],
-    ballots: data.ballots ?? [],
-  });
+    parties: partiesOf(ballots),
+    ballots: ballots.map(apiBallot),
+  };
+}
+
+/** A meeting as the API gives it: its page input, with the page's address. */
+export function meetingJson(data: MeetingData, origin: string): string {
+  return JSON.stringify(meetingRecord(data, origin));
+}
+
+/**
+ * Rows in parts of about `target` bytes of JSON each. `group` keeps rows
+ * together that belong together (a vote's ballots); a group bigger than
+ * `target` makes a part of its own.
+ */
+function partition<T>(rows: readonly T[], target: number, group: (row: T) => unknown = (row) => row): T[][] {
+  const groups = new Map<unknown, T[]>();
+  for (const row of rows) {
+    const key = group(row);
+    const list = groups.get(key);
+    if (list) list.push(row);
+    else groups.set(key, [row]);
+  }
+  const parts: T[][] = [];
+  let current: T[] = [];
+  let size = 0;
+  for (const list of groups.values()) {
+    const bytes = utf8Bytes(JSON.stringify(list));
+    if (current.length > 0 && size + bytes > target) {
+      parts.push(current);
+      current = [];
+      size = 0;
+    }
+    current.push(...list);
+    size += bytes;
+  }
+  if (current.length > 0) parts.push(current);
+  return parts;
+}
+
+/**
+ * A meeting as files, for the big meetings the build writes out. Normally
+ * one file. An Eduskunta budget session (hundreds of votes of 199 ballots,
+ * and long agenda items) can pass the 25 MiB a file can be. Then the
+ * ballots go into parts, meetings/{id}/ballots-{n}.json, whole votes to a
+ * part, listed in the meeting file's `ballot_parts` with `ballots` left
+ * empty; if the meeting file is still too big, the agenda items go the same
+ * way (`item_parts`, meetings/{id}/items-{n}.json).
+ */
+export function meetingFiles(data: MeetingData, origin: string, maxBytes: number = API_MAX_BYTES): [string, string][] {
+  const id = data.meeting.id;
+  const record = meetingRecord(data, origin);
+  const fits = (json: string) => utf8Bytes(json) <= maxBytes;
+  if (fits(JSON.stringify(record))) return [[apiMeetingFile(id), JSON.stringify(record)]];
+  // Parts filled to about half the limit, so a part stays well under it.
+  const target = maxBytes / 2;
+  const files: [string, string][] = [];
+  const split = <T>(kind: 'ballots' | 'items', rows: readonly T[], group?: (row: T) => unknown): string[] => {
+    const parts = partition(rows, target, group);
+    return parts.map((part, i) => {
+      const file = `${API_DIR}/meetings/${id}/${kind}-${i + 1}.json`;
+      files.push([file, JSON.stringify({ api: API_VERSION, meeting_id: id, part: i + 1, of: parts.length, [kind]: part })]);
+      return `${origin}/${file}`;
+    });
+  };
+  const head: Record<string, unknown> = { ...record, ballots: [], ballot_parts: split('ballots', record.ballots, (b) => b.vote_id) };
+  if (!fits(JSON.stringify(head))) {
+    head.item_parts = split('items', record.items);
+    head.items = [];
+  }
+  const headJson = JSON.stringify(head);
+  if (!fits(headJson)) throw new Error(`meeting ${id}: ${utf8Bytes(headJson)} bytes without its items and ballots`);
+  files.unshift([apiMeetingFile(id), headJson]);
+  return files;
 }
 
 /** A person as the API gives it. */

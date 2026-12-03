@@ -30,7 +30,7 @@ import {
   openDatabase,
 } from '../src/db/index.ts';
 import { writeDumps, type Manifest } from '../src/dumps.ts';
-import { apiHeadersRule, apiListFiles, apiMeetingFile, apiPersonFile, meetingJson, personJson } from '../src/api.ts';
+import { apiHeadersRule, apiListFiles, apiPersonFile, meetingFiles, personJson } from '../src/api.ts';
 import { VERSION } from '../src/version.ts';
 import { LOCALES } from '../src/i18n/index.ts';
 import type { HomeData } from '../src/render/home.ts';
@@ -392,9 +392,14 @@ export async function build(): Promise<void> {
       await write(file, json);
       apiFiles += 1;
     }
-    for (const input of staticMeetings) await write(apiMeetingFile(input.meeting.id), meetingJson(input, SITE_ORIGIN));
+    for (const input of staticMeetings) {
+      for (const [file, json] of meetingFiles(input, SITE_ORIGIN)) {
+        await write(file, json);
+        apiFiles += 1;
+      }
+    }
     for (const input of staticPeople) await write(apiPersonFile(input.person.slug), personJson(input, SITE_ORIGIN));
-    apiFiles += staticMeetings.length + staticPeople.length;
+    apiFiles += staticPeople.length;
   }
 
   // Keyword search: a Pagefind index of every vote (src/search.ts), searched from the front page.
