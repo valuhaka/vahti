@@ -10,7 +10,7 @@ import { formerParties, PartyBook, partyKey, partyPages } from '../src/parties.t
 import { html } from '../src/render/html.ts';
 import { MAX_VOTES, renderHome, renderVoteRest } from '../src/render/home.ts';
 import { renderLanding } from '../src/render/landing.ts';
-import { RESERVED_SEGMENTS, SITE_ORIGIN } from '../src/render/layout.ts';
+import { aboutPath, RESERVED_SEGMENTS, SITE_ORIGIN } from '../src/render/layout.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty } from '../src/render/party.ts';
@@ -192,7 +192,6 @@ describe('meetings', () => {
       page,
       /<li><a href="\/">Etusivu<\/a><\/li>\n<li><a href="\/hyvinvointialueet\/">Hyvinvointialueet<\/a><\/li>\n<li><a href="\/pirha\/">Pirkanmaan hyvinvointialue<\/a><\/li>\n<li><span aria-current="page">Aluevaltuusto 3\.11\.2025<\/span><\/li>/,
     );
-    assert.match(page, /<a href="\/hyvinvointialueet\/" aria-current="page">Hyvinvointialueet<\/a>/);
     assert.match(page, /§ 104 Investoinnit &lt;2026&gt;/);
     assert.match(page, /<li id="s104" class="candidate" data-candidate="1">/);
     assert.match(page, /Mahdollinen äänestys/);
@@ -352,9 +351,8 @@ describe('hero and regions', () => {
     const data = { overview, votes: [], meetings: [meeting, other], regions: [pirha, tampere] };
     const page = renderHome('fi', data, { kind: 'region', region: tampere });
     assert.match(page, /<h1 id="hero-heading">Tampere<\/h1>/);
-    // No subtitles and no breadcrumbs: the menu marks the level.
+    // No subtitles and no breadcrumbs.
     assert.doesNotMatch(page, /class="eyebrow"|class="lead"|class="breadcrumbs"/);
-    assert.match(page, /<a href="\/kunnat\/" aria-current="page">Kunnat<\/a>/);
     assert.match(page, /<dt>Kokoukset<\/dt><dd>1<\/dd>/);
     assert.match(page, /<title>Tampere · Vahti<\/title>/);
     assert.match(page, /href="\/kokoukset\/8\/"/);
@@ -388,27 +386,28 @@ describe('levels', () => {
     assert.equal(levelOf('joint_authority'), null);
   });
 
-  it('puts the levels in the main menu in every language', () => {
+  it('has the same header on every screen: About, the language menu and the theme toggle, no menu button', () => {
+    for (const locale of ['fi', 'sv', 'en'] as const) {
+      const page = renderLanding(locale);
+      const nav = page.slice(page.indexOf('class="main-nav"'), page.indexOf('</nav>', page.indexOf('class="main-nav"')));
+      assert.equal(nav.match(/<li>/g)?.length, 1);
+      assert.match(nav, new RegExp(`<a href="${aboutPath(locale)}">`));
+      assert.match(page, /<details class="lang-menu">/);
+      assert.match(page, /id="theme-toggle"/);
+      assert.doesNotMatch(page, /menu-toggle|menu-only/);
+    }
+    assert.match(renderAbout('fi', { counties: null, meetings: null, regions: new Set() }), /<a href="\/tietoa\/" aria-current="page">Tietoa<\/a>/);
+    // The front page cards lead to the levels.
     const fi = renderLanding('fi');
-    const menu = fi.slice(fi.indexOf('class="main-nav"'), fi.indexOf('</nav>', fi.indexOf('class="main-nav"')));
-    assert.match(menu, /<a href="\/eduskunta\/">Eduskunta<\/a>/);
-    assert.match(menu, /<a href="\/hyvinvointialueet\/">Hyvinvointialueet<\/a>/);
-    assert.match(menu, /<a href="\/kunnat\/">Kunnat<\/a>/);
-    assert.ok(menu.indexOf('>Eduskunta<') < menu.indexOf('>Hyvinvointialueet<'));
-    assert.ok(menu.indexOf('>Hyvinvointialueet<') < menu.indexOf('>Kunnat<'));
-    // No level cards: the menu is the one way to the levels.
+    assert.match(fi, /href="\/eduskunta\/"/);
+    assert.match(fi, /href="\/hyvinvointialueet\/"/);
+    assert.match(fi, /href="\/kunnat\/"/);
     assert.doesNotMatch(fi, /level-card/);
-
-    const sv = renderLanding('sv');
-    assert.match(sv, /<a href="\/sv\/hyvinvointialueet\/">Välfärdsområden<\/a>/);
-    const en = renderLanding('en');
-    assert.match(en, /<a href="\/en\/eduskunta\/">Parliament<\/a>/);
   });
 
   it('filters a level page and its drop-down to that level', () => {
     const page = renderHome('fi', data, { kind: 'level', level: 'county' });
     assert.match(page, /<title>Hyvinvointialueet · Vahti<\/title>/);
-    assert.match(page, /<a href="\/hyvinvointialueet\/" aria-current="page">Hyvinvointialueet<\/a>/);
     assert.match(page, /<option value="\/hyvinvointialueet\/" selected>Kaikki hyvinvointialueet<\/option>/);
     assert.match(page, /<option value="\/luvn\/" data-aliases="Västra Nylands välfärdsområde">Länsi-Uudenmaan hyvinvointialue<\/option>/);
     assert.doesNotMatch(page, /<option value="\/eduskunta\/"/);
@@ -459,9 +458,8 @@ describe('levels', () => {
     assert.match(region, /#v20">Pääluokka 26/);
   });
 
-  it('marks the level of a region page and lists only its level', () => {
+  it('lists only the level of a region page', () => {
     const page = renderHome('sv', data, { kind: 'region', region: luvn });
-    assert.match(page, /<a href="\/sv\/hyvinvointialueet\/" aria-current="page">Välfärdsområden<\/a>/);
     assert.match(page, /<option value="\/sv\/hyvinvointialueet\/">Alla välfärdsområden<\/option>/);
     assert.match(page, /<option value="\/sv\/luvn\/" data-aliases="Länsi-Uudenmaan hyvinvointialue" selected>Västra Nylands välfärdsområde<\/option>/);
     assert.doesNotMatch(page, /<option value="\/sv\/eduskunta\/"/);
@@ -526,7 +524,6 @@ describe('levels', () => {
     const page = renderHome('fi', data, { kind: 'level', level: 'municipality' });
     assert.match(page, /<h1 id="hero-heading">Kunnat<\/h1>/);
     assert.match(page, /Tämän tason tietoja ei ole vielä kerätty/);
-    assert.match(page, /<a href="\/kunnat\/" aria-current="page">Kunnat<\/a>/);
     assert.doesNotMatch(page, /data-region-select/);
     assert.doesNotMatch(page, /<table/);
     assert.doesNotMatch(page, /class="figures"/);
@@ -748,11 +745,10 @@ describe('representative page', () => {
     assert.match(page, /<abbr title="Kansallinen Kokoomus">KOK<\/abbr>/);
   });
 
-  it('says so when no one has been loaded, and the header links the browser', () => {
+  it('says so when no one has been loaded', () => {
     const page = renderPeople('en', []);
     assert.match(page, /No representatives have been loaded yet\./);
     assert.doesNotMatch(page, /data-people-filter/);
-    assert.match(page, /<a href="\/en\/edustajat\/" aria-current="page">Representatives<\/a>/);
     assert.ok(RESERVED_SEGMENTS.includes('person'));
   });
 
@@ -830,7 +826,6 @@ describe('representative page', () => {
       assert.match(page, /<td class="num" data-sort="\d+">\d+<\/td>\n<td class="num" data-sort="[\d.]+">\d+ %<\/td>/);
       assert.doesNotMatch(page, /id="group-0"/);
       assert.match(page, /<a href="\/puolueet\/">Puolueet<\/a>/);
-      assert.match(page, /aria-current="page">Puolueet<\/a>/);
       const sv = renderParty('sv', kokPage);
       assert.match(sv, /<h1 id="party-heading">Samlingspartiet<\/h1>/);
       assert.match(sv, /<p>SAML<\/p>/);

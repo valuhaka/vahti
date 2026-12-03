@@ -25,7 +25,6 @@ export const fi = {
     about: 'Mikä Vahti on, mistä sen tiedot tulevat ja miten äänestykset luetaan pöytäkirjoista.',
   },
   nav: {
-    menu: 'Valikko',
     skipToContent: 'Siirry sisältöön',
     language: 'Kieli',
     main: 'Päävalikko',

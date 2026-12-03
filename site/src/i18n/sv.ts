@@ -21,7 +21,6 @@ export const sv: Dictionary = {
     about: 'Vad Vahti är, varifrån uppgifterna kommer och hur omröstningarna läses ur protokollen.',
   },
   nav: {
-    menu: 'Meny',
     skipToContent: 'Hoppa till innehållet',
     language: 'Språk',
     main: 'Huvudmeny',

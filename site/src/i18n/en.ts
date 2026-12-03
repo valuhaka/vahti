@@ -22,7 +22,6 @@ export const en: Dictionary = {
     about: 'What Vahti is, where its data comes from, and how votes are read from the minutes.',
   },
   nav: {
-    menu: 'Menu',
     skipToContent: 'Skip to content',
     language: 'Language',
     main: 'Main menu',
