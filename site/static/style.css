@@ -897,7 +897,7 @@ main > .about-layout {
 
 .inv-note {
   fill: var(--muted);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .inv-link {

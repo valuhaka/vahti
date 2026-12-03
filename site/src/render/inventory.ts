@@ -104,9 +104,9 @@ function line(x1: number, y1: number, x2: number, y2: number): SafeHtml {
 /** Wide: the chain in two rows, left to right and then back right to left. */
 function structureWide(inv: Inventory, locale: Locale, words: Words): SafeHtml {
   const facts = nodeFacts(inv, locale, words);
-  const W = 128;
+  const W = 132;
   const H = 72;
-  const GAP = 20;
+  const GAP = 15;
   const ROW2 = H + 44;
   const pos = (i: number): [number, number] =>
     i < 5 ? [i * (W + GAP), 0] : [(4 - (i - 5)) * (W + GAP), ROW2];

@@ -131,7 +131,7 @@ export const sv: Dictionary = {
         regions: '{n} nivåer',
         meetings: '{first}–{last}',
         files: '{size}',
-        items: '{n} möjliga omröstningar',
+        items: '{n} kan ha omröstning',
         votes: '{n} med namn',
       },
       amountsHeading: 'Hur mycket det finns av varje',

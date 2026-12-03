@@ -135,7 +135,7 @@ export const fi = {
         regions: '{n} tasoa',
         meetings: '{first}–{last}',
         files: '{size}',
-        items: '{n} mahdollista äänestystä',
+        items: '{n} äänestysehdokasta',
         votes: '{n} nimetyin äänin',
       },
       amountsHeading: 'Paljonko kutakin on',
