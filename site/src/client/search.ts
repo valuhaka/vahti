@@ -118,7 +118,7 @@ if (box && form && resultsBox && status && list && more && stringsEl) {
 
     for (const choice of ['yes', 'no'] as const) {
       const td = cell('num count', s[choice]);
-      const text = numbers.format(Number(m[choice] ?? 0));
+      const text = m[choice] === undefined ? '' : numbers.format(Number(m[choice]));
       if (m.outcome === choice) {
         const strong = document.createElement('strong');
         strong.textContent = text;

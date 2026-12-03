@@ -172,9 +172,9 @@ function headlineSeats(person: Person): PersonSeat[] {
   return main.length > 0 ? main : current.slice(0, 1);
 }
 
-/** Share of `part` in `whole` as a whole percent, or 0 % with no data. */
+/** Share of `part` in `whole` as a whole percent, or empty with no data. */
 function percent(part: number, whole: number, locale: Locale): string {
-  return `${formatNumber(whole === 0 ? 0 : Math.round((100 * part) / whole), locale)} %`;
+  return whole === 0 ? '' : `${formatNumber(Math.round((100 * part) / whole), locale)} %`;
 }
 
 function linkLabel(link: PersonLink, locale: Locale): string {
@@ -212,8 +212,8 @@ function votesSection(ballots: readonly PersonBallot[], locale: Locale, title: s
       b.status === 'needs_review' && html` <span class="muted">(${p.inReview})</span>`
     } <a href="${b.source_url}" rel="external">${t.votes.source}</a></td>
 <td data-label="${p.choice}"><strong>${choiceLabel(b.choice, locale)}</strong></td>
-<td data-label="${p.partyMajority}">${b.party_majority ? choiceLabel(b.party_majority, locale) : '–'}</td>
-<td data-label="${p.outcome}">${b.outcome ? choiceLabel(b.outcome, locale) : '–'}</td>
+<td data-label="${p.partyMajority}">${b.party_majority ? choiceLabel(b.party_majority, locale) : ''}</td>
+<td data-label="${p.outcome}">${b.outcome ? choiceLabel(b.outcome, locale) : ''}</td>
 </tr>
 `,
   );
@@ -265,8 +265,8 @@ function seatsSection(person: Person, locale: Locale): SafeHtml | false {
     return html`<tr${s.ends_on !== null ? html` class="former"` : ''}>
 <td>${s.organisation_slug ? html`<a href="${regionPath(locale, s.organisation_slug)}">${place}</a>` : place}</td>
 <td>${s.organisation_kind === 'government' ? `${body}${title}` : roleLabel(s.role, locale)}</td>
-<td>${constituency(s, locale) ?? html`<span class="muted">–</span>`}</td>
-<td>${s.party ? html`<a href="${partyPath(locale, s.party.slug)}">${partyAbbreviation(s.party, locale)}</a>` : html`<span class="muted">–</span>`}</td>
+<td>${constituency(s, locale) ?? ''}</td>
+<td>${s.party ? html`<a href="${partyPath(locale, s.party.slug)}">${partyAbbreviation(s.party, locale)}</a>` : ''}</td>
 <td${s.source === 'ballots' ? html` title="${p.ballotDates}"` : ''}>${period(s, locale)}</td>
 </tr>
 `;
@@ -304,7 +304,7 @@ function partiesSection(person: Person, locale: Locale): SafeHtml | false {
 </thead>
 <tbody>
 ${person.parties.map(
-  (s) => html`<tr${s.ends_on !== null ? html` class="former"` : ''}><td>${partyLabel(s.party, locale)}</td><td>${groupName(s, locale) ?? html`<span class="muted">–</span>`}</td><td>${period(s, locale)}</td></tr>\n`,
+  (s) => html`<tr${s.ends_on !== null ? html` class="former"` : ''}><td>${partyLabel(s.party, locale)}</td><td>${groupName(s, locale) ?? ''}</td><td>${period(s, locale)}</td></tr>\n`,
 )}</tbody>
 </table>
 </div>
@@ -483,7 +483,7 @@ export function renderPeople(locale: Locale, people: readonly Person[]): string 
     const headline = current ? headlineSeats(person) : [];
     return html`<tr data-search="${searchText}" data-party="${party?.slug ?? ''}" data-areas="${seatAreas.join(' ')}" data-levels="${seatLevels.join(' ')}" data-districts="${seatDistricts.join('|')}" data-current="${current ? '1' : '0'}">
 <td data-sort="${person.sort_key}"><a href="${personPath(locale, person.slug)}">${person.display_name}</a></td>
-<td>${party ? html`<a href="${partyPath(locale, party.slug)}"><abbr title="${partyName(party, locale)}">${partyAbbreviation(party, locale)}</abbr></a>` : html`<span class="muted">–</span>`}</td>
+<td>${party ? html`<a href="${partyPath(locale, party.slug)}"><abbr title="${partyName(party, locale)}">${partyAbbreviation(party, locale)}</abbr></a>` : ''}</td>
 <td>${headline.length > 0 ? headline.map((s, i) => html`${i > 0 && html`<br>`}${seatSummary(s, locale)}`) : html`<span class="muted">${p.former}</span>`}</td>
 <td data-sort="${person.ballot_count}" class="num">${formatNumber(person.ballot_count, locale)}</td>
 </tr>
