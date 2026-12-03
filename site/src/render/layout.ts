@@ -46,6 +46,8 @@ export const OLD_SEGMENT: Record<keyof typeof SEGMENT, string> = {
 import { html, raw, type SafeHtml } from './html.ts';
 import { VERSION } from '../version.ts';
 import { SITE_ORIGIN } from '../origin.ts';
+import { REPORT_SEGMENT, reportFormPath, reportHref, reportSubjectOf } from '../report.ts';
+import { reportFlag } from './report-flag.ts';
 
 /** URL path of a locale's root: Finnish at /, the others under /sv/ and /en/. */
 export function localePath(locale: Locale): string {
@@ -206,6 +208,7 @@ export const RESERVED_SEGMENTS: readonly string[] = [
   ...LOCALES,
   ...Object.values(LEVEL_SEGMENT),
   ...Object.values(OLD_LEVEL_SEGMENT),
+  REPORT_SEGMENT,
 ];
 
 /** One step of the breadcrumb trail; the last one is the current page and is not linked. */
@@ -444,6 +447,7 @@ export function layout({
   const t = getDictionary(locale);
   const summary = description ?? t.site.tagline;
   const self = pathFor(locale);
+  const reportable = reportSubjectOf(self) !== null;
   const data = [...structuredData, ...(breadcrumbs.length > 0 ? [breadcrumbData(locale, breadcrumbs, self)] : [])];
   // Every drop-down can be typed into (src/client/combo-select.ts); last, after the scripts that set them.
   const languages = LOCALES.map((l) => ({ locale: l, path: pathFor(l), available: l === locale || pathFor(l) !== self }));
@@ -495,12 +499,17 @@ ${languageMenu(locale, languages)}
 ${pageNotes(locale, self, languages)}${
     banner && html`<div class="lang-banner data-banner" role="note"><div class="container"><p>${banner}</p></div></div>\n`
   }<main id="main">
-${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
+${
+  // The breadcrumbs, and "Report an error" in the top right corner of every
+  // vote, meeting, person and party page (src/report.ts).
+  (breadcrumbs.length > 0 || reportable) &&
+  html`<div class="crumb-bar">${breadcrumbs.length > 0 && breadcrumbTrail(locale, breadcrumbs)}${reportable && reportFlag(locale, reportHref(locale, self))}</div>`
+}
 ${body}
 </main>
 <footer class="site-footer">
 <div class="container">
-<p>${t.footer.openData} <a href="${aboutPath(locale)}">${t.footer.readMore}</a></p>
+<p>${t.footer.openData} <a href="${aboutPath(locale)}">${t.footer.readMore}</a> <a href="${reportFormPath(locale)}" rel="nofollow">${t.report.footer}</a></p>
 <div class="footer-end">
 <a class="repo-link" href="${REPOSITORY}" rel="external" aria-label="${t.footer.repository}: valuhaka/vahti">valuhaka/vahti ${GITHUB_MARK}</a>
 ${VERSION && html`<span class="site-version" title="${t.footer.version} ${VERSION}">v${VERSION}</span>`}
