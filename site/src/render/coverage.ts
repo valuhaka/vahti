@@ -20,9 +20,10 @@ const AXIS = 24;
 
 function rowLabel(row: CoverageRow, rows: readonly CoverageRow[], locale: Locale): string {
   const t = getDictionary(locale);
-  if (row.body === 'board') return t.about.coverageBoards;
   const boards = rows.some((r) => r.level === row.level && r.body === 'board');
-  return boards && row.level === 'county' ? t.about.coverageCouncils : t.levels[row.level].name;
+  // With boards, name both rows by body: Aluevaltuustot and Aluehallitukset, Kunnanvaltuustot and Kunnanhallitukset.
+  if (!boards) return t.levels[row.level].name;
+  return (t.about.inventory.groups as Record<string, string>)[`${row.level}:${row.body}`] ?? t.levels[row.level].name;
 }
 
 function countText(row: CoverageRow, locale: Locale): string | null {

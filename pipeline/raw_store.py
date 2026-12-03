@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS document (
   sha256 TEXT NOT NULL,
   fetched_at TEXT NOT NULL,
   extracted_at TEXT,
+  bytes INTEGER,                   -- the file's size; NULL = not known yet (doc_sizes.py)
   UNIQUE (meeting_id, source_url, sha256)
 );
 CREATE INDEX IF NOT EXISTS document_queue ON document(extracted_at) WHERE extracted_at IS NULL;
@@ -365,6 +366,7 @@ _ADDED_COLUMNS = (
     ("agenda_item", "text_z", "BLOB"),
     ("party_membership", "group_name_sv", "TEXT"),
     ("party_membership", "group_name_en", "TEXT"),
+    ("document", "bytes", "INTEGER"),
 )
 
 
@@ -483,8 +485,8 @@ class Index:
         now = _now()
         cur = self.db.execute(
             "INSERT INTO document (meeting_id, kind, source_url, title, section_no,"
-            " content_type, filename, r2_key, sha256, fetched_at, extracted_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " content_type, filename, r2_key, sha256, fetched_at, extracted_at, bytes)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(meeting_id, source_url, sha256) DO NOTHING",
             (
                 meeting_id,
@@ -498,6 +500,7 @@ class Index:
                 sha,
                 now,
                 now if structured else None,
+                len(doc.content),
             ),
         )
         self.db.commit()

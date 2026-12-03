@@ -37,6 +37,8 @@ import { AUTHOR_THUMBNAIL, renderAbout, sourceKey } from '../src/render/about.ts
 import { renderLanding } from '../src/render/landing.ts';
 import { loadCountySources } from '../src/sources.ts';
 import { computeCoverage } from '../src/coverage.ts';
+import { listInventory, type InventoryRows } from '../src/db/inventory.ts';
+import { computeInventory } from '../src/inventory.ts';
 import { LEVELS, LEVEL_SEGMENT, levelOf, regionHasOwnPage } from '../src/levels.ts';
 import { interestScores } from '../src/interest.ts';
 import { PartyBook, memberCount, partyPages, personBallots, type PartyBallot } from '../src/parties.ts';
@@ -94,6 +96,8 @@ interface SiteData extends HomeData {
   parties: Party[];
   /** First and last meeting per organisation and body kind, for the About page's timeline. */
   coverage: CoverageSpan[];
+  /** Counts and sizes by level, body and year, for the About page's inventory; null without data. */
+  inventory: InventoryRows | null;
 }
 
 /** VAHTI_REQUIRE_DATA=1 (or true): a build for publishing, which must have data. */
@@ -117,6 +121,7 @@ async function loadData(): Promise<SiteData> {
       people: [],
       parties: [],
       coverage: [],
+      inventory: null,
     };
   }
   try {
@@ -152,7 +157,8 @@ async function loadData(): Promise<SiteData> {
       if (!/^[a-z0-9-]+$/.test(p.slug)) throw new Error(`party slug "${p.slug}" cannot be a URL segment`);
     }
     const coverage = await listCoverage(db);
-    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties, coverage };
+    const inventory = await listInventory(db);
+    return { overview: await getOverview(db), votes, meetings, regions, items, ballots, people, parties, coverage, inventory };
   } finally {
     await db.close();
   }
@@ -283,6 +289,7 @@ export async function build(): Promise<void> {
   const about = {
     counties,
     coverage,
+    inventory: coverage && data.inventory ? computeInventory(data.inventory) : null,
     meetings: data.overview ? meetingCounts : null,
     regions: new Set(regionBySlug.keys()),
     dumps,
