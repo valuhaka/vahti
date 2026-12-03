@@ -46,6 +46,8 @@ HEADING_RE = re.compile(
 SECTION_IN_TITLE = re.compile(r"§\s*(\d+[a-z]?)", re.IGNORECASE)
 _TOC_PAGE = re.compile(r"[\s.]*\d{1,3}\s*$")  # "....... 12" at the end of a TOC line
 PAGE_BREAK = "\n\f\n"
+# Meetings split between commits, so a stopped run keeps most of its work.
+COMMIT_EVERY = 20
 
 
 @dataclass
@@ -326,8 +328,11 @@ def run(db: Connection, *, everything: bool = False) -> SplitStats:
     else:
         meetings = meetings_to_split(db)
     with Progress("split", len(meetings), "meetings") as progress:
-        for meeting_id in meetings:
+        for n, meeting_id in enumerate(meetings, 1):
             split_meeting(db, meeting_id, stats)
+            if n % COMMIT_EVERY == 0:
+                # Keep what is done if the run is stopped (a CI time limit).
+                db.commit()
             progress.step()
     db.commit()
     return stats
