@@ -63,8 +63,16 @@ async function resolveFile(urlPath: string): Promise<string | null> {
 export function serve(port: number = PORT): void {
   createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`);
-    const request = new Request(url, { method: req.method });
-    const response = (await fileResponse(url.pathname)) ?? (await handle(request, { ASSETS: assets }));
+    // A POST (the error report form, src/report.ts) goes to the Worker with its headers and body.
+    const post = req.method === 'POST';
+    const headers = new Headers(Object.entries(req.headers).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : [])));
+    const chunks: Buffer[] = [];
+    if (post) for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = post ? Buffer.concat(chunks) : undefined;
+    const request = new Request(url, { method: req.method, headers, body });
+    // REPORTS_URL and REPORTS_KEY in the environment store reports, as the Worker's secrets do.
+    const env = { ASSETS: assets, REPORTS_URL: process.env.REPORTS_URL, REPORTS_KEY: process.env.REPORTS_KEY };
+    const response = (!post && (await fileResponse(url.pathname))) || (await handle(request, env));
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
   }).listen(port, () => console.log(`[vahti] serving ${DIST} at http://localhost:${port}/`));
