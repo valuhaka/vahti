@@ -247,7 +247,7 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
 function groupedTable(groups: readonly PartyBallot[][], locale: Locale, { members = true } = {}): SafeHtml {
   const t = getDictionary(locale).votes;
   return html`<div class="scroll">
-<table class="sortable grouped compact fit ballot-groups">
+<table class="sortable grouped compact ballot-groups">
 <caption class="sr-only">${t.byParty}</caption>
 <thead><tr><th scope="col" data-type="text">${t.party} / ${t.member.toLowerCase()}</th>${CHOICES.map(
     (c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`,
@@ -303,8 +303,8 @@ function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: str
   const rows = inChoiceOrder(ballots, locale);
   return peek(
     html`<div class="scroll">
-<table class="sortable compact fit ballot-table">
-<caption>${t.ballots} (${formatNumber(ballots.length, locale)})</caption>
+<table class="sortable compact ballot-table">
+<caption>${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</caption>
 <thead><tr>
 <th scope="col" data-type="text">${t.member}</th>
 ${withParty && html`<th scope="col" data-type="text">${t.party}</th>`}
@@ -345,7 +345,6 @@ export function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, 
   if (!groups) return ballotTable(ballots, locale, title);
   return html`<div class="ballots" data-ballots>
 <div class="ballots-head">
-<p class="ballots-caption">${t.ballots} (${formatNumber(ballots.length, locale)})</p>
 <button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="${t.allMembers}" data-grouped="${t.groupByParty}">${t.allMembers}</button>
 </div>
 <div class="ballots-view" data-view="parties">
@@ -354,6 +353,7 @@ ${groupedTable(groups, locale, { members: !compact })}
 <div class="ballots-view" data-view="members">
 ${ballotTable(ballots, locale, title)}
 </div>
+<p class="ballots-count">${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</p>
 </div>`;
 }
 

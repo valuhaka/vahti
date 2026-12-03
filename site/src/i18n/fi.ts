@@ -321,6 +321,7 @@ export const fi = {
     intro: 'Äänestykset poimitaan pöytäkirjoista automaattisesti ja tarkistetaan. Jos tarkistus ei mennyt läpi, äänestys on merkitty tarkistettavaksi.',
     meeting: 'Kokous',
     ballots: 'Nimetyt äänet',
+    ballotsCount: 'Nimettyjä ääniä {n}',
     ballotsMissing: 'Pöytäkirjassa ei ole nimettyjä ääniä.',
     needsReview: 'Tarkistettava',
     needsReviewNote: 'Automaattinen tarkistus ei mennyt läpi; tarkista luvut pöytäkirjasta.',

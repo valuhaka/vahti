@@ -1427,8 +1427,12 @@ table.counts td {
 /* How each party voted, and every named ballot (src/render/vote.ts): table.compact.fit. */
 .ballot-groups,
 .ballot-table {
+  margin-bottom: 0;
+}
+
+.fit.ballot-groups,
+.fit.ballot-table {
   min-width: min(100%, 480px);
-  margin-bottom: 8px;
 }
 
 /*
@@ -1437,15 +1441,20 @@ table.counts td {
  */
 /* As wide as its table, so the button ends where the table does. */
 .ballots {
-  width: fit-content;
   max-width: 100%;
+}
+
+/* The earlier look, kept to switch back to: as wide as the table, with
+   table.fit on the tables inside (src/render/vote.ts). */
+.ballots.fit {
+  width: fit-content;
 }
 
 .ballots-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 4px 16px;
   padding: 8px 0 4px;
 }
@@ -1455,15 +1464,21 @@ table.counts td {
   display: none;
 }
 
+/* The count under the table, on the right; a lone ballot table has it as its caption. */
+.ballots-count,
+.ballot-table caption {
+  margin: 0;
+  padding: 6px 0 0;
+  caption-side: bottom;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: right;
+}
+
 .ballot-groups .party-short {
   display: none;
 }
 
-.ballots-caption {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-}
 
 .ballots-mode {
   min-height: 36px;
@@ -1495,7 +1510,7 @@ table.counts td {
   display: block;
 }
 
-.ballot-groups {
+.fit.ballot-groups {
   min-width: min(100%, 560px);
 }
 

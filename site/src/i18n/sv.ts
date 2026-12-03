@@ -317,6 +317,7 @@ export const sv: Dictionary = {
     intro: 'Omröstningarna plockas automatiskt ur protokollen och kontrolleras. Om kontrollen inte gick igenom är omröstningen märkt för granskning.',
     meeting: 'Sammanträde',
     ballots: 'Namngivna röster',
+    ballotsCount: 'Namngivna röster {n}',
     ballotsMissing: 'Protokollet har inga namngivna röster.',
     needsReview: 'Ska kontrolleras',
     needsReviewNote: 'Den automatiska kontrollen gick inte igenom; kontrollera siffrorna i protokollet.',

@@ -318,6 +318,7 @@ export const en: Dictionary = {
     intro: 'Votes are extracted from the minutes automatically and checked. A vote that failed a check is marked for review.',
     meeting: 'Meeting',
     ballots: 'Named ballots',
+    ballotsCount: 'Named ballots {n}',
     ballotsMissing: 'The minutes list no named ballots.',
     needsReview: 'To check',
     needsReviewNote: 'The automatic check did not pass; check the numbers against the minutes.',
