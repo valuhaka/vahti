@@ -303,3 +303,33 @@ def test_cli_all(store, capsys):
     assert "split: 5 items in 1 meetings" in out
     assert "filter: 3 of 5 items may contain a vote" in out
     assert process_main(["--data-dir", str(data_dir / "missing"), "all"]) == 1
+
+
+def test_mupdf_messages_stay_off_the_terminal(capfd):
+    """MuPDF prints what it repairs ("MuPDF error: format error: ...") to the
+    terminal itself, with no document named; extraction keeps that quiet."""
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "Hello world " * 20)
+    good = doc.tobytes()
+    half = len(good) // 2
+    broken = (good[:half] + b"garbage" + good[half + 7 :]).replace(b"xref", b"xreX")
+    capfd.readouterr()
+    extract_text.pdf_to_pages(broken)
+    assert "MuPDF" not in capfd.readouterr().err
+
+
+def test_progress_lines_into_a_log():
+    """Into a file, a progress line every ``every`` seconds, with a rate and time left."""
+    from io import StringIO
+
+    from pipeline.console import Progress
+
+    now = [0.0]
+    out = StringIO()
+    with Progress("extract", 400, "documents", every=30, stream=out, clock=lambda: now[0]) as p:
+        for _ in range(100):
+            now[0] += 0.5
+            p.step()
+    assert out.getvalue().splitlines() == [
+        "extract: 60 of 400 documents (15%), 2.0 a second, about 2 min 50 s left",
+    ]

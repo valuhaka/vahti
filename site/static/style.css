@@ -2324,9 +2324,11 @@ h2 .count {
 .county-overview h2 { margin-top: 0; }
 .seat-figure.council-seats svg { max-width: 420px; }
 .seat-figure.council-seats .seat { stroke: none; }
-/* The front band (ministers, the board): one bold line around the band, not around each seat. */
-.seat-figure .band-outline { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.seat-legend .swatch.band { border-radius: 2px; box-shadow: 0 0 0 2px var(--text); width: 0.9em; height: 0.9em; margin: 0 2px; }
+/* Ministers in the hall and board members on a council: their own seat, outlined. */
+.seat-figure .seat.board,
+.seat-figure.council-seats .seat.board,
+.seat-figure.hall.linked a:hover .seat.board { stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.seat-legend .swatch.board { box-shadow: 0 0 0 2px var(--text); margin: 0 2px; }
 .board-also { margin: 8px 0 0; }
 .seat-figure.council-seats a:hover .seat,
 .seat-figure.council-seats a:focus .seat { stroke: var(--text); stroke-width: 2; }

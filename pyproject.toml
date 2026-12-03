@@ -3,6 +3,8 @@ name = "vahti-pipeline"
 version = "0.2.0"
 description = "Vahti: collect municipal and wellbeing-county meeting documents"
 requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE.md"]
 dependencies = [
   "httpx>=0.27",
   "selectolax>=0.3.27",
@@ -11,6 +13,13 @@ dependencies = [
   "jsonschema>=4.26.0",
   "psycopg[binary]>=3.2",
 ]
+
+# The site's address. The one place it is written: the pages' canonical,
+# Open Graph and sitemap URLs, the Worker's custom domain and its http ->
+# https redirect all come from here (site/src/origin.ts). To move the site,
+# change this line and follow docs/deploy.md, "Moving to another domain".
+[tool.vahti]
+site = "https://havain.org"
 
 [dependency-groups]
 dev = [
@@ -28,7 +37,7 @@ vahti-people = "pipeline.people_cli:main"
 vahti-gym = "pipeline.gym_cli:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

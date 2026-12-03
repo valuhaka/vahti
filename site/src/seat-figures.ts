@@ -83,8 +83,8 @@ export interface FigureSeat {
   /** Eduskunta's seat number (0 is the Speaker's chair); null in a council. */
   seat: number | null;
   /**
-   * In the figure's front band: a minister in Eduskunta, a member of the
-   * board (aluehallitus, kunnanhallitus) on a council.
+   * Outlined in the figure: a minister in Eduskunta, a member of the board
+   * (aluehallitus, kunnanhallitus) on a council.
    */
   board?: boolean;
 }
@@ -272,19 +272,8 @@ export interface PlacedSeat {
   y: number;
 }
 
-/** The front band of a figure, drawn over its seats: their positions left to right, and the band's outline. */
-export interface PlacedBand {
-  seats: { x: number; y: number }[];
-  /** SVG path of the band's outer border. */
-  path: string;
-}
-
-/**
- * Seat positions in a box of `width`; seat 0 is the Speaker's chair. With
- * `ministers`, a band of that many seats between the Speaker and the front
- * row, where the figure moves the ministers (MINISTER_ROWS).
- */
-export function hallLayout(width: number, ministers = 0): { seats: PlacedSeat[]; height: number; r: number; band: PlacedBand | null } {
+/** Seat positions in a box of `width`; seat 0 is the Speaker's chair. */
+export function hallLayout(width: number): { seats: PlacedSeat[]; height: number; r: number } {
   // In hall units first, with the centre at the origin and y pointing up.
   const raw: { seat: number; x: number; y: number }[] = [];
   HALL_ROWS.forEach((start, i) => {
@@ -313,28 +302,8 @@ export function hallLayout(width: number, ministers = 0): { seats: PlacedSeat[];
   const scale = (width - 2 * pad) / Math.max(maxX - minX, 2 * Math.max(maxX, -minX));
   const cx = width / 2;
   const seats = raw.map((s) => ({ seat: s.seat, x: cx + s.x * scale, y: pad + (maxY - s.y) * scale }));
-  const toBox = (x: number, y: number) => ({ x: cx + x * scale, y: pad + (maxY - y) * scale });
-  let band: PlacedBand | null = null;
-  if (ministers > 0) {
-    // One row for a handful, else two, splitting the seats by the rows' lengths.
-    const radii = ministers <= 8 ? [(MINISTER_ROWS[0] + MINISTER_ROWS[1]) / 2] : [...MINISTER_ROWS];
-    const counts = share(ministers, radii);
-    const span = Math.max(...counts.map((n, i) => (n * SEAT_STEP * 1.05) / radii[i]!));
-    const placed = arcRows(counts, radii, span);
-    const rim = rUnits + 0.08;
-    band = {
-      seats: placed.map((p) => toBox(p.x, p.y)),
-      path: sectorPath(radii[0]! - rim, radii.at(-1)! + rim, span + (2.4 * rim) / radii[0]!, toBox, scale),
-    };
-  }
-  return { seats, height: (maxY - minY) * scale + 2 * pad, r: rUnits * scale, band };
+  return { seats, height: (maxY - minY) * scale + 2 * pad, r: rUnits * scale };
 }
-
-/**
- * The radii of the ministers' two rows, between the Speaker's chair (at
- * 0.55 FRONT_RADIUS) and the front row.
- */
-const MINISTER_ROWS = [3.72, 4.3] as const;
 
 /** A seat on an arc, in layout units: angle from straight ahead, positive to the left. */
 interface ArcSeat {
@@ -377,32 +346,6 @@ function share(n: number, weights: readonly number[]): number[] {
   return parts;
 }
 
-/**
- * The outline of an annular sector around the centre, from radius `inner`
- * to `outer` over `span` radians centred straight ahead, as an SVG path;
- * `toBox` maps layout units (y up) to the figure's, `scale` is its zoom.
- */
-function sectorPath(
-  inner: number,
-  outer: number,
-  span: number,
-  toBox: (x: number, y: number) => { x: number; y: number },
-  scale: number,
-  drop = 0,
-): string {
-  const at = (r: number, a: number, down = 0) => {
-    const p = toBox(-r * Math.sin(a), r * Math.cos(a) - down);
-    return `${round(p.x)} ${round(p.y)}`;
-  };
-  const large = span > Math.PI ? 1 : 0;
-  const [ro, ri] = [round(outer * scale), round(inner * scale)];
-  // With `drop`, both ends run on straight down that far, past the seats at the ends of a half circle.
-  const foot = (r: number, a: number) => (drop > 0 ? `${at(r, a, drop)}L` : '');
-  return `M${foot(outer, span / 2)}${at(outer, span / 2)}A${ro} ${ro} 0 ${large} 1 ${at(outer, -span / 2)}${drop > 0 ? `L${at(outer, -span / 2, drop)}` : ''}L${foot(inner, -span / 2)}${at(inner, -span / 2)}A${ri} ${ri} 0 ${large} 0 ${at(inner, span / 2)}${drop > 0 ? `L${at(inner, span / 2, drop)}` : ''}Z`;
-}
-
-const round = (n: number) => Math.round(n * 10) / 10;
-
 /** Seats along a council's rows, in row spacings; councils are drawn as half circles. */
 const COUNCIL_STEP = 1.1;
 
@@ -414,51 +357,20 @@ function councilRadii(rows: number): number[] {
 
 /**
  * A council as a half circle of `n` seats in rows, Wikipedia's parliament
- * charts' way, with its `board` members in a band of the front rows. Each
- * part is ordered left to right, so with seats handed out party by party
- * each party's board members sit at the front of its wedge. Returns the
- * seat positions, band first, in a box `scale` units per row spacing.
+ * charts' way: the fewest rows that hold everyone, each row as full as the
+ * others. Ordered left to right, so seats handed out party by party give
+ * each party a wedge. In a box `scale` units per row spacing.
  */
-export function councilLayout(
-  n: number,
-  board: number,
-  scale = 20,
-): { seats: { x: number; y: number }[]; width: number; height: number; r: number; band: string | null } {
+export function councilLayout(n: number, scale = 20): { seats: { x: number; y: number }[]; width: number; height: number; r: number } {
   const capacity = (r: number) => Math.max(1, Math.floor((Math.PI * r) / COUNCIL_STEP));
-  const rest = n - board;
-  // The fewest rows that seat everyone with the band and the rows behind it
-  // about as full as each other; a band takes whole rows.
-  let best = { score: Infinity, rows: 1, k: 0 };
-  for (let rows = 1; rows <= 40; rows++) {
-    const caps = councilRadii(rows).map(capacity);
-    for (let k = board > 0 ? 1 : 0; k <= (rest > 0 ? rows - 1 : rows); k++) {
-      const inBand = caps.slice(0, k).reduce((a, b) => a + b, 0);
-      const behind = caps.slice(k).reduce((a, b) => a + b, 0);
-      if (inBand < board || behind < rest) continue;
-      const full = [board > 0 ? board / inBand : null, rest > 0 ? rest / behind : null].filter((u) => u !== null);
-      const score = 1 - Math.min(...full) + 0.5 * (Math.max(...full) - Math.min(...full));
-      if (score < best.score - 1e-9) best = { score, rows, k };
-    }
-    // More rows only spread the seats thinner once everyone fits well.
-    if (best.score < 0.35) break;
-  }
-  const k = best.k;
-  // A little more room between the band and the rows behind it, for its outline.
-  const gap = k > 0 ? 0.4 : 0;
-  const radii = councilRadii(best.rows).map((r, i) => (i < k ? r : r + gap));
-  const caps = radii.map(capacity);
-  const bandRows = share(board, caps.slice(0, k));
-  const restRows = share(rest, caps.slice(k));
-  const span = Math.PI;
+  let rows = 1;
+  while (councilRadii(rows).map(capacity).reduce((a, b) => a + b, 0) < n) rows += 1;
+  const radii = councilRadii(rows);
   const outer = radii.at(-1)! + 0.5;
   const toBox = (x: number, y: number) => ({ x: (x + outer) * scale, y: (outer - y) * scale });
-  const front = arcRows(bandRows, radii.slice(0, k), span);
-  const back = arcRows(restRows, radii.slice(k), span);
-  const seats = [...front, ...back].map((p) => toBox(p.x, p.y));
-  const r = 0.34;
-  const drop = r + 0.15;
-  const band = board > 0 ? sectorPath(radii[0]! - 0.5, radii[k - 1]! + 0.5 + gap / 2, span, toBox, scale, drop) : null;
-  return { seats, width: 2 * outer * scale, height: (outer + drop) * scale + 2, r: r * scale, band };
+  const seats = arcRows(share(n, radii.map(capacity)), radii, Math.PI).map((p) => toBox(p.x, p.y));
+  const r = 0.36;
+  return { seats, width: 2 * outer * scale, height: (outer + r) * scale + 2, r: r * scale };
 }
 
 /** A council's block: `n` squares in rows of `columns`, in figure units. */

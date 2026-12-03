@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { renderAbout, sourceKey } from '../src/render/about.ts';
 import { renderLanding } from '../src/render/landing.ts';
-import { RESERVED_SEGMENTS } from '../src/render/layout.ts';
+import { RESERVED_SEGMENTS, SITE_ORIGIN } from '../src/render/layout.ts';
+import { SITE_HOST, parseSite } from '../src/origin.ts';
 import { loadCountySources, parseCountySources } from '../src/sources.ts';
 import { VERSION, parseVersion } from '../src/version.ts';
 
@@ -146,5 +147,34 @@ describe('version', () => {
     const text = '[tool.x]\nversion = "9"\n\n[project]\nname = "a"\nversion = "1.2.3"\n\n[tool.y]\nversion = "8"\n';
     assert.equal(parseVersion(text), '1.2.3');
     assert.throws(() => parseVersion('[tool.x]\nversion = "9"\n'));
+  });
+});
+
+describe('site address', () => {
+  it('is read from [tool.vahti] site in pyproject.toml', () => {
+    const pyproject = readFileSync(new URL('../../pyproject.toml', import.meta.url), 'utf8');
+    assert.equal(SITE_ORIGIN, parseSite(pyproject));
+    assert.equal(SITE_HOST, new URL(SITE_ORIGIN).host);
+  });
+
+  it('must be a bare https origin', () => {
+    assert.equal(parseSite('[project]\nversion = "1"\n\n[tool.vahti]\nsite = "https://vahti.fi"\n'), 'https://vahti.fi');
+    assert.throws(() => parseSite('[project]\nsite = "https://vahti.fi"\n'));
+    assert.throws(() => parseSite('[tool.vahti]\nsite = "https://vahti.fi/"\n'));
+    assert.throws(() => parseSite('[tool.vahti]\nsite = "http://vahti.fi"\n'));
+    assert.throws(() => parseSite('[tool.vahti]\nsite = "https://vahti.fi/fi"\n'));
+  });
+
+  it('is not written anywhere else in the site', () => {
+    const host = SITE_HOST.replace(/\./g, '\\.');
+    for (const dir of ['src', 'scripts']) {
+      for (const file of readdirSync(new URL(`../${dir}/`, import.meta.url), { recursive: true, encoding: 'utf8' })) {
+        if (!/\.(ts|cjs|js)$/.test(file)) continue;
+        const text = readFileSync(new URL(`../${dir}/${file}`, import.meta.url), 'utf8');
+        assert.doesNotMatch(text, new RegExp(`https?://${host}`), `${dir}/${file}`);
+      }
+    }
+    const wrangler = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+    assert.doesNotMatch(wrangler, /"routes"\s*:/, 'the custom domain comes from scripts/site.ts --domain');
   });
 });

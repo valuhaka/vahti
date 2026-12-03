@@ -34,6 +34,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
+import { SITE_HOST } from './origin.ts';
 import type {
   AgendaItem,
   MeetingSummary,
@@ -86,6 +87,9 @@ export interface DumpFile {
 export interface Manifest {
   generated_at: string;
   description: string;
+  /** SPDX id of the license the files are published under. */
+  license: string;
+  license_url: string;
   files: DumpFile[];
 }
 
@@ -384,7 +388,9 @@ export async function writeDumps(
   const manifest: Manifest = {
     generated_at: now.toISOString(),
     description:
-      'Vahti open data: votes, named ballots, meetings, agenda items and representatives as published on havain.org. Regenerated on every publish. Files over 25 MiB are split into parts (the part field).',
+      'Vahti open data: votes, named ballots, meetings, agenda items and representatives as published on havain.org. Regenerated on every publish. Files over 25 MiB are split into parts (the part field). Credit "Vahti (havain.org)" and, for Parliament\'s votes, Eduskunta.',
+    license: 'CC-BY-4.0',
+    license_url: 'https://creativecommons.org/licenses/by/4.0/',
     files,
   };
   await writeFile(join(dir, 'index.json'), JSON.stringify(manifest, null, 2) + '\n');

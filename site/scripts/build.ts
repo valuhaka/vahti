@@ -416,8 +416,8 @@ export async function build(): Promise<void> {
   const redirects = redirectRules();
   await write('_redirects', `${redirects.join('\n')}\n`);
 
-  // HSTS: once a browser has had a page over https, it asks for https://havain.org
-  // itself and never tries plain http again. Browsers ignore it on http, so the
+  // HSTS: once a browser has had a page over https, it asks for https on the site's
+  // domain itself and never tries plain http again. Browsers ignore it on http, so the
   // first visit's http -> https redirect is Cloudflare's "Always Use HTTPS"
   // (docs/deploy.md). The Worker sends the same header on its pages.
   await write('_headers', `/*\n  Strict-Transport-Security: ${HSTS}\n`);
