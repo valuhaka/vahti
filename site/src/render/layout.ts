@@ -238,6 +238,8 @@ interface LayoutProps {
   noindex?: boolean;
   /** schema.org objects describing the page, written as JSON-LD; breadcrumbs add their own. */
   structuredData?: readonly Record<string, unknown>[];
+  /** One line under the header, e.g. what data a level page has (src/render/home.ts coverageBanner). */
+  banner?: string | null;
 }
 
 /** An absolute address on the site. */
@@ -437,6 +439,7 @@ export function layout({
   description,
   noindex = false,
   structuredData = [],
+  banner = null,
 }: LayoutProps): string {
   const t = getDictionary(locale);
   const summary = description ?? t.site.tagline;
@@ -489,7 +492,9 @@ ${languageMenu(locale, languages)}
 </div>
 </div>
 </header>
-${pageNotes(locale, self, languages)}<main id="main">
+${pageNotes(locale, self, languages)}${
+    banner && html`<div class="lang-banner data-banner" role="note"><div class="container"><p>${banner}</p></div></div>\n`
+  }<main id="main">
 ${breadcrumbs.length > 0 && html`<div class="crumb-bar">${breadcrumbTrail(locale, breadcrumbs)}</div>`}
 ${body}
 </main>

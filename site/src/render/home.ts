@@ -7,6 +7,7 @@ import { layout, levelPath, meetingPath, regionPath } from './layout.ts';
 import { voteRows as voteRows_, voteTable } from './vote.ts';
 import { peek } from './card-table.ts';
 import type { Interest } from '../interest.ts';
+import { levelCoverage, type Coverage } from '../coverage.ts';
 import type { CountyMapFile, FigureSeat, MunicipalityMapFile } from '../seat-figures.ts';
 import {
   boardAlso,
@@ -45,6 +46,59 @@ export interface HomeData {
   municipalities?: { map: MunicipalityMapFile; councils: ReadonlyMap<string, readonly FigureSeat[]>; outsiders?: ReadonlyMap<string, readonly FigureSeat[]> };
   /** Eduskunta's seats in seat-number order, for the hall figure on its page. */
   parliament?: readonly FigureSeat[] | null;
+  /** Which years and regions have data (src/coverage.ts), for the banner on each level page. */
+  dataCoverage?: Coverage | null;
+}
+
+/**
+ * The Finnish municipalities a sentence can name, in the inessive ("in
+ * Helsinki"), in the order the banner lists them. A municipality not here
+ * makes the banner give a count instead.
+ */
+const MUNICIPALITY_IN_FI: Record<string, string> = {
+  helsinki: 'Helsingissä',
+  tampere: 'Tampereella',
+  espoo: 'Espoossa',
+};
+
+/** Name at most this many municipalities in the banner; past it, a count. */
+const MAX_NAMED_PLACES = 3;
+
+/** "A, B ja C" in the locale. */
+function listOf(names: readonly string[], and: string): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}`;
+}
+
+/** Where the municipal data is from: "Helsingissä, Tampereella ja Espoossa", or "in 12 municipalities". */
+function placesPhrase(slugs: readonly string[], regions: readonly Region[], locale: Locale): string {
+  const t = getDictionary(locale).levels.coverage;
+  const order = Object.keys(MUNICIPALITY_IN_FI);
+  const known = slugs.every((s) => s in MUNICIPALITY_IN_FI);
+  if (slugs.length > MAX_NAMED_PLACES || (locale === 'fi' && !known)) return t.count.replace('{n}', formatNumber(slugs.length, locale));
+  const sorted = [...slugs].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  const names = sorted.map((s) => {
+    if (locale === 'fi') return MUNICIPALITY_IN_FI[s]!;
+    const region = regions.find((r) => r.slug === s);
+    return region ? localisedName(region, locale) : s;
+  });
+  return t.places.replace('{places}', listOf(names, t.and));
+}
+
+/**
+ * The one line at the top of a level's page saying what data it has: the
+ * year it starts and, where only some regions are collected, which. Worked
+ * out from the database at build time; null without data.
+ */
+export function coverageBanner(data: HomeData, level: Level, locale: Locale): string | null {
+  const c = levelCoverage(data.dataCoverage, level);
+  if (!c) return null;
+  const t = getDictionary(locale).levels.coverage;
+  const year = String(c.since);
+  if (!c.partial) return t.since.replace('{year}', year);
+  if (level === 'municipality') {
+    return t.somePlaces.replace('{places}', placesPhrase(c.organisations, data.regions, locale)).replace('{year}', year);
+  }
+  return t.someCounties.replace('{year}', year);
 }
 
 function statusLabel(status: string | null, locale: Locale): string {
@@ -250,6 +304,7 @@ ${municipalityFigure(map, councils, locale, { pages })}
     body,
     description: t.seo.level.replace('{name}', title),
     scripts: regions.length > 0 ? ['region-select', 'county-map'] : [],
+    banner: coverageBanner(data, 'municipality', locale),
     section: 'municipality',
     pathFor: (l) => levelPath(l, 'municipality'),
   });
@@ -322,6 +377,7 @@ ${countyFigure(map, councils, locale, { pages })}
     body,
     description: t.seo.level.replace('{name}', title),
     scripts: regions.length > 0 ? ['county-map'] : [],
+    banner: coverageBanner(data, 'county', locale),
     section: 'county',
     pathFor: (l) => levelPath(l, 'county'),
   });
@@ -423,6 +479,7 @@ ${peek(meetings, locale, { title: `${title}: ${t.meetings.heading}` })}
     scripts,
     description: (scope.kind === 'region' ? t.seo.region : t.seo.level).replace('{name}', title),
     section: level ?? undefined,
+    banner: scope.kind === 'level' ? coverageBanner(data, scope.level, locale) : null,
     pathFor: scope.kind === 'region' ? (l) => regionPath(l, scope.region.slug) : (l) => levelPath(l, scope.level),
   });
 }

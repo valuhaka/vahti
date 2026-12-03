@@ -44,6 +44,8 @@ export interface CoverageRow {
   covered: number;
   /** Empty when nothing of the level is collected yet. */
   segments: CoverageSegment[];
+  /** The organisations (region slugs) with any data in the row, sorted. */
+  organisations: string[];
 }
 
 export interface Coverage {
@@ -82,7 +84,7 @@ function rowOf(level: Level, body: CoverageRow['body'], spans: readonly Coverage
   }
   const known = options.expected?.[level];
   const expected = known !== undefined || orgs.size > 0 ? Math.max(known ?? 0, orgs.size) : null;
-  if (orgs.size === 0) return { level, body, expected, covered: 0, segments: [] };
+  if (orgs.size === 0) return { level, body, expected, covered: 0, segments: [], organisations: [] };
 
   // A region still collected counts as covered up to the row's latest meeting:
   // councils meet every month or two, so its own last meeting is only "lately".
@@ -104,7 +106,7 @@ function rowOf(level: Level, body: CoverageRow['body'], spans: readonly Coverage
     else segments.push({ from, to, regions, full });
   }
   const covered = spansOf.filter((o) => o.end === rowEnd).length;
-  return { level, body, expected, covered, segments };
+  return { level, body, expected, covered, segments, organisations: [...orgs.keys()].sort() };
 }
 
 /** The timeline's rows: each level in order, the counties' boards under the counties. */
@@ -123,4 +125,27 @@ export function computeCoverage(spans: readonly CoverageSpan[], options: Coverag
   const end = `${Number(options.asOf.slice(0, 4)) + 1}-01-01`;
   const elections = ELECTIONS.filter((e) => e.date >= start && e.date < end);
   return { asOf: options.asOf, start, end, rows, elections };
+}
+
+/**
+ * What a level's page says about its data in one line (the banner at its
+ * top): the year its data starts, and whether only some of its regions have
+ * any. Null when the level has no data yet.
+ */
+export interface LevelCoverage {
+  /** The first year with data, e.g. 2019. */
+  since: number;
+  /** True when some of the level's regions have no data. */
+  partial: boolean;
+  /** The regions with data (organisation slugs). */
+  organisations: string[];
+}
+
+export function levelCoverage(coverage: Coverage | null | undefined, level: Level): LevelCoverage | null {
+  const row = coverage?.rows.find((r) => r.level === level && r.body === 'main');
+  const first = row?.segments[0];
+  if (!row || !first) return null;
+  // Municipalities have no expected count: only the councils collected so far have data.
+  const partial = level === 'municipality' || (row.expected !== null && row.covered < row.expected);
+  return { since: Number(first.from.slice(0, 4)), partial, organisations: row.organisations };
 }
