@@ -1243,6 +1243,17 @@ thead th {
   white-space: nowrap;
 }
 
+/* Every table a little tighter on a phone. */
+@media (max-width: 720px) {
+  table {
+    --cell-gap: 10px;
+  }
+
+  thead th {
+    font-size: 14px;
+  }
+}
+
 th button {
   margin: 0;
   padding: 0;
@@ -1945,14 +1956,8 @@ details.more section {
     padding: 6px 0;
   }
 
-  /* Every table a little tighter on a phone. */
-  table {
-    --cell-gap: 10px;
-  }
-
   thead th {
     white-space: normal;
-    font-size: 14px;
   }
 
   td[data-sort] {

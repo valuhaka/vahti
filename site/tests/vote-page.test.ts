@@ -136,9 +136,9 @@ describe('vote pages', () => {
     const writer = new ShardWriter();
     writer.addVote(data());
     const env = { ASSETS: assets(Object.fromEntries(writer.files())) };
-    const res = await handle(new Request(`https://havain.org/en/aanestykset/${UUID}/`), env);
+    const res = await handle(new Request(`https://havain.org/aanestykset/${UUID}/`), env);
     assert.equal(res.status, 200);
-    assert.match(await res.text(), /lang="en"/);
+    assert.match(await res.text(), /lang="fi"/);
     for (const path of [`/aanestykset/${UUID}`, `/aanestykset/${UUID}/sote-laki`]) {
       const moved = await handle(new Request(`https://havain.org${path}`), env);
       assert.equal(moved.status, 301, path);
