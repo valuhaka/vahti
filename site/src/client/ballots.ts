@@ -1,21 +1,24 @@
 /**
  * A vote's named ballots (src/render/vote.ts): a party's row opens and closes
- * its members' rows, and the button above the table swaps between the
- * parties and every member in one list. Without JavaScript both show, with
- * the parties open.
+ * its members' rows, and the switch in the first column's header swaps
+ * between the parties and every member in one list. Without JavaScript both
+ * show, with the parties open.
  */
 
 for (const box of document.querySelectorAll<HTMLElement>('[data-ballots]')) {
-  const mode = box.querySelector<HTMLButtonElement>('.ballots-mode');
-  if (mode) {
-    mode.hidden = false;
-    mode.addEventListener('click', () => {
-      const all = mode.getAttribute('aria-pressed') !== 'true';
-      mode.setAttribute('aria-pressed', String(all));
-      mode.textContent = (all ? mode.dataset.grouped : mode.dataset.all) ?? '';
-      box.classList.toggle('show-members', all);
-    });
-  }
+  for (const s of box.querySelectorAll<HTMLElement>('.view-switch')) s.hidden = false;
+  for (const s of box.querySelectorAll<HTMLElement>('.view-plain')) s.hidden = true;
+  box.addEventListener('click', (e) => {
+    const to = (e.target as Element).closest<HTMLButtonElement>('[data-view-to]');
+    if (!to) return;
+    const members = to.dataset.viewTo === 'members';
+    box.classList.toggle('show-members', members);
+    for (const b of box.querySelectorAll<HTMLButtonElement>('[data-view-to]')) {
+      b.setAttribute('aria-pressed', String((b.dataset.viewTo === 'members') === members));
+    }
+    // Keep the switch under the pointer or keyboard: focus the same part in the other table.
+    box.querySelector<HTMLButtonElement>(`.ballots-view[data-view="${members ? 'members' : 'parties'}"] [data-view-to="${to.dataset.viewTo}"]`)?.focus();
+  });
 
   const table = box.querySelector<HTMLTableElement>('table.grouped');
   if (!table) continue;

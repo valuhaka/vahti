@@ -20,6 +20,7 @@ import { councilName, foldName, personParty, renderPeople, renderPerson } from '
 
 const vote: VoteSummary = {
   id: 1,
+  uuid: null,
   meeting_id: 7,
   agenda_item_id: 1,
   held_on: '2025-11-03',
@@ -238,7 +239,7 @@ describe('meetings', () => {
     assert.match(item, /JAA 45, EI 30, tyhjiä 2\./);
     // Named ballots: a sortable table, open, with member and party links.
     assert.doesNotMatch(item, /<summary>Nimetyt äänet/);
-    assert.match(item, /<table class="sortable ballot-table">\n<caption>Nimetyt äänet \(4\)<\/caption>/);
+    assert.match(item, /<table class="sortable compact ballot-table">\n<caption>Nimettyjä ääniä 4<\/caption>/);
     assert.match(item, /<td><a href="\/edustajat\/matti-virtanen\/">Virtanen Matti<\/a><\/td>\n<td><a href="\/puolueet\/kok\/"><abbr title="Kansallinen Kokoomus">KOK<\/abbr><\/a><\/td>/);
     assert.match(item, /<td>Korhonen &lt;Liisa&gt;<\/td>\n<td><\/td>/);
     // Kokoomus split 1–1, so no majority and no dissent; an unknown party is shown as printed.
@@ -247,11 +248,11 @@ describe('meetings', () => {
     // Built in choice order: yes before no.
     assert.ok(item.indexOf('Virtanen Matti</a>') < item.indexOf('Nieminen Pekka'));
     // How each party voted, in the same block: parties largest first, each
-    // followed by its members, the ballots with no party last; a button
-    // swaps in the list above.
+    // followed by its members, the ballots with no party last; a switch in
+    // the header swaps in the list.
     assert.match(item, /<div class="ballots" data-ballots>/);
-    assert.match(item, /<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="Näytä kaikki edustajat" data-grouped="Näytä puolueittain">Näytä kaikki edustajat<\/button>/);
-    assert.match(item, /<table class="sortable grouped ballot-groups">/);
+    assert.match(item, /<span class="view-switch" role="group" aria-label="Näkymä" hidden><button type="button" data-view-to="parties" aria-pressed="true" title="Näytä puolueittain"><svg[^>]*>.*?<\/svg>Puolue<\/button><button type="button" data-view-to="members" aria-pressed="false" title="Näytä kaikki edustajat"><svg[^>]*>.*?<\/svg>Edustaja<\/button><\/span>/);
+    assert.match(item, /<table class="sortable grouped compact ballot-groups">/);
     assert.match(item, /<a href="\/puolueet\/kok\/"><span class="party-full">Kansallinen Kokoomus<\/span><abbr class="party-short" title="Kansallinen Kokoomus">KOK<\/abbr><\/a> <span class="group-size">\(2\)<\/span><\/th>\n<td class="num" data-sort="1">1<\/td><td class="num" data-sort="1">1<\/td>/);
     const grouped = item.slice(item.indexOf('ballot-groups'), item.indexOf('data-view="members"'));
     const order = ['Kansallinen Kokoomus', 'Virtanen Matti', 'Nieminen Pekka', '>sd <span class="group-size">', 'Salo Aino', 'Ei puoluetta', 'Korhonen &lt;Liisa&gt;'];
@@ -276,7 +277,7 @@ describe('meetings', () => {
     assert.doesNotMatch(grouped, /group-member|group-toggle|Virtanen Matti/);
     // Every member is still in the list, once.
     assert.equal(page.split('Virtanen Matti</a>').length - 1, 1);
-    assert.match(page, /<table class="sortable ballot-table">/);
+    assert.match(page, /<table class="sortable compact ballot-table">/);
   });
 
   it('shows why a vote needs review, and says when there are no named ballots', () => {

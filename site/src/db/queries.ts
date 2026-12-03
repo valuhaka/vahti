@@ -314,8 +314,11 @@ export async function listVotes(db: SqlClient): Promise<VoteSummary[]> {
   }
   // `problems` arrived after the first vote tables; older files lack it.
   const problems = (await db.hasColumn('vote', 'problems')) ? 'v.problems' : 'NULL';
+  // `uuid` arrived with the votes' own pages; without it votes link to their meeting.
+  const uuid = (await db.hasColumn('vote', 'uuid')) ? 'v.uuid' : 'NULL';
   const rows = await db.all<VoteRow>(
     `SELECT v.id,
+            ${uuid} AS uuid,
             m.id AS meeting_id,
             ai.id AS agenda_item_id,
             m.held_on,

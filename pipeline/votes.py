@@ -14,12 +14,58 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import uuid
 from dataclasses import dataclass, field
 
 from . import rosters
 from .db import Connection
 
 CHOICES = ("yes", "no", "blank", "absent")
+
+# uuid5 namespace for vote ids. Never change it: the ids are the votes' public
+# addresses (havain.org/aanestykset/<uuid>/), so they must outlive any change
+# to the site, the database or how a vote is extracted.
+NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/valuhaka/vahti/vote")
+
+
+def vote_identity(
+    external_id: str | None, meeting_url: str, section_no: str | None, seq: int
+) -> str:
+    """What a vote's uuid is made from: the source's own id when it has one
+    (``eduskunta:55560``), else the meeting's address, the § and the vote's
+    number within it, which stay the same when a vote is extracted again."""
+    if external_id:
+        return external_id
+    return f"{meeting_url}#§{section_no or ''}/{seq}"
+
+
+def vote_uuid(identity: str) -> str:
+    return str(uuid.uuid5(NAMESPACE, identity))
+
+
+def _uuid_for(db: Connection, agenda_item_id: int, vote: Vote) -> str:
+    row = db.execute(
+        "SELECT m.source_url, ai.section_no FROM agenda_item ai"
+        " JOIN meeting m ON m.id = ai.meeting_id WHERE ai.id = ?",
+        (agenda_item_id,),
+    ).fetchone()
+    return vote_uuid(vote_identity(vote.external_id, row[0], row[1], vote.seq))
+
+
+def fill_uuids(db: Connection) -> int:
+    """Give every vote stored before votes had a uuid its uuid. Does not commit."""
+    rows = db.execute(
+        "SELECT v.id, v.external_id, m.source_url, ai.section_no, v.seq FROM vote v"
+        " JOIN agenda_item ai ON ai.id = v.agenda_item_id"
+        " JOIN meeting m ON m.id = ai.meeting_id WHERE v.uuid IS NULL"
+    ).fetchall()
+    for vid, external_id, url, section_no, seq in rows:
+        db.execute(
+            "UPDATE vote SET uuid = ? WHERE id = ?",
+            (vote_uuid(vote_identity(external_id, url, section_no, seq)), vid),
+        )
+    return len(rows)
+
 
 # Finnish and Swedish spellings in minutes and in the Eduskunta API.
 _CHOICE_WORDS = {
@@ -167,8 +213,8 @@ def save_vote(
     vote_id = db.execute(
         "INSERT INTO vote (agenda_item_id, seq, question, yes_means, no_means, stated_yes,"
         " stated_no, stated_blank, stated_absent, stated_total, status, problems, extracted_by,"
-        " source_url, source_page, source_quote, external_id, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        " source_url, source_page, source_quote, external_id, created_at, updated_at, uuid)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(agenda_item_id, seq) DO UPDATE SET question=excluded.question,"
         " yes_means=excluded.yes_means, no_means=excluded.no_means,"
         " stated_yes=excluded.stated_yes, stated_no=excluded.stated_no,"
@@ -176,7 +222,9 @@ def save_vote(
         " stated_total=excluded.stated_total, status=excluded.status, problems=excluded.problems,"
         " extracted_by=excluded.extracted_by, source_url=excluded.source_url,"
         " source_page=excluded.source_page, source_quote=excluded.source_quote,"
-        " external_id=excluded.external_id, updated_at=excluded.updated_at"
+        " external_id=excluded.external_id, updated_at=excluded.updated_at,"
+        # A vote keeps the uuid it was first given: it is its public address.
+        " uuid=COALESCE(vote.uuid, excluded.uuid)"
         " RETURNING id",
         (
             agenda_item_id,
@@ -198,6 +246,7 @@ def save_vote(
             vote.external_id,
             now,
             now,
+            _uuid_for(db, agenda_item_id, vote),
         ),
     ).fetchone()[0]
     seen: set[str] = set()

@@ -48,6 +48,8 @@ function sortTable(table: HTMLTableElement, column: number, numeric: boolean, di
 function enhance(table: HTMLTableElement): void {
   const headers = Array.from(table.tHead?.rows[0]?.cells ?? []);
   headers.forEach((th, column) => {
+    // A header holding controls of its own (a view switch) is not a sort button.
+    if (th.hasAttribute('data-nosort')) return;
     const button = document.createElement('button');
     button.type = 'button';
     const help = th.querySelector('.th-help');

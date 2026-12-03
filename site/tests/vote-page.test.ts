@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { MeetingSummary, Party, VoteSummary } from '../src/db/index.ts';
+import { withTerms } from '../src/glossary.ts';
+import { VOTE_SHARDS, ShardWriter, routeOf, shardFileOf, voteShard } from '../src/pages.ts';
+import { PartyBook } from '../src/parties.ts';
+import { votePath } from '../src/render/layout.ts';
+import { renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
+import { handle, type Env } from '../src/worker.ts';
+
+const UUID = '7fb0bca1-ebfd-57c4-ab26-57e57a57c18e';
+
+const meeting: MeetingSummary = {
+  id: 5,
+  held_on: '2025-11-04',
+  organisation_slug: 'eduskunta',
+  organisation_fi: 'Eduskunta',
+  organisation_sv: 'Riksdagen',
+  body_fi: 'Täysistunto',
+  body_sv: 'Plenum',
+  body_kind: 'plenary',
+  source_url: 'https://example.org/ptk/5',
+  listed_status: 'minutes',
+  items: 1,
+  vote_candidates: 1,
+  votes: 1,
+};
+
+const vote: VoteSummary = {
+  id: 2,
+  uuid: UUID,
+  meeting_id: 5,
+  agenda_item_id: 9,
+  held_on: '2025-11-04',
+  organisation_slug: 'eduskunta',
+  organisation_fi: 'Eduskunta',
+  organisation_sv: 'Riksdagen',
+  body_fi: 'Täysistunto',
+  body_sv: 'Plenum',
+  body_kind: 'plenary',
+  section_no: null,
+  item_title: 'Hallituksen esitys laiksi sosiaalihuoltolain muuttamisesta',
+  seq: 1,
+  question: '1. lakiehdotus, 56 c §: Mietintö JAA / Hanna-Leena Mattilan ehdotus (vl) EI',
+  yes_means: null,
+  no_means: null,
+  stated_yes: 2,
+  stated_no: 1,
+  stated_blank: 0,
+  stated_absent: 0,
+  ballots: 3,
+  tally: { yes: 2, no: 1, blank: 0, absent: 0 },
+  counts: { yes: 2, no: 1, blank: 0, absent: 0 },
+  outcome: 'yes',
+  status: 'valid',
+  problems: [],
+  extracted_by: 'source',
+  source_quote: null,
+  source_url: 'https://example.org/vote/55560',
+  source_page: null,
+};
+
+const kok: Party = { slug: 'kokoomus', name_fi: 'Kansallinen Kokoomus', name_sv: 'Samlingspartiet', name_en: 'National Coalition Party', abbreviation_fi: 'kok', abbreviation_sv: 'saml' };
+
+function data(): VoteData {
+  const book = new PartyBook([kok], []);
+  const ballots = book.resolve(
+    [
+      { vote_id: 2, name: 'Virtanen Matti', party: 'kok', choice: 'yes', person_id: null, person_slug: null },
+      { vote_id: 2, name: 'Korhonen Liisa', party: 'kok', choice: 'yes', person_id: null, person_slug: null },
+      { vote_id: 2, name: 'Nieminen Pekka', party: 'kok', choice: 'no', person_id: null, person_slug: null },
+    ],
+    new Map([[vote.id, vote]]),
+  );
+  return { vote, meeting, ballots, siblings: [] };
+}
+
+function assets(files: Record<string, string>): Env['ASSETS'] {
+  return {
+    async fetch(request) {
+      const path = new URL(request instanceof Request ? request.url : request).pathname.slice(1);
+      const body = files[path];
+      return body === undefined ? new Response('missing', { status: 404 }) : new Response(body, { status: 200 });
+    },
+  };
+}
+
+describe('vote pages', () => {
+  it('reads vote addresses in every language, with or without a readable name', () => {
+    assert.deepEqual(routeOf(`/aanestykset/${UUID}/`), { kind: 'vote', locale: 'fi', uuid: UUID, slash: true, named: false });
+    assert.deepEqual(routeOf(`/sv/aanestykset/${UUID}`), { kind: 'vote', locale: 'sv', uuid: UUID, slash: false, named: false });
+    assert.deepEqual(routeOf(`/en/aanestykset/${UUID}/sote-laki`), { kind: 'vote', locale: 'en', uuid: UUID, slash: false, named: true });
+    assert.equal(routeOf('/aanestykset/not-a-uuid/'), null);
+    assert.equal(votePath('fi', UUID), `/aanestykset/${UUID}/`);
+    assert.equal(votePath('en', UUID), `/en/aanestykset/${UUID}/`);
+  });
+
+  it('keeps the shard of a uuid fixed, as built and deployed', () => {
+    const shard = voteShard(UUID);
+    assert.ok(shard >= 0 && shard < VOTE_SHARDS);
+    assert.equal(shardFileOf({ kind: 'vote', locale: 'fi', uuid: UUID, slash: true, named: false }), `_pages/votes/${shard}.json`);
+    const spread = new Set(Array.from({ length: 4000 }, (_, i) => voteShard(`${i}-${UUID.slice(4)}`)));
+    assert.ok(spread.size > VOTE_SHARDS / 2, 'uuids spread over the shards');
+  });
+
+  it('names the two sides of an Eduskunta vote from its question', () => {
+    const sides = sidesOf(vote);
+    assert.equal(sides.yes, 'Mietintö');
+    assert.equal(sides.no, 'Hanna-Leena Mattilan ehdotus (vl)');
+    assert.equal(sides.context, '1. lakiehdotus, 56 c §');
+    const old = sidesOf({ ...vote, question: '1. lakiehdotus, 12 luvun 6 §, mietintö / Arto Satonen' });
+    assert.equal(old.no, 'Arto Satonen');
+    const council = sidesOf({ ...vote, extracted_by: 'codex', yes_means: 'pohjaehdotus', no_means: 'Virtasen ehdotus' });
+    assert.deepEqual([council.yes, council.no], ['Pohjaehdotus', 'Virtasen ehdotus']);
+  });
+
+  it('explains each procedure word once, in the page language', () => {
+    const seen = new Set<string>();
+    const first = withTerms('Mietintö ja vastalause, mietinnön mukaan', 'en', seen).__html;
+    assert.equal((first.match(/<dfn/g) ?? []).length, 2);
+    assert.match(first, /<dfn class="term" tabindex="0" data-tip="The committee&#39;s report[^"]*">Mietintö<\/dfn>/);
+    assert.doesNotMatch(withTerms('mietintö taas', 'en', seen).__html, /<dfn/);
+    assert.doesNotMatch(withTerms('Ehdotus <b>', 'fi', new Set()).__html, /<b>/);
+  });
+
+  it('renders the sides, the winner, the rebel and a citation', () => {
+    const page = renderVotePage('fi', data());
+    assert.match(page, /class="vote-side won"/);
+    assert.match(page, /<dfn class="term"[^>]*>Mietintö<\/dfn>/);
+    assert.match(page, /class="rebel"/);
+    assert.match(page, new RegExp(`https://havain.org/aanestykset/${UUID}/`));
+    assert.match(page, /data:text\/csv/);
+  });
+
+  it('serves the page from its shard and sends other forms to the canonical address', async () => {
+    const writer = new ShardWriter();
+    writer.addVote(data());
+    const env = { ASSETS: assets(Object.fromEntries(writer.files())) };
+    const res = await handle(new Request(`https://havain.org/aanestykset/${UUID}/`), env);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /lang="fi"/);
+    for (const path of [`/aanestykset/${UUID}`, `/aanestykset/${UUID}/sote-laki`]) {
+      const moved = await handle(new Request(`https://havain.org${path}`), env);
+      assert.equal(moved.status, 301, path);
+      assert.equal(new URL(moved.headers.get('location')!, 'https://havain.org').pathname, `/aanestykset/${UUID}/`);
+    }
+    const missing = await handle(new Request(`https://havain.org/aanestykset/${UUID.replace('7', '8')}/`), env);
+    assert.equal(missing.status, 404);
+  });
+});

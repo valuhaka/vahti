@@ -22,6 +22,8 @@ export type VoteStatus = 'valid' | 'needs_review';
  */
 export interface VoteSummary {
   id: number;
+  /** The vote's public id and address (/aanestykset/<uuid>/); null in a database from before votes had one. */
+  uuid: string | null;
   meeting_id: number;
   agenda_item_id: number;
   held_on: string;

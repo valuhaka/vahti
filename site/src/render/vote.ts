@@ -7,7 +7,7 @@ import { formatDate, formatNumber, getDictionary, localisedName, type Locale } f
 import type { Choice, Party, VoteSummary } from '../db/index.ts';
 import { dissents, type PartyBallot } from '../parties.ts';
 import { html, raw, type SafeHtml } from './html.ts';
-import { aboutPath, meetingPath, partyPath, personPath } from './layout.ts';
+import { aboutPath, meetingPath, partyPath, personPath, voteHref, votePath } from './layout.ts';
 import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
@@ -81,7 +81,7 @@ export function voteCard(
     organisation && localisedName({ name_fi: vote.organisation_fi, name_sv: vote.organisation_sv }, locale),
   ].filter(Boolean);
   return html`<li class="vote-card">
-<h3><a href="${meetingPath(locale, vote.meeting_id)}#v${vote.id}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
+<h3><a href="${voteHref(locale, vote)}">${voteLabel(vote)}</a>${reviewBadge(vote, locale)}</h3>
 <p class="card-meta">${
     place && html`<time datetime="${vote.held_on.slice(0, 10)}">${formatDate(vote.held_on, locale)}</time> · ${where.join(', ')} · `
   }${tally(vote, locale)}</p>
@@ -167,7 +167,7 @@ export function voteRows(
     const short = shortVoteName(label);
     const repeated = (perItem.get(v.agenda_item_id) ?? 0) > 1;
     return html`<tr>
-<td class="vote-name" data-sort="${short}"><a href="${meetingPath(locale, v.meeting_id)}#v${v.id}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
+<td class="vote-name" data-sort="${short}"><a href="${voteHref(locale, v)}"${short !== full ? html` title="${full}"` : ''}>${short}</a>${reviewBadge(v, locale)}${
       repeated && html`<span class="vote-seq">${dict.meeting.vote} ${v.seq}</span>`
     }</td>
 ${TABLE_CHOICES.map((c) => {
@@ -251,12 +251,39 @@ function memberName(b: PartyBallot, locale: Locale): SafeHtml | string {
  * in the warning colour when it went against the party's majority. The
  * table sorts by party, and the members within each party.
  */
+const viewIcon = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
+/** What each view looks like: blocks for the parties, a bulleted list for the members. */
+const VIEW_ICONS = {
+  parties: viewIcon('M3 5h7v6H3zM14 5h7v6h-7zM3 15h7v4H3zM14 15h7v4h-7z'),
+  members: viewIcon('M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'),
+};
+
+/**
+ * The first column's header in a vote's two ballot tables: a two-part switch
+ * between the parties and every member (src/client/ballots.ts): the current
+ * view underlined, the other outlined like a button, each with an icon of
+ * what it shows. Without JavaScript both tables show and the plain header does.
+ */
+function viewSwitch(current: 'parties' | 'members', plain: string, locale: Locale): SafeHtml {
+  const t = getDictionary(locale).votes;
+  const part = (view: 'parties' | 'members', label: string, title: string) =>
+    html`<button type="button" data-view-to="${view}" aria-pressed="${String(view === current)}" title="${title}">${raw(
+      VIEW_ICONS[view],
+    )}${label}</button>`;
+  return html`<span class="view-plain">${plain}</span><span class="view-switch" role="group" aria-label="${t.view}" hidden>${part(
+    'parties',
+    t.party,
+    t.groupByParty,
+  )}${part('members', t.member, t.allMembers)}</span>`;
+}
+
 function groupedTable(groups: readonly PartyBallot[][], locale: Locale, { members = true } = {}): SafeHtml {
   const t = getDictionary(locale).votes;
   return html`<div class="scroll">
-<table class="sortable grouped ballot-groups">
+<table class="sortable grouped compact ballot-groups">
 <caption class="sr-only">${t.byParty}</caption>
-<thead><tr><th scope="col" data-type="text">${t.party} / ${t.member.toLowerCase()}</th>${CHOICES.map(
+<thead><tr><th scope="col" data-type="text" data-nosort>${viewSwitch('parties', `${t.party} / ${t.member.toLowerCase()}`, locale)}</th>${CHOICES.map(
     (c) => html`<th scope="col" class="num" data-type="number">${t[c]}</th>`,
   )}</tr></thead>
 <tbody>
@@ -304,16 +331,20 @@ ${CHOICES.map((c) =>
  * known), party (linked to its page), vote, and whether the vote went
  * against the party's majority. Built in choice order, then by name.
  */
-function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: string): SafeHtml {
+function ballotTable(ballots: readonly PartyBallot[], locale: Locale, title: string, withSwitch = false): SafeHtml {
   const t = getDictionary(locale).votes;
   const withParty = ballots.some((b) => b.party_row || b.party);
   const rows = inChoiceOrder(ballots, locale);
   return peek(
     html`<div class="scroll">
-<table class="sortable ballot-table">
-<caption>${t.ballots} (${formatNumber(ballots.length, locale)})</caption>
+<table class="sortable compact ballot-table">
+<caption>${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</caption>
 <thead><tr>
-<th scope="col" data-type="text">${t.member}</th>
+${
+  withSwitch
+    ? html`<th scope="col" data-type="text" data-nosort>${viewSwitch('members', t.member, locale)}</th>`
+    : html`<th scope="col" data-type="text">${t.member}</th>`
+}
 ${withParty && html`<th scope="col" data-type="text">${t.party}</th>`}
 <th scope="col" data-type="number">${t.choice}</th>
 ${withParty && html`<th scope="col" data-type="number">${t.against}</th>`}
@@ -346,21 +377,18 @@ ${withParty && html`<td class="against" data-sort="${dissents(b) ? 0 : 1}">${dis
  * written once instead of twice. A meeting page that would be too big
  * otherwise is built that way (scripts/build.ts, COMPACT_PAGE_BYTES).
  */
-function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string, compact = false): SafeHtml {
+export function ballotsSection(ballots: readonly PartyBallot[], locale: Locale, title: string, compact = false): SafeHtml {
   const t = getDictionary(locale).votes;
   const groups = partyGroups(ballots);
   if (!groups) return ballotTable(ballots, locale, title);
   return html`<div class="ballots" data-ballots>
-<div class="ballots-head">
-<p class="ballots-caption">${t.ballots} (${formatNumber(ballots.length, locale)})</p>
-<button type="button" class="ballots-mode" hidden aria-pressed="false" data-all="${t.allMembers}" data-grouped="${t.groupByParty}">${t.allMembers}</button>
-</div>
 <div class="ballots-view" data-view="parties">
 ${groupedTable(groups, locale, { members: !compact })}
 </div>
 <div class="ballots-view" data-view="members">
-${ballotTable(ballots, locale, title)}
+${ballotTable(ballots, locale, title, true)}
 </div>
+<p class="ballots-count">${t.ballotsCount.replace('{n}', formatNumber(ballots.length, locale))}</p>
 </div>`;
 }
 
@@ -381,6 +409,7 @@ export function voteBlock(
 <h4>${dict.meeting.vote} ${vote.seq}: ${vote.question}${reviewBadge(vote, locale)}</h4>
 ${means.length > 0 && html`<p class="means">${means.map((m, i) => html`${i > 0 && ' · '}${m}`)}</p>`}
 ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></p>`}
+${vote.uuid && html`<p class="own-page"><a href="${votePath(locale, vote.uuid)}">${dict.votePage.ownPage}</a></p>`}
 <table class="counts">
 <thead><tr>${CHOICES.map((c) => html`<th scope="col" class="num">${t[c]}</th>`)}</tr></thead>
 <tbody><tr>${CHOICES.map((c) => html`<td class="num count-${c}">${countText(vote.counts[c], locale)}</td>`)}</tr></tbody>

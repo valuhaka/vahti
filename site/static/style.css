@@ -1498,15 +1498,41 @@ table td.count {
   overflow-x: auto;
 }
 
+/*
+ * One table style for the whole site. A table varies only through these
+ * properties and two modifiers, so every table is a subtype of this one:
+ *   .compact  smaller type and rows, for long lists (a vote's ballots);
+ *   .fit      as wide as its content rather than the column.
+ * table.counts (a vote's four big figures) is the one table without rules.
+ */
 table {
+  --table-size: 17px;
+  --cell-y: 10px;
+  --cell-gap: 16px;
   width: 100%;
   border-collapse: collapse;
-  font-size: 17px;
+  font-size: var(--table-size);
+}
+
+table.compact {
+  --table-size: 16px;
+  --cell-y: 6px;
+}
+
+table.fit {
+  width: auto;
+}
+
+caption {
+  padding: 8px 0 4px 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: left;
 }
 
 th,
 td {
-  padding: 10px 16px 10px 0;
+  padding: var(--cell-y) var(--cell-gap) var(--cell-y) 0;
   border-bottom: 1px solid var(--rule);
   text-align: left;
   vertical-align: top;
@@ -1523,6 +1549,17 @@ thead th {
   font-size: 15px;
   font-weight: 400;
   white-space: nowrap;
+}
+
+/* Every table a little tighter on a phone. */
+@media (max-width: 720px) {
+  table {
+    --cell-gap: 10px;
+  }
+
+  thead th {
+    font-size: 14px;
+  }
 }
 
 th button {
@@ -1655,18 +1692,18 @@ summary:hover {
   color: var(--muted);
 }
 
-.vote table.counts {
+table.counts {
   width: auto;
   margin: 0 0 8px 0;
 }
 
-.vote table.counts th,
-.vote table.counts td {
+table.counts th,
+table.counts td {
   padding: 2px 28px 2px 0;
   border: 0;
 }
 
-.vote table.counts td {
+table.counts td {
   font-size: 22px;
 }
 
@@ -1695,31 +1732,15 @@ summary:hover {
   margin-bottom: 8px;
 }
 
-/* How each party voted, and every named ballot (src/render/vote.ts). */
-.vote caption {
-  padding: 8px 0 4px 0;
-  color: var(--muted);
-  font-size: 15px;
-  text-align: left;
+/* How each party voted, and every named ballot (src/render/vote.ts): table.compact.fit. */
+.ballot-groups,
+.ballot-table {
+  margin-bottom: 0;
 }
 
-.vote .ballot-groups,
-.vote .ballot-table {
-  font-size: 16px;
-}
-
-.vote .ballot-groups th,
-.vote .ballot-groups td,
-.vote .ballot-table th,
-.vote .ballot-table td {
-  padding: 6px 16px 6px 0;
-}
-
-.vote .ballot-groups,
-.vote .ballot-table {
-  width: auto;
+.fit.ballot-groups,
+.fit.ballot-table {
   min-width: min(100%, 480px);
-  margin-bottom: 8px;
 }
 
 /*
@@ -1728,54 +1749,89 @@ summary:hover {
  */
 /* As wide as its table, so the button ends where the table does. */
 .ballots {
-  width: fit-content;
   max-width: 100%;
 }
 
-.ballots-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  padding: 8px 0 4px;
+/* The earlier look, kept to switch back to: as wide as the table, with
+   table.fit on the tables inside (src/render/vote.ts). */
+.ballots.fit {
+  width: fit-content;
 }
+
+
 
 /* The list's caption repeats the line above it; the card still has its title. */
 .ballots .ballot-table caption {
   display: none;
 }
 
+/* The count under the table, on the right; a lone ballot table has it as its caption. */
+.ballots-count,
+.ballot-table caption {
+  margin: 0;
+  padding: 6px 0 0;
+  caption-side: bottom;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: right;
+}
+
 .ballot-groups .party-short {
   display: none;
 }
 
-.ballots-caption {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
+
+/* The view switch in the first column's header: the current view underlined, the other a button. */
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
-.ballots-mode {
-  min-height: 36px;
-  padding: 4px 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
-  background: var(--page);
+.view-switch[hidden],
+.view-plain[hidden] {
+  display: none;
+}
+
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -2px 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
   color: var(--link);
   font: inherit;
-  font-size: 15px;
   cursor: pointer;
 }
 
-.ballots-mode:hover {
-  border-color: var(--link);
+.view-switch button:hover {
+  box-shadow: inset 0 0 0 1px var(--link);
   color: var(--link-hover);
 }
 
-.ballots-mode[hidden] {
+.view-switch button[aria-pressed='true'] {
+  padding: 1px 2px;
+  border-radius: 0;
+  box-shadow: inset 0 -2px var(--text);
+  color: var(--text);
+  font-weight: 500;
+  cursor: default;
+}
+
+/* In the card that opens a long list the switch has nothing to swap. */
+.table-card-body .view-switch {
   display: none;
 }
+
+.table-card-body .view-plain[hidden] {
+  display: inline;
+}
+
 
 .js .ballots-view[data-view='members'],
 .js .ballots.show-members .ballots-view[data-view='parties'] {
@@ -1786,7 +1842,7 @@ summary:hover {
   display: block;
 }
 
-.ballot-groups {
+.fit.ballot-groups {
   min-width: min(100%, 560px);
 }
 
@@ -2509,7 +2565,6 @@ h2 .count {
 .parties-figures { grid-area: figures; min-width: 0; }
 .parties-tables { grid-area: tables; min-width: 0; }
 .parties-tables { max-width: 600px; }
-.parties-tables .parties-table { width: auto; }
 .parties-table thead th { white-space: normal; }
 /* The party name wraps, so the three seat counts stay in view on a phone. */
 .parties-table td.party-name { white-space: normal; }
@@ -2663,10 +2718,7 @@ h2 .count {
   }
 }
 @media (max-width: 720px) {
-  .parties-table,
-  .parties-table thead th { font-size: 14px; }
-  .parties-table th:not(:last-child),
-  .parties-table td:not(:last-child) { padding-right: 8px; }
+  .parties-table { --table-size: 14px; }
 }
 @media (max-width: 360px) {
   .parties-table td.party-name { hyphens: auto; }
@@ -2680,11 +2732,6 @@ h2 .count {
 
   .ballot-groups .party-short {
     display: inline;
-  }
-
-  .vote .ballot-groups th,
-  .vote .ballot-groups td {
-    padding-right: 10px;
   }
 
   .ballot-groups {
@@ -2730,3 +2777,287 @@ h2 .count {
 .combo-list .combo-group.combo-pick { cursor: pointer; }
 .combo-list .combo-group.combo-pick:hover { color: var(--link); }
 .combo-list .combo-empty { cursor: default; color: var(--muted); }
+
+/* ---------------------------------------------------------------------------
+ * A vote's own page (src/render/vote-page.ts): the two sides named by what
+ * they meant, every voter as a square, the parties, the sources, a citation.
+ */
+:root {
+  --win: #2a6ebb;
+}
+html.night-mode {
+  --win: #8ab8ee;
+}
+
+.vote-page {
+  padding: 24px 0 56px;
+}
+.vote-where {
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.vote-page h1 {
+  font-size: clamp(1.625rem, 4vw, 2.25rem);
+  line-height: 1.2;
+  font-weight: 600;
+  margin: 0 0 8px;
+  max-width: 34ch;
+}
+.vote-question {
+  color: var(--muted);
+  margin: 0 0 20px;
+  max-width: 70ch;
+}
+.vote-lead {
+  font-size: 1.25rem;
+  line-height: 1.5;
+  max-width: 62ch;
+  margin: 0 0 28px;
+}
+
+.vote-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 0 0 8px;
+}
+.vote-side {
+  border-top: 4px solid var(--rule-strong);
+  padding-top: 10px;
+}
+.vote-side.won {
+  border-top-color: var(--win);
+}
+.vote-side p {
+  margin: 0;
+}
+.side-what {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.side-badge {
+  display: inline-block;
+  vertical-align: 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--page);
+  background: var(--win);
+  border-radius: 4px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.side-n {
+  font-size: 2.75rem;
+  font-weight: 300;
+  line-height: 1;
+  margin: 8px 0 4px !important;
+  font-variant-numeric: tabular-nums;
+}
+.side-how {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.vote-rest {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  margin: 4px 0 28px;
+}
+
+.vote-seats {
+  margin: 0 0 32px;
+}
+.seat-row {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 12px;
+  align-items: start;
+  margin: 0 0 10px;
+}
+.seat-label {
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.seat-label b {
+  color: var(--text);
+  font-weight: 600;
+}
+.seat-squares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 3px;
+}
+.seat-squares i,
+.seat-legend i {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  display: inline-block;
+}
+.seat-squares i.gap {
+  width: 6px;
+}
+.seat-squares i.rebel,
+.seat-legend i.rebel {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.seat-legend i.rebel {
+  outline-offset: -1px;
+}
+.seat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.seat-legend li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.vote-page h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  margin: 36px 0 10px;
+}
+.vote-story {
+  margin: 0 0 16px;
+  padding: 0 0 0 1.1em;
+  max-width: 70ch;
+  line-height: 1.55;
+}
+.vote-story li {
+  margin: 0 0 6px;
+}
+.vote-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  max-width: 76ch;
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.vote-facts dt {
+  color: var(--muted);
+}
+.vote-facts dd {
+  margin: 0;
+}
+.vote-facts blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--rule-strong);
+}
+.vote-siblings {
+  line-height: 1.8;
+}
+.vote-sources {
+  line-height: 1.7;
+}
+.vote-cite {
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  padding: 14px 16px;
+  max-width: 720px;
+  margin: 16px 0 0;
+}
+.vote-cite p {
+  margin: 0 0 10px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.cite-text {
+  overflow-wrap: anywhere;
+}
+.cite-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cite-buttons button,
+.cite-buttons .button {
+  font: inherit;
+  font-size: 0.9375rem;
+  border: 1px solid var(--control-border);
+  background: var(--page);
+  color: var(--link);
+  border-radius: 4px;
+  padding: 5px 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cite-buttons button[hidden] {
+  display: none;
+}
+
+/* Glossary words (src/glossary.ts): dotted underline, the tip on hover or focus (a tap focuses). */
+dfn.term {
+  font-style: normal;
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
+  cursor: help;
+  position: relative;
+}
+dfn.term:hover::after,
+dfn.term:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  width: min(320px, 80vw);
+  background: var(--text);
+  color: var(--page);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: 6px;
+  z-index: 5;
+  white-space: normal;
+}
+dfn.term:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+@media (max-width: 600px) {
+  .vote-sides {
+    gap: 12px;
+  }
+  .side-what {
+    font-size: 1.0625rem;
+  }
+  .side-n {
+    font-size: 2.25rem;
+  }
+  .vote-lead {
+    font-size: 1.125rem;
+  }
+  .seat-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .seat-squares i {
+    width: 9px;
+    height: 9px;
+  }
+  .vote-facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .vote-facts dd {
+    margin-bottom: 8px;
+  }
+}
+
+.vote .own-page {
+  margin: 4px 0 8px;
+}

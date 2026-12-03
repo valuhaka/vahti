@@ -342,6 +342,37 @@ export async function build(): Promise<void> {
     if (personRows(input) > STATIC_ROWS) staticPeople.push(input);
     else shards.addPerson(input);
   }
+  // Vote pages, /aanestykset/<uuid>/: every vote with a stored uuid, rendered by the Worker.
+  const meetingById = new Map(data.meetings.map((m) => [m.id, m]));
+  const votesByItem = new Map<number, VoteSummary[]>();
+  for (const v of data.votes) {
+    const list = votesByItem.get(v.agenda_item_id);
+    if (list) list.push(v);
+    else votesByItem.set(v.agenda_item_id, [v]);
+  }
+  const ballotsByVote = new Map<number, PartyBallot[]>();
+  for (const list of resolved.values()) {
+    for (const b of list) {
+      const got = ballotsByVote.get(b.vote_id);
+      if (got) got.push(b);
+      else ballotsByVote.set(b.vote_id, [b]);
+    }
+  }
+  for (const vote of data.votes) {
+    const meeting = meetingById.get(vote.meeting_id);
+    if (!vote.uuid || !meeting) continue;
+    const siblings = (votesByItem.get(vote.agenda_item_id) ?? [])
+      .map(({ id, uuid, seq, question, meeting_id }) => ({ id, uuid, seq, question, meeting_id }))
+      .sort((a, b) => a.seq - b.seq);
+    shards.addVote({
+      vote,
+      meeting,
+      ballots: ballotsByVote.get(vote.id) ?? [],
+      siblings: siblings.length > 1 ? siblings : [],
+      region: regionBySlug.get(meeting.organisation_slug),
+    });
+  }
+
   let shardFiles = 0;
   for (const [file, json] of shards.files()) {
     await write(file, json);
