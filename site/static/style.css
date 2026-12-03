@@ -3079,41 +3079,70 @@ dfn.term:focus {
 }
 
 /*
- * "Report an error" (src/report.ts): a quiet link at the end of a vote,
- * meeting, person or party page and under each vote, and the form it opens.
+ * "Report an error" (src/report.ts): a box in the top right corner of a
+ * vote, meeting, person or party page (in the breadcrumb row) and of each
+ * vote on a meeting page, a link in the footer, and the form they open.
  */
-.page-report {
-  margin-top: 48px;
-  font-size: 15px;
+.crumb-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 
-.report-link {
+.report-flag {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
   color: var(--muted);
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-decoration: none;
 }
 
-.report-link:hover {
+.report-flag:hover,
+.report-flag:focus-visible {
+  border-color: var(--link);
   color: var(--link);
+}
+
+/* Each vote on a meeting page: a smaller box in the vote's corner. */
+.vote {
+  position: relative;
+}
+
+.vote > h4 {
+  padding-right: 140px;
+}
+
+.report-flag-small {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  padding: 2px 8px;
+  font-size: 13px;
 }
 
 .report-form-page {
   max-width: calc(640px + 2 * var(--gutter));
 }
 
-.report-subject {
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.required {
+  color: var(--warn);
+}
+
+.report-form button {
+  margin-top: 24px;
 }
 
 .report-form label {
   display: block;
-  margin-top: 24px;
+  margin: 24px 0 8px 0;
   font-weight: 500;
 }
 
-.report-form label + .muted {
-  margin: 2px 0 8px 0;
-  font-size: 15px;
-}
 
 .report-form textarea,
 .report-form input[type='email'] {
@@ -3130,6 +3159,11 @@ dfn.term:focus {
 
 .report-form textarea {
   resize: vertical;
+}
+
+.report-form textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
 }
 
 .report-form textarea:focus-visible,

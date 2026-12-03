@@ -11,7 +11,8 @@ import { aboutPath, meetingPath, partyPath, personPath, voteHref, votePath } fro
 import type { Interest } from '../interest.ts';
 import { partyAbbreviation, partyName } from './person.ts';
 import { problemText } from './problems.ts';
-import { reportLink } from './report.ts';
+import { reportHref } from '../report.ts';
+import { reportFlag } from './report-flag.ts';
 import { peek } from './card-table.ts';
 import { fullVoteName, shortVoteName } from './vote-name.ts';
 
@@ -407,6 +408,7 @@ export function voteBlock(
     vote.no_means && html`${t.no}: ${vote.no_means}`,
   ].filter((x): x is SafeHtml => Boolean(x));
   return html`<section class="vote" id="v${vote.id}">
+${reportFlag(locale, reportHref(locale, voteHref(locale, vote)), 'report-flag report-flag-small')}
 <h4>${dict.meeting.vote} ${vote.seq}: ${vote.question}${reviewBadge(vote, locale)}</h4>
 ${means.length > 0 && html`<p class="means">${means.map((m, i) => html`${i > 0 && ' · '}${m}`)}</p>`}
 ${outcome && html`<p class="outcome">${t.outcome}: <strong>${outcome}</strong></p>`}
@@ -427,7 +429,7 @@ ${
     ? ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${t.ballots}`, compact)
     : html`<p class="muted">${t.ballotsMissing}</p>`
 }
-<p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}. ${reportLink(locale, voteHref(locale, vote))}</p>
+<p class="muted provenance">${vote.extracted_by === 'source' ? t.fromSource : t.extracted}.</p>
 </section>
 `;
 }

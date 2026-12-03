@@ -1,9 +1,12 @@
 # Error reports
 
-Vote, meeting, representative and party pages end with a small "Ilmoita
-virheestä" ("Report an error") link, and each vote on a meeting page has one
-under it. The link opens a short form at `/virheilmoitus/?sivu=<page>` (and
-`/sv/…`, `/en/…`): what is wrong, and an optional email for a reply. The
+Vote, meeting, representative and party pages have an "Ilmoita virheestä"
+("Report an error") link in a thin outlined box in their top right corner,
+and each vote on a meeting page has a smaller one in its corner.
+It opens a short form at `/virheilmoitus/?sivu=<page>` (and `/sv/…`,
+`/en/…`): what is wrong (with a ghost text naming the page), and an
+optional email for a reply. The footer of every page links to the same form
+with no page, stored as kind `general`. The
 Worker renders the form filled in from the address, so it works without
 JavaScript, and takes its POST (`site/src/report.ts`,
 `site/src/report-worker.ts`).

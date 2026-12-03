@@ -52,7 +52,7 @@ describe('checkReport', () => {
   });
 
   it('says what is wrong', () => {
-    assert.equal(checkReport(form({ page: '/' }), 'fi', now), 'page');
+    assert.equal(checkReport(form({ page: '/tietoa/' }), 'fi', now), 'page');
     assert.equal(checkReport(form({ message: ' ' }), 'fi', now), 'message');
     assert.equal(checkReport(form({ message: 'x'.repeat(2001) }), 'fi', now), 'long');
     assert.equal(checkReport(form({ email: 'not an email' }), 'fi', now), 'email');
@@ -84,13 +84,13 @@ describe('storeReport', () => {
   });
 });
 
-describe('the link', () => {
-  it('is at the end of person, party and vote pages, not elsewhere', () => {
+describe('the flag', () => {
+  it('is in the top right corner of person, party and vote pages, not elsewhere', () => {
     const page = (pathFor: (l: 'fi' | 'sv' | 'en') => string) => layout({ locale: 'fi', title: 't', body: html`<p>x</p>`, pathFor });
-    assert.match(page((l) => personPath(l, 'petteri-orpo')), /class="page-report"/);
+    assert.match(page((l) => personPath(l, 'petteri-orpo')), /<div class="crumb-bar">.*class="report-flag"/s);
     assert.match(page((l) => partyPath(l, 'kok')), new RegExp(`href="${reportHref('fi', '/puolueet/kok/').replace(/[?]/g, '\\?')}"`));
-    assert.match(page((l) => votePath(l, UUID)), /class="page-report"/);
-    assert.doesNotMatch(page(() => '/'), /class="page-report"/);
+    assert.match(page((l) => votePath(l, UUID)), /<div class="crumb-bar">.*class="report-flag"/s);
+    assert.doesNotMatch(page(() => '/'), /<div class="crumb-bar">.*class="report-flag"/s);
   });
 });
 
@@ -118,6 +118,23 @@ describe('the form', () => {
       assert.match(body, /noindex/);
       assert.equal(res.headers.get('cache-control'), 'no-store');
     }
+  });
+
+  it('without a page, from the footer, is the general form, stored as general', async () => {
+    const res = await handle(new Request('https://example.org/virheilmoitus/'), { ASSETS: assets });
+    const body = await res.text();
+    assert.match(body, /name="sivu" value=""/);
+    assert.match(body, /placeholder="Hei, sivulla [^"]*\/… on virhe/);
+    const ok = checkReport({ page: '', message: 'Typo on the about page', email: '', website: '', shownAt: 0 }, 'fi', 60_000);
+    assert.deepEqual(typeof ok === 'object' && ok.subject, { kind: 'general', item: '-', page: '/' });
+  });
+
+  it('has a ghost text naming the page, a required message and an optional email', () => {
+    const body = renderReportForm('fi', { page: '/puolueet/kok/' });
+    assert.match(body, /placeholder="Hei, sivulla [^"]*\/puolueet\/kok\/ on virhe\./);
+    assert.match(body, /Kuvaile ongelma\. <span class="required" aria-hidden="true">\*<\/span><\/label>/);
+    assert.match(body, /<label for="report-email">Sähköposti<\/label>/);
+    assert.doesNotMatch(body, /<input type="email"[^>]*required/);
   });
 
   it('escapes what it shows back', () => {
