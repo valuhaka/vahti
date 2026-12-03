@@ -19,10 +19,6 @@ update:
 eduskunta *args: _contact
     {{ PEOPLE }} eduskunta "$@"
 
-# The same for every MP since 1907
-eduskunta-all *args: _contact
-    {{ PEOPLE }} eduskunta --all "$@"
-
 # County councillors and parties from the 2025 county election (just pipeline runs it)
 aluevaalit *args: _contact
     {{ PEOPLE }} aluevaalit "$@"

@@ -46,6 +46,9 @@
   --focus: #1a99c7;
   --warn: #b3541e;
   --mark: #fff2a8;
+  /* The county maps: the link blue by day, a light grey by night. */
+  --map: var(--link);
+  --map-hover: var(--link-hover);
   --container: 960px;
   --gutter: 24px;
   color-scheme: light;
@@ -63,6 +66,8 @@ html.night-mode {
   --focus: #4cc0eb;
   --warn: #e98a4a;
   --mark: #5a4a00;
+  --map: #aab1b6;
+  --map-hover: #dde1e4;
   color-scheme: dark;
 }
 
@@ -74,6 +79,8 @@ html.night-mode {
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Keep room for the scroll bar on every page, so a page too short to scroll (the front page) does not shift the header sideways. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -190,7 +197,8 @@ a:hover {
 .site-header .container {
   display: flex;
   align-items: center;
-  gap: 8px 28px;
+  /* 14px between "About" and the globe's 32px box, so the text and the two 20px icons are 20px apart, as the icons are from each other. */
+  gap: 8px 14px;
   padding-top: 12px;
   padding-bottom: 12px;
 }
@@ -270,6 +278,8 @@ a:hover {
  */
 .lang-menu {
   position: relative;
+  /* A flex box, so the globe is not set on a text line and sits as high as the theme icon. */
+  display: flex;
 }
 
 .lang-menu > summary {
@@ -2088,6 +2098,12 @@ main:has(> .home-head .search-results:not([hidden])) {
   width: auto;
 }
 
+/* The level menu as tall as the box, so their tops and bottoms line up. */
+.search-form select,
+.search-form .combo-input {
+  min-height: 52px;
+}
+
 .search-examples {
   margin: 10px 0 32px 0;
   text-align: right;
@@ -2578,8 +2594,8 @@ h2 .count {
 .seat-figure .seat.empty { fill: none; stroke: var(--rule-strong); }
 .seat-figure a:hover .seat,
 .seat-figure a:focus .seat { stroke: var(--text); stroke-width: 1.6; }
-/* The county map in the link blue, the site's one accent; the county pointed at or shown darker. */
-.seat-figure .county { fill: var(--link); stroke: var(--page); stroke-width: 0.6; }
+/* The county map in the link blue (a light grey by night); the county pointed at or shown stands out. */
+.seat-figure .county { fill: var(--map); stroke: var(--page); stroke-width: 0.6; }
 .seat-figure .county.no-data { fill: none; }
 .seat-figure .county.outside { fill: none; stroke: var(--rule-strong); stroke-dasharray: 2 2; }
 .seat-figure .block-bg { fill: var(--page); stroke: var(--rule-strong); stroke-width: 0.6; }
@@ -2594,9 +2610,9 @@ h2 .count {
 .seat-figure.hall.linked a:focus .seat { stroke: var(--page); stroke-width: 0.8; opacity: 0.85; }
 /* A county with a page links to it from its area and its block. */
 .seat-figure a:hover .county.has-page,
-.seat-figure a:focus .county.has-page { fill: var(--link-hover); }
+.seat-figure a:focus .county.has-page { fill: var(--map-hover); }
 .seat-figure .county.selected,
-.seat-figure a:hover .county.selected { fill: var(--link-hover); stroke: var(--text); stroke-width: 1.2; }
+.seat-figure a:hover .county.selected { fill: var(--map-hover); stroke: var(--text); stroke-width: 1.2; }
 /* --- Hyvinvointialueet: the map alone, then a county's map and council --- */
 /* The Hyvinvointialueet page: heading and drop-down on the left, the map top right, sized to fit the window. */
 .county-map-head {
@@ -2631,7 +2647,7 @@ h2 .count {
   color: var(--page);
 }
 /* The county a button points at, picked out on the map. */
-.seat-figure a.hover .county.has-page { fill: var(--link-hover); stroke: var(--page); }
+.seat-figure a.hover .county.has-page { fill: var(--map-hover); stroke: var(--page); }
 .seat-figure a.council-frame.hover .block-bg { stroke: var(--link); stroke-width: 1.6; }
 .county-map-head .seat-figure.counties svg {
   width: auto;
@@ -3060,4 +3076,113 @@ dfn.term:focus {
 
 .vote .own-page {
   margin: 4px 0 8px;
+}
+
+/*
+ * "Report an error" (src/report.ts): a box in the top right corner of a
+ * vote, meeting, person or party page (in the breadcrumb row) and of each
+ * vote on a meeting page, a link in the footer, and the form they open.
+ */
+.crumb-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.report-flag {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.report-flag:hover,
+.report-flag:focus-visible {
+  border-color: var(--link);
+  color: var(--link);
+}
+
+/* Each vote on a meeting page: a smaller box in the vote's corner. */
+.vote {
+  position: relative;
+}
+
+.vote > h4 {
+  padding-right: 140px;
+}
+
+.report-flag-small {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+.report-form-page {
+  max-width: calc(640px + 2 * var(--gutter));
+}
+
+.required {
+  color: var(--warn);
+}
+
+.report-form button {
+  margin-top: 24px;
+}
+
+.report-form label {
+  display: block;
+  margin: 24px 0 8px 0;
+  font-weight: 500;
+}
+
+
+.report-form textarea,
+.report-form input[type='email'] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
+  background-color: var(--page);
+  color: var(--text);
+  font: inherit;
+}
+
+.report-form textarea {
+  resize: vertical;
+}
+
+.report-form textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.report-form textarea:focus-visible,
+.report-form input[type='email']:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+
+.report-notice {
+  padding-left: 12px;
+  border-left: 3px solid var(--warn);
+}
+
+/* The honeypot: out of sight and out of reach, for people and screen readers alike. */
+.report-trap {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }

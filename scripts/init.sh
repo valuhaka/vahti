@@ -71,7 +71,7 @@ else
       fi
     fi
     if [ -f "${DATA_DIR:-data}/vahti.sqlite" ]; then
-      echo "Found ${DATA_DIR:-data}/vahti.sqlite: copy it over once with 'just db import'."
+      echo "Found ${DATA_DIR:-data}/vahti.sqlite: copy it over once with 'uv run vahti-db import ${DATA_DIR:-data}/vahti.sqlite'."
     fi
   elif [ -n "$url" ]; then
     echo "VAHTI_DATABASE_URL points at the local Postgres, but it could not be started."

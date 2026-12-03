@@ -32,14 +32,6 @@ down:
 migrate:
     {{ DBCLI }} migrate
 
-# One-off: copy DATA_DIR/vahti.sqlite into VAHTI_DATABASE_URL (must be empty)
-import *args:
-    {{ DBCLI }} import "{{ DATA_DIR }}/vahti.sqlite" "$@"
-
-# As import, but empties the target's Vahti tables first
-import-replace *args:
-    {{ DBCLI }} import --replace "{{ DATA_DIR }}/vahti.sqlite" "$@"
-
 # One-off: copy the local Postgres (just db up) into VAHTI_DATABASE_URL (must be empty)
 push *args:
     {{ DBCLI }} import {{ LOCAL_DB_URL }} "$@"
@@ -68,6 +60,10 @@ pull:
       echo "just db pull copies production here; run it as: just prod db pull"; exit 1;; esac
     {{ DBCLI }} backup {{ LOCAL_DB_URL }}
 
+# List the open error reports from the site (just prod db reports); docs/error-reports.md
+reports:
+    psql "$VAHTI_DATABASE_URL" -c "SELECT id, created_at::date AS day, kind, item, page, left(message, 80) AS message, email IS NOT NULL AS reply FROM feedback.error_report WHERE status = 'new' ORDER BY created_at"
+
 # Open psql on VAHTI_DATABASE_URL
 psql:
     psql "$VAHTI_DATABASE_URL"
@@ -79,10 +75,6 @@ size:
 # Read-only integrity checks: orphans, duplicates, ballots against counts (just prod db check)
 check *args:
     {{ DBCLI }} check "$@"
-
-# Move page text to DATA_DIR/text.sqlite, compress item text, VACUUM FULL (once)
-repack *args:
-    {{ DBCLI }} repack --data-dir "{{ DATA_DIR }}" "$@"
 
 # Create the site build's read-only login; prints its connection string
 site-role *args:

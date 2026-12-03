@@ -231,6 +231,18 @@ index, and their box says so. Finnish compounds are found by their first
 part ("talousarvio" finds "talousarviosta", "koulu" finds "koulumatkatuki"),
 not by a later one.
 
+## Error reports
+
+Vote, meeting, person and party pages have a "Report an error" box in the
+top right corner, in the breadcrumb row (added by `layout()` for any page
+whose path is one of those, `src/render/report-flag.ts`), and each vote on a
+meeting page has one in its corner; the footer links to the same form with no
+page. It opens a form the Worker renders at
+`/virheilmoitus/?sivu=<page>`, which works without JavaScript, and the
+Worker stores what is sent in Supabase (`src/report.ts`,
+`src/report-worker.ts`, `src/render/report.ts`). Setup, triage and spam
+protection: [docs/error-reports.md](../docs/error-reports.md).
+
 ## Style
 
 Quiet and plain, with the type and colours of suomi.fi: Source Sans 3
