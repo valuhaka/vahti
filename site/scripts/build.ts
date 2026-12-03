@@ -128,7 +128,7 @@ async function loadData(): Promise<SiteData> {
   try {
     if ((await db.hasTable('extracted_vote')) && !(await db.hasTable('vote'))) {
       console.warn(
-        '[vahti] votes are still in extracted_vote; run `just votes` once to move them into vote/ballot',
+        '[vahtija] votes are still in extracted_vote; run `just votes` once to move them into vote/ballot',
       );
     }
     const meetings = await listMeetings(db);
@@ -456,7 +456,7 @@ export async function build(): Promise<void> {
     `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files; ${files} files in all`,
   );
   if (compactMeetings.length > 0) {
-    console.log(`[vahti] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
+    console.log(`[vahtija] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
   }
   if (files > FREE_PLAN_FILES) {
     console.warn(
@@ -464,7 +464,7 @@ export async function build(): Promise<void> {
     );
   }
   console.log(
-    `[vahti] built (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
+    `[vahtija] built (${source}) in ${ms} ms (database ${loaded} ms, pages ${ms - loaded} ms), peak ${peak} MB -> ${DIST}`,
   );
 }
 

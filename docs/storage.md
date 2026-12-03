@@ -269,7 +269,7 @@ the site and step 3 need, and a collected meeting is skipped by its
 database row, so nothing is downloaded again. A complete archive of the
 raw files belongs on your own machine (or R2, below).
 
-`vahti-backfill` collects 6 sites at once by default (`--jobs N`,
+`vahtija-backfill` collects 6 sites at once by default (`--jobs N`,
 `VAHTI_JOBS`, or `just collect new --jobs 8` to change it), one thread
 per host, each host still at one request a second. Hosts on a vendor's
 shared cloud (`*.oncloudos.com` for Dynasty, `*.cloudnc.fi` for CloudNC)
@@ -313,7 +313,7 @@ extracted page text is out of the database, and agenda item text is
 compressed. Measured on the same kind of full-size model (now a script:
 `uv run python scripts/storage_model.py <postgres URL>`, which builds the
 old layout at production's row counts, applies the migration and
-`just db repack`, and prints `vahti-db size` before and after):
+`just db repack`, and prints `vahtija-db size` before and after):
 
 | | Before | After |
 |---|---:|---:|
