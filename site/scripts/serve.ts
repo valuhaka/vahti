@@ -67,7 +67,7 @@ export function serve(port: number = PORT): void {
     const response = (await fileResponse(url.pathname)) ?? (await handle(request, { ASSETS: assets }));
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
-  }).listen(port, () => console.log(`[vahti] serving ${DIST} at http://localhost:${port}/`));
+  }).listen(port, () => console.log(`[vahtija] serving ${DIST} at http://localhost:${port}/`));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -161,7 +161,7 @@ export interface PersonLink {
 
 /** One seat or role (membership), with its party. */
 export interface PersonSeat {
-  /** organisation.slug when Vahti collects the organisation, so the seat links to its region. */
+  /** organisation.slug when Vahtija collects the organisation, so the seat links to its region. */
   organisation_slug: string | null;
   /** 'parliament' | 'county' | 'municipality' | 'government' | 'other'. */
   organisation_kind: string;
@@ -169,7 +169,7 @@ export interface PersonSeat {
   organisation_sv: string | null;
   body_fi: string;
   body_sv: string | null;
-  /** body.kind when Vahti collects the body ('council', 'board', ...), else null. */
+  /** body.kind when Vahtija collects the body ('council', 'board', ...), else null. */
   body_kind: string | null;
   role: string;
   /** The role as the source names it, e.g. a minister's portfolio or a government's name. */

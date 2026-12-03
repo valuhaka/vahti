@@ -1,12 +1,12 @@
-"""Command line for people: vahti-people {update,eduskunta,list,show,merge}.
+"""Command line for people: vahtija-people {update,eduskunta,list,show,merge}.
 
-    vahti-people update                 link ballots to people, derive seats (offline)
-    vahti-people eduskunta [--all]      fetch the MP roster, then update
-    vahti-people aluevaalit [--file F]  county councillors and parties from the 2025 election
-    vahti-people kuntavaalit [--org O]  municipal councillors from the 2025 election
-    vahti-people list [--org pirha] [--q name]
-    vahti-people show <uuid | slug | eduskunta:1093>
-    vahti-people merge <keep> <drop>    one human recorded as two people
+    vahtija-people update                 link ballots to people, derive seats (offline)
+    vahtija-people eduskunta [--all]      fetch the MP roster, then update
+    vahtija-people aluevaalit [--file F]  county councillors and parties from the 2025 election
+    vahtija-people kuntavaalit [--org O]  municipal councillors from the 2025 election
+    vahtija-people list [--org pirha] [--q name]
+    vahtija-people show <uuid | slug | eduskunta:1093>
+    vahtija-people merge <keep> <drop>    one human recorded as two people
 
 See pipeline/people.py for how identities are built.
 """
@@ -93,7 +93,7 @@ def _show(db, ref: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="vahti-people", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(prog="vahtija-people", description=__doc__.split("\n")[0])
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("-v", "--verbose", action="store_true")
     sub = parser.add_subparsers(dest="command", required=True)

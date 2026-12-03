@@ -1,4 +1,4 @@
-# Vahti site
+# Vahtija site
 
 Plain HTML, CSS and TypeScript, managed with npm. No framework and no
 bundler. Needs Node 22.18 or newer: Node runs the TypeScript build scripts
@@ -40,7 +40,7 @@ dist/
 ```
 
 Every page has Open Graph and Twitter card tags (`socialMeta` in
-`src/render/layout.ts`), with absolute URLs on the site's address (`[tool.vahti] site` in the
+`src/render/layout.ts`), with absolute URLs on the site's address (`[tool.vahtija] site` in the
 repository's `pyproject.toml`, read by `src/origin.ts`), so links
 shared on WhatsApp, LinkedIn, X and the like show a preview. The image is a
 1200×630 screenshot of the front page in the page's language,

@@ -417,7 +417,7 @@ ${identitySection(person, locale)}
 /** Area filter value for every seat at a level: "level-county". */
 const LEVEL_AREA_PREFIX = 'level-';
 
-/** Area filter value of a seat: the organisation's slug, or its folded name when Vahti does not collect it. */
+/** Area filter value of a seat: the organisation's slug, or its folded name when Vahtija does not collect it. */
 function areaOf(seat: PersonSeat): string {
   return seat.organisation_slug ?? `x-${foldName(seat.organisation_fi).replace(/ /g, '-')}`;
 }

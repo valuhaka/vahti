@@ -36,7 +36,7 @@ migrate:
 import *args:
     {{ DBCLI }} import "{{ DATA_DIR }}/vahti.sqlite" "$@"
 
-# As import, but empties the target's Vahti tables first
+# As import, but empties the target's Vahtija tables first
 import-replace *args:
     {{ DBCLI }} import --replace "{{ DATA_DIR }}/vahti.sqlite" "$@"
 
