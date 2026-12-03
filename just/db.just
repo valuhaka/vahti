@@ -62,6 +62,12 @@ restore:
       echo "just db restore replaces production; run it as: just prod db restore"; exit 1;; esac
     {{ DBCLI }} import --replace --force {{ BACKUP_DB_URL }}
 
+# Replace the local Postgres (LOCAL_DB_URL) with a copy of production: just prod db pull
+pull:
+    @case "${VAHTI_DATABASE_URL:-}" in *@localhost[:/]* | *@127.* | "") \
+      echo "just db pull copies production here; run it as: just prod db pull"; exit 1;; esac
+    {{ DBCLI }} backup {{ LOCAL_DB_URL }}
+
 # Open psql on VAHTI_DATABASE_URL
 psql:
     psql "$VAHTI_DATABASE_URL"

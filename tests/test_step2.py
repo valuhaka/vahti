@@ -13,7 +13,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from pipeline import extract_text, filter_votes, item_text, split_items
+from pipeline import extract_text, filter_votes, item_text, split_items, text_store
 from pipeline.adapters.base import DocumentRef, FetchedDocument, Meeting, Source
 from pipeline.extract_text import extract_bytes, html_to_text
 from pipeline.filter_votes import vote_terms
@@ -366,6 +366,27 @@ def test_split_is_incremental_and_never_blanks_text_it_cannot_see(store, capsys)
         db.execute("SELECT vote_candidate FROM agenda_item WHERE section_no = '105'").fetchone()[0]
         == 1
     )
+
+
+def test_here_report_counts_text_raw_and_neither(store):
+    from pipeline.status import here_report
+
+    data_dir, index = store
+    extract_text.run(index.db, data_dir)
+    report = here_report(index.db, data_dir)
+    # 9 documents, 8 extracted ok or needs_ocr (the PNG is unsupported), all with text here.
+    assert "  pirha                          8       8        0        0" in report
+    assert "neither cannot be split" not in report
+    for f in (data_dir / "raw").rglob("*.html"):
+        f.unlink()
+    index.db.execute("DELETE FROM extraction WHERE document_id = 1")  # not extracted: not counted
+    texts = text_store.TextStore.for_data_dir(data_dir)
+    texts.db.execute("DELETE FROM page_text")
+    texts.db.commit()
+    report = here_report(index.db, data_dir)
+    # The 4 item pages (HTML) have neither; the PDFs and the DOCX still have their raw file.
+    assert "  pirha                          7       0        3        4" in report
+    assert "just collect new --refresh" in report
 
 
 def test_file_sizes_are_recorded_and_filled_in(tmp_path):
