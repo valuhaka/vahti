@@ -120,7 +120,7 @@ alone lists that group. Words after a command go to the CLI it runs:
 | `just votes` / `just votes review` | List extracted votes / only those that failed a check |
 | `just gym` / `just gym stored` / `list` / `check` / `export --sample 20` | Score vote extraction against human-read cases / score what the database holds / list the cases / check the case files / write draft cases to read; see [eval/gym/README.md](eval/gym/README.md) |
 | `just db up` / `just db up-native` / `just db down` | Local Postgres in Docker / from Homebrew / stop it |
-| `just db migrate` / `just db import` / `just db import-replace` / `just db push` / `just db push-check` / `just db push-replace` / `just db backup` / `just db restore` / `just db psql` / `just db site-role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
+| `just db migrate` / `just db import` / `just db import-replace` / `just db push` / `just db push-check` / `just db push-replace` / `just db backup` / `just db restore` / `just db pull` / `just db psql` / `just db site-role` | See [Database](#database) and [docs/deploy.md](docs/deploy.md) |
 | `just db size` / `just db repack` | How storage splits across tables / move page text out and compress item text, once (see [docs/storage.md](docs/storage.md)) |
 | `just prod <command>` | Run one command against Supabase with `.env.supabase`: `just prod db migrate`, `just prod pipeline`, `just prod db size` |
 | `just site setup` / `dev` / `build` / `preview` / `check` | The site: install, serve with rebuilds, build, serve the build, type-check and test |

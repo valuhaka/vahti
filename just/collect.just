@@ -31,3 +31,7 @@ municipalities *args: _contact
 # Files the publishers' servers did not have (404/410): still looked for, or given up
 missing *args:
     @uv run python -m pipeline.status "{{ DATA_DIR }}/vahti.sqlite" --missing "$@"
+
+# Which documents' raw files or extracted text are on this machine, per organisation
+here:
+    @uv run python -m pipeline.status "{{ DATA_DIR }}/vahti.sqlite" --here

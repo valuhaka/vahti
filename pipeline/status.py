@@ -3,6 +3,7 @@
 python -m pipeline.status data/vahti.sqlite   # a SQLite file
 VAHTI_DATABASE_URL=postgresql://... python -m pipeline.status   # Postgres
 python -m pipeline.status --missing [--limit N]   # the files publishers did not have
+python -m pipeline.status --here   # which documents' files or text this machine has
 """
 
 from __future__ import annotations
@@ -158,11 +159,61 @@ def missing_report(db: dbmod.Connection, limit: int | None = None) -> str:
     return "\n".join(out)
 
 
+def here_report(db: dbmod.Connection, data_dir: Path) -> str:
+    """Per organisation: how many of the database's extracted documents have
+    their raw file or their extracted text on this machine (``data_dir``).
+    A document with neither cannot be split or filtered here; for item pages
+    and minutes PDFs that means its meeting's agenda items are left as they
+    are (pipeline/split_items.py), and ``just collect new --refresh`` would
+    download them again."""
+    from . import text_store
+
+    store = text_store.TextStore.for_data_dir(data_dir)
+    have_text = {r[0] for r in store.db.execute("SELECT DISTINCT sha256 FROM page_text")}
+    rows = db.execute(
+        "SELECT o.slug, d.sha256, d.r2_key FROM document d"
+        " JOIN extraction e ON e.document_id = d.id"
+        " JOIN meeting m ON m.id = d.meeting_id JOIN body b ON b.id = m.body_id"
+        " JOIN organisation o ON o.id = b.organisation_id"
+        " WHERE e.status IN ('ok', 'needs_ocr', 'empty')"
+    ).fetchall()
+    per: dict[str, list[int]] = {}
+    for slug, sha, key in rows:
+        counts = per.setdefault(slug, [0, 0, 0, 0])  # documents, text, raw only, neither
+        counts[0] += 1
+        if sha in have_text:
+            counts[1] += 1
+        elif (data_dir / key).exists():
+            counts[2] += 1
+        else:
+            counts[3] += 1
+    out = [
+        f"Extracted documents with their text or raw file in {data_dir.resolve()}:",
+        f"  {'organisation':<22} {'documents':>9} {'text':>7} {'raw only':>8} {'neither':>8}",
+    ]
+    for slug in sorted(per):
+        n, text, raw, neither = per[slug]
+        out.append(f"  {slug:<22} {n:>9} {text:>7} {raw:>8} {neither:>8}")
+    total = [sum(c[i] for c in per.values()) for i in range(4)]
+    out.append(f"  {'total':<22} {total[0]:>9} {total[1]:>7} {total[2]:>8} {total[3]:>8}")
+    if total[3]:
+        out.append(
+            "Documents with neither cannot be split here; their meetings are left as"
+            " they are. `just collect new --refresh <source>` downloads them again."
+        )
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("path", nargs="?", type=Path, default=Path("data/vahti.sqlite"))
     p.add_argument("--missing", action="store_true", help="list the files publishers did not have")
     p.add_argument("--limit", type=int, help="with --missing: at most N files")
+    p.add_argument(
+        "--here",
+        action="store_true",
+        help="which documents' raw files or text are on this machine (next to PATH)",
+    )
     args = p.parse_args(argv)
     if dbmod.database_url():
         db = dbmod.connect(Path("data"), migrate=False)
@@ -173,7 +224,12 @@ def main(argv: list[str] | None = None) -> None:
     else:
         db = dbmod.connect_sqlite(args.path)
     try:
-        print(missing_report(db, args.limit) if args.missing else _summary(db))
+        if args.here:
+            print(here_report(db, args.path.parent))
+        elif args.missing:
+            print(missing_report(db, args.limit))
+        else:
+            print(_summary(db))
     finally:
         db.close()
 
