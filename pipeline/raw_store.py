@@ -355,6 +355,13 @@ CREATE TABLE IF NOT EXISTS person_link (
 """
 
 
+def _text_lost(row) -> bool:
+    """No text was extracted from this download: it is still queued, or its
+    extraction found the raw file missing."""
+    status = row["status"]
+    return status is None or (status == "error" and (row["error"] or "").startswith("missing file"))
+
+
 def _now() -> str:
     return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
 
@@ -479,6 +486,49 @@ class Index:
             ).fetchone()
             is not None
         )
+
+    def _downloads(self, meeting_id: int) -> list[dbmod.Row]:
+        """The meeting's files read as text, with how their extraction went."""
+        return self.db.execute(
+            "SELECT d.id, d.source_url, d.r2_key, e.status, e.error FROM document d"
+            " LEFT JOIN extraction e ON e.document_id = d.id"
+            " WHERE d.meeting_id = ? AND d.kind <> 'vote_data'",
+            (meeting_id,),
+        ).fetchall()
+
+    def textless_urls(self, meeting_id: int, store: LocalRawStore) -> set[str]:
+        """URLs of this meeting whose file is lost: no download of the URL
+        has its text extracted, and none has its raw file here.
+
+        That happens when a run collects a meeting and then stops before its
+        raw files are kept (a cancelled GitHub Actions run whose cache was
+        not saved): the database says the meeting is collected, but the
+        files that step 2 needs are gone. Backfill fetches these URLs again.
+        A file whose extraction failed for another reason (a broken PDF) is
+        not lost, and an extraction that found the file missing is.
+        """
+        rows = self._downloads(meeting_id)
+        has_text: dict[str, bool] = {}
+        for r in rows:
+            here = not _text_lost(r) or store.exists(r["r2_key"])
+            has_text[r["source_url"]] = has_text.get(r["source_url"], False) or here
+        return {url for url, here in has_text.items() if not here}
+
+    def requeue_lost(self, meeting_id: int, urls: set[str], store: LocalRawStore) -> int:
+        """Put the downloads of these URLs whose raw file is here again, and
+        whose text was never extracted, back in the extraction queue.
+        Returns how many."""
+        if not urls:
+            return 0
+        ids = [
+            r["id"]
+            for r in self._downloads(meeting_id)
+            if r["source_url"] in urls and _text_lost(r) and store.exists(r["r2_key"])
+        ]
+        for doc_id in ids:
+            self.db.execute("UPDATE document SET extracted_at = NULL WHERE id = ?", (doc_id,))
+        self.db.commit()
+        return len(ids)
 
     def add_document(
         self,

@@ -13,7 +13,9 @@ minutes ("tarkastamaton") and agendas are fetched again on every run until the
 approved minutes appear. A file the site answers 404 for (an attachment that
 was withdrawn or is not published yet) is skipped with a warning and the rest
 of the meeting kept; the meeting is fetched again on later runs until the file
-appears or the meeting is RETRY_MISSING_DAYS old.
+appears or the meeting is RETRY_MISSING_DAYS old. A file collected earlier
+whose raw file is gone and whose text was never extracted (a run stopped
+before it kept its files) is fetched again, even for a complete meeting.
 
 Each fetched meeting is logged with what it is and why it is fetched:
 "minutes, first time" (new, or just brought into range by an earlier
@@ -165,6 +167,7 @@ def backfill_source(
         "files_new": 0,
         "failed": 0,
         "missing": 0,
+        "refetched": 0,
         "listed": 0,
         "stopped": 0,
     }
@@ -191,15 +194,24 @@ def backfill_source(
             if limit is not None and stats["meetings"] >= limit:
                 break
             row = index.upsert_meeting(body_id, meeting)
+            # Files collected before whose raw file and text are both gone
+            # (a run stopped before keeping them): fetched again, even for a
+            # meeting that is otherwise complete.
+            lost = index.textless_urls(row["id"], store)
             if (
                 not refresh
+                and not lost
                 and row["collected_status"] == FINAL_STATUS
                 and meeting.status == FINAL_STATUS
             ):
                 stats["skipped"] += 1
                 continue
             stats["meetings"] += 1
-            log.info("%s %s: %s", source_id, meeting.held_on, _why(row, meeting.status, refresh))
+            why = _why(row, meeting.status, refresh)
+            if lost and not refresh:
+                why += f", {_n(len(lost), 'lost file')} to fetch again"
+                stats["refetched"] += len(lost)
+            log.info("%s %s: %s", source_id, meeting.held_on, why)
             try:
                 # Skip files we already hold for this meeting, unless the
                 # meeting's status changed (e.g. unchecked -> approved minutes),
@@ -208,8 +220,10 @@ def backfill_source(
                 check_held = same_status and not refresh
                 mid = row["id"]
 
-                def skip(url: str, mid: int = mid, check_held: bool = check_held) -> bool:
-                    return check_held and index.has_url(mid, url)
+                def skip(
+                    url: str, mid: int = mid, check_held: bool = check_held, lost: set = lost
+                ) -> bool:
+                    return check_held and url not in lost and index.has_url(mid, url)
 
                 missing: list = []
 
@@ -221,6 +235,7 @@ def backfill_source(
                     key, sha, written = store.put(source.org, doc.content, ext)
                     stats["files_new"] += int(written)
                     stats["documents_new"] += int(index.add_document(row["id"], doc, key, sha))
+                index.requeue_lost(mid, lost, store)
                 stats["missing"] += len(missing)
                 retry = missing and (today - meeting.held_on).days <= RETRY_MISSING_DAYS
                 index.record_missing(mid, missing, gave_up=bool(missing) and not retry)
@@ -321,6 +336,8 @@ def source_summary(sid: str, stats: dict, took: str) -> str:
             part += f", {_n(stats['documents_new'], 'new document')}"
             part += f" ({_n(stats['files_new'], 'file')})"
         parts.append(part)
+    if stats.get("refetched"):
+        parts.append(f"{_n(stats['refetched'], 'lost file')} fetched again")
     if stats["skipped"]:
         parts.append(f"{stats['skipped']} already complete")
     if not stats["meetings"]:

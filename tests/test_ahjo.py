@@ -145,3 +145,53 @@ def test_backfill(tmp_path):
     assert site.requests.count(page) == 1
     # The debate transcript is not collected.
     assert not any("keskustelu" in r or "08_kvsto" in r for r in site.requests)
+
+
+def test_backfill_fetches_lost_files_again(tmp_path):
+    """A run that collected meetings but lost their raw files before step 2
+    (a cancelled CI run whose cache was not saved) leaves meetings marked
+    complete with no text. The next backfill fetches those files again and
+    puts them back in the extraction queue."""
+    from pipeline import extract_text
+
+    site = FakeSite()
+    store = LocalRawStore(tmp_path)
+    index = Index.open(tmp_path)
+    with client(site) as c:
+        backfill_source(
+            "helsinki-valtuusto", source(), AhjoAdapter(c, today=dt.date(2025, 10, 1)), store, index
+        )
+    for path in (tmp_path / "raw").rglob("*.*"):
+        path.unlink()
+    extract_text.run(index.db, tmp_path)
+    statuses = {r[0] for r in index.db.execute("SELECT error FROM extraction")}
+    assert all(s.startswith("missing file") for s in statuses)
+    minutes_id = index.db.execute(
+        "SELECT id FROM meeting WHERE listed_status = 'minutes'"
+    ).fetchone()[0]
+    assert index.textless_urls(minutes_id, store)
+
+    site.requests.clear()
+    with client(site) as c:
+        stats = backfill_source(
+            "helsinki-valtuusto", source(), AhjoAdapter(c, today=dt.date(2025, 10, 1)), store, index
+        )
+    # The complete minutes meeting is fetched again for its lost files.
+    assert stats["refetched"] > 0 and stats["skipped"] == 0
+    assert any("hel-2025-000101" in r for r in site.requests)
+    assert not index.textless_urls(minutes_id, store)
+    queued = index.db.execute(
+        "SELECT count(*) FROM document WHERE meeting_id = ? AND extracted_at IS NULL",
+        (minutes_id,),
+    ).fetchone()[0]
+    total = index.db.execute(
+        "SELECT count(*) FROM document WHERE meeting_id = ?", (minutes_id,)
+    ).fetchone()[0]
+    assert queued == total
+
+    # With the files here again, the complete meeting is skipped as before.
+    with client(site) as c:
+        stats = backfill_source(
+            "helsinki-valtuusto", source(), AhjoAdapter(c, today=dt.date(2025, 10, 1)), store, index
+        )
+    assert stats["refetched"] == 0 and stats["skipped"] == 1

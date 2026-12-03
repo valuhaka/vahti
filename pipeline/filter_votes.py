@@ -64,6 +64,8 @@ _ROLL_LINE = re.compile(
 )
 ROLL_CALL_MIN_LINES = 3
 ROLL_CALL_TERM = "jaa/ei-luettelo"
+# Items marked between commits, so a stopped run keeps most of its work.
+COMMIT_EVERY = 100
 
 
 def _norm(term: str) -> str:
@@ -164,6 +166,10 @@ def run(db: Connection, meeting_ids: list[int] | None = None) -> FilterStats:
             stats.candidates += candidate
             if candidate:
                 stats.by_meeting[item["held_on"]] = stats.by_meeting.get(item["held_on"], 0) + 1
+            if stats.items % COMMIT_EVERY == 0:
+                # Keep what is done if the run is stopped (a CI time limit):
+                # a marked item is not read again by the next run.
+                db.commit()
             progress.step()
     db.commit()
     return stats
