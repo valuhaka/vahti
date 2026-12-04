@@ -1,0 +1,18 @@
+# The archive: every county and municipal meeting the sites still list,
+# raw files only, into Cloudflare R2 before the sites delete them
+# (docs/archive.md). Needs VAHTI_CONTACT and the VAHTI_R2_* variables.
+
+set working-directory := ".."
+set positional-arguments
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+import "common.just"
+
+# Collect what the sites list and the archive lacks, oldest first (source ids, --jobs N, --limit N)
+[default]
+run *args: _contact
+    uv run vahti-archive run "$@"
+
+# What the archive holds, per kind of organisation
+status:
+    uv run vahti-archive status

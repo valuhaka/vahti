@@ -1,0 +1,92 @@
+# The archive
+
+Most municipalities and counties keep only one to two years of meetings
+online and then delete them from their servers (docs/history-depth.md). The
+archive collects every meeting the sites still list, of every county and
+every municipality in `pipeline/config/municipalities.yaml`, before it goes,
+and keeps the raw files (meeting pages, minutes, agendas, attachments) in a
+Cloudflare R2 bucket.
+
+It only collects. Nothing is extracted (no text, agenda items or votes), and
+the production database is not touched, so the site and the Supabase free
+plan stay as they are. Processing the municipalities beyond the pilot is a
+later decision; the files will be there for it.
+
+- **Oldest first.** Each source's oldest listed meeting is collected first:
+  those are the next to be deleted.
+- **Polite as the pipeline.** robots.txt, one request a second per site, four
+  per vendor cloud (`pipeline/http.py`), the contact address in the
+  User-Agent.
+- **Its own index.** Which meetings and files the archive holds is a SQLite
+  file kept in the bucket (`index/vahti.sqlite.gz`) and saved every 20
+  minutes, so a run on your machine and the nightly run carry on from each
+  other. A lock in the bucket (`index/lock`) stops two runs at once.
+- **Files** are at the same keys as everywhere else: `raw/{org}/{sha256}.{ext}`,
+  written once, never overwritten.
+
+## Size and cost
+
+About 110 GB for the two years the sites list now (the 1 December projection
+was 85 GB for 18 months of 138 municipalities, docs/storage.md), then about
+40 GB a year. R2 is free up to 10 GB, then $0.015 per GB-month, so about
+$1.50 a month now. Downloads from R2 are free.
+
+The first run is about 480,000 requests. Most sites are on Dynasty's shared
+cloud, which gets at most four requests a second from us, so it takes about
+a day and a half however many jobs run. After that a night is a few
+thousand requests, a few minutes.
+
+## Setting it up
+
+1. **Bucket.** Cloudflare dashboard > R2 Object Storage > Create bucket,
+   for example `vahti-archive`. Location: Automatic, or the EU jurisdiction.
+   Keep it private (no public access).
+2. **Token.** R2 Object Storage > Manage API tokens > Create API token:
+   permission **Object Read & Write**, applied to that bucket only. Note the
+   Access Key ID, the Secret Access Key and your Account ID (shown on the R2
+   overview page).
+3. **On your machine**, in `.env` beside `VAHTI_CONTACT`:
+
+   ```
+   VAHTI_R2_ACCOUNT_ID=...
+   VAHTI_R2_ACCESS_KEY_ID=...
+   VAHTI_R2_SECRET_ACCESS_KEY=...
+   VAHTI_R2_BUCKET=vahti-archive
+   ```
+
+4. **In GitHub**, Settings > Secrets and variables > Actions: secrets
+   `VAHTI_R2_ACCOUNT_ID`, `VAHTI_R2_ACCESS_KEY_ID`,
+   `VAHTI_R2_SECRET_ACCESS_KEY` (`VAHTI_CONTACT` is there already), and the
+   variable `VAHTI_R2_BUCKET`.
+
+## The first run, on your machine
+
+```
+just archive run --limit 1 helsinki-valtuusto
+just archive status
+just archive run
+```
+
+The first line is a smoke test. The last runs for about a day and a half with
+nothing stored on your disk but the index (a few hundred MB). Stop it any
+time with Ctrl-C: the jobs finish the meeting they are on, the index is
+saved and the lock dropped. `just archive run` again carries on.
+
+## Then nightly, in GitHub Actions
+
+When the first run is done, set the repository variable
+`VAHTI_ARCHIVE_SCHEDULE` to `on`. `.github/workflows/archive.yml` then runs
+at 00:45 UTC, before the pipeline, collecting what is new; the run summary
+shows `just archive status`. A run stops itself after five hours and the
+next night carries on, so the first run could also be done this way, in
+about seven nights, at about 2,000 Actions minutes (the private repository's
+free month).
+
+## What it does not cover
+
+- The 86 municipalities on Tweb and the 16 on their own sites are not in
+  `municipalities.yaml` yet, so the archive does not see them. The Tweb
+  hosts refuse cloud addresses (docs/history-depth.md); adding them is
+  scouting from a Finnish connection first.
+- The pilot cities' and counties' text and votes still come from the
+  pipeline as before; the archive only adds their raw files.
