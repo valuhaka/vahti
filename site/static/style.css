@@ -3142,3 +3142,17 @@ dfn.term:focus {
 .vote-lead strong {
   font-weight: 500;
 }
+
+/* A meeting page is an index: each vote one line, linking to its own page (src/render/meeting.ts). */
+.vote-lines {
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.vote-line {
+  padding: 4px 0;
+  line-height: 1.5;
+}
+.vote-line .muted {
+  font-size: 0.9375rem;
+}

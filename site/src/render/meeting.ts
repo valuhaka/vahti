@@ -3,8 +3,9 @@ import type { AgendaItem, MeetingSummary, Region, VoteSummary } from '../db/inde
 import { levelOf } from '../levels.ts';
 import type { PartyBallot } from '../parties.ts';
 import { html, type SafeHtml } from './html.ts';
-import { layout, levelPath, meetingPath, regionPath, type Crumb } from './layout.ts';
-import { voteBlock, voteList } from './vote.ts';
+import { layout, levelPath, meetingPath, regionPath, votePath, type Crumb } from './layout.ts';
+import { countText, reviewBadge, voteBlock, voteList } from './vote.ts';
+import { sidesOf } from './vote-page.ts';
 
 export interface MeetingData {
   meeting: MeetingSummary;
@@ -24,6 +25,26 @@ function pdfPageUrl(url: string, page: number): string {
 export function meetingTitle(meeting: MeetingSummary, locale: Locale): string {
   const body = localisedName({ name_fi: meeting.body_fi, name_sv: meeting.body_sv }, locale);
   return `${body} ${formatDate(meeting.held_on, locale)}`;
+}
+
+/**
+ * A vote in the item index: one line linking to the vote's own page, with
+ * its result in words ("Mietintö voitti äänin 89–88"). It keeps the old
+ * anchor (#v12), so links to the vote on this page still land on it.
+ */
+function voteLine(vote: VoteSummary, locale: Locale): SafeHtml {
+  const dict = getDictionary(locale);
+  const sides = sidesOf(vote);
+  const winner = vote.outcome === 'yes' || vote.outcome === 'no' ? vote.outcome : null;
+  const fill = (s: string) =>
+    s
+      .replace('{yes}', countText(vote.counts.yes, locale))
+      .replace('{no}', countText(vote.counts.no, locale))
+      .replace('{winner}', winner ? (sides[winner] ?? dict.votes[winner]) : '');
+  const result = vote.outcome === 'tie' ? fill(dict.votePage.leadTie) : winner ? fill(dict.votePage.lead) : null;
+  return html`<li class="vote-line" id="v${vote.id}"><a href="${votePath(locale, vote.uuid!)}">${dict.meeting.vote} ${vote.seq}: ${
+    sides.context ?? vote.question
+  }</a>${reviewBadge(vote, locale)}${result && html` <span class="muted">${result}</span>`}</li>`;
 }
 
 function itemBlock(
@@ -57,7 +78,11 @@ ${
   }</p>`
 }
 <p class="links">${links.map((l, i) => html`${i > 0 && ' · '}${l}`)}</p>
-${votes.map((v) => voteBlock(v, ballots.filter((b) => b.vote_id === v.id), locale, { compact }))}
+${
+  votes.some((v) => v.uuid) &&
+  html`<ul class="vote-lines">${votes.filter((v) => v.uuid).map((v) => voteLine(v, locale))}</ul>`
+}
+${votes.filter((v) => !v.uuid).map((v) => voteBlock(v, ballots.filter((b) => b.vote_id === v.id), locale, { compact }))}
 <details>
 <summary>${t.showText}</summary>
 <div class="item-text">${item.text}</div>

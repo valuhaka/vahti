@@ -329,13 +329,15 @@ export async function build(): Promise<void> {
   // Meeting and person pages: small ones go into shards for the Worker to
   // render on request, big ones are written as files (src/pages.ts).
   const shards = new ShardWriter();
+  const withPage = new Set(data.votes.filter((v) => v.uuid).map((v) => v.id));
   const staticMeetings: MeetingData[] = [];
   for (const meeting of data.meetings) {
     const input: MeetingData = {
       meeting,
       items: data.items.get(meeting.id) ?? [],
       votes: votesByMeeting.get(meeting.id) ?? [],
-      ballots: resolved.get(meeting.id) ?? [],
+      // A vote with its own page is one line here; only a vote without one shows its ballots.
+      ballots: (resolved.get(meeting.id) ?? []).filter((b) => !withPage.has(b.vote_id)),
       region: regionBySlug.get(meeting.organisation_slug),
     };
     if (meetingRows(input) > STATIC_ROWS) staticMeetings.push(input);

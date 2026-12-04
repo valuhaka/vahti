@@ -7,6 +7,7 @@ import { PartyBook } from '../src/parties.ts';
 import { votePath } from '../src/render/layout.ts';
 import { effectOf, renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
 import { handle, type Env } from '../src/worker.ts';
+import { renderMeeting } from '../src/render/meeting.ts';
 
 const UUID = '7fb0bca1-ebfd-57c4-ab26-57e57a57c18e';
 
@@ -147,6 +148,14 @@ describe('vote pages', () => {
     assert.match(page, /<ul class="side-parties"><li title="Kansallinen Kokoomus"><i style="background:#[0-9a-f]{6}"><\/i>kok <b>2<\/b><\/li><\/ul>/);
     assert.match(page, new RegExp(`https://havain.org/aanestykset/${UUID}/`));
     assert.match(page, /data:text\/csv/);
+  });
+
+  it('lists a vote with its own page as one line on the meeting page, keeping its old anchor', () => {
+    const d = data();
+    const item = { id: 9, section_no: '3', title: vote.item_title, text: '', source: 'item_page' as const, source_url: 'https://example.org', minutes_url: null, minutes_page: null, vote_candidate: 1, vote_terms: [] };
+    const page = renderMeeting('fi', { meeting, items: [item], votes: [vote], ballots: d.ballots });
+    assert.match(page, new RegExp(`<li class="vote-line" id="v2"><a href="/aanestykset/${UUID}/">Äänestys 1: 1. lakiehdotus, 56 c §</a> <span class="muted">Mietintö voitti äänin 2–1.</span></li>`));
+    assert.doesNotMatch(page, /ballot-table|ballot-groups/);
   });
 
   it('serves the page from its shard and sends other forms to the canonical address', async () => {
