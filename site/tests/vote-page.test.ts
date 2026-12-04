@@ -150,11 +150,12 @@ describe('vote pages', () => {
     assert.match(page, /data:text\/csv/);
   });
 
-  it('lists a vote with its own page as one line on the meeting page, keeping its old anchor', () => {
+  it('links each vote from its item on the meeting page, keeping its old anchor', () => {
     const d = data();
     const item = { id: 9, section_no: '3', title: vote.item_title, text: '', source: 'item_page' as const, source_url: 'https://example.org', minutes_url: null, minutes_page: null, vote_candidate: 1, vote_terms: [] };
     const page = renderMeeting('fi', { meeting, items: [item], votes: [vote], ballots: d.ballots });
-    assert.match(page, new RegExp(`<li class="vote-line" id="v2"><a href="/aanestykset/${UUID}/">Äänestys 1: 1. lakiehdotus, 56 c §</a> <span class="muted">Mietintö voitti äänin 2–1.</span></li>`));
+    assert.match(page, new RegExp(`<a id="v2" href="/aanestykset/${UUID}/">Äänestys 1</a>`));
+    assert.match(page, new RegExp(`<td class="vote-name" data-sort="[^"]*"><a href="/aanestykset/${UUID}/"`));
     assert.doesNotMatch(page, /ballot-table|ballot-groups/);
   });
 

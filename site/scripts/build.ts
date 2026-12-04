@@ -77,7 +77,6 @@ const LANDER_HALL = 'assets/lander/eduskunta.svg';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
 import { SEARCH_DIR, searchRecords, writeSearchIndex } from '../src/search.ts';
 import {
-  COMPACT_PAGE_BYTES,
   MAX_ASSET_BYTES,
   STATIC_ROWS,
   ShardWriter,
@@ -329,15 +328,13 @@ export async function build(): Promise<void> {
   // Meeting and person pages: small ones go into shards for the Worker to
   // render on request, big ones are written as files (src/pages.ts).
   const shards = new ShardWriter();
-  const withPage = new Set(data.votes.filter((v) => v.uuid).map((v) => v.id));
   const staticMeetings: MeetingData[] = [];
   for (const meeting of data.meetings) {
     const input: MeetingData = {
       meeting,
       items: data.items.get(meeting.id) ?? [],
       votes: votesByMeeting.get(meeting.id) ?? [],
-      // A vote with its own page is one line here; only a vote without one shows its ballots.
-      ballots: (resolved.get(meeting.id) ?? []).filter((b) => !withPage.has(b.vote_id)),
+      ballots: resolved.get(meeting.id) ?? [],
       region: regionBySlug.get(meeting.organisation_slug),
     };
     if (meetingRows(input) > STATIC_ROWS) staticMeetings.push(input);
@@ -415,9 +412,6 @@ export async function build(): Promise<void> {
       )
     : Promise.resolve(0);
   let pages = 0;
-  const compactMeetings: number[] = [];
-  // A meeting too big in one language is too big in the others: build it compact straight away.
-  const compactIds = new Set<number>();
   for (const locale of LOCALES) {
     // A language without data pages (DATA_LOCALES) has the front page, About and the 404 page only.
     if (!hasData(locale)) {
@@ -455,16 +449,7 @@ export async function build(): Promise<void> {
       pages += 1;
     }
     for (const input of staticMeetings) {
-      const id = input.meeting.id;
-      let page = compactIds.has(id) ? null : renderMeeting(locale, input);
-      if (page === null || Buffer.byteLength(page) > COMPACT_PAGE_BYTES) {
-        page = renderMeeting(locale, input, { compact: true });
-        if (!compactIds.has(id)) {
-          compactIds.add(id);
-          compactMeetings.push(id);
-        }
-      }
-      await write(meetingFile(locale, input.meeting.id), page);
+      await write(meetingFile(locale, input.meeting.id), renderMeeting(locale, input));
       pages += 1;
     }
   }
@@ -514,9 +499,6 @@ export async function build(): Promise<void> {
   console.log(
     `[vahti] ${pages} static pages, ${shards.pageCount * LOCALES.length} rendered on request from ${shardFiles} shard files, search index of ${data.votes.length} votes in ${searchFiles} files, ${apiFiles} API files; ${files} files in all`,
   );
-  if (compactMeetings.length > 0) {
-    console.log(`[vahti] meetings built compact (pages over ${COMPACT_PAGE_BYTES / 2 ** 20} MiB): ${compactMeetings.join(', ')}`);
-  }
   if (files > FREE_PLAN_FILES) {
     console.warn(
       `::warning::dist/ has ${files} files; Cloudflare's free plan deploys at most ${FREE_PLAN_FILES} (docs/storage.md)`,
