@@ -93,6 +93,37 @@ export function sidesOf(vote: Pick<VoteSummary, 'yes_means' | 'no_means' | 'ques
 
 const SIDE_ORDER: readonly Choice[] = ['yes', 'no', 'blank', 'absent'];
 
+/** What the winning side did, as far as the words of the two sides tell. */
+export type Effect = 'returned' | 'decidedNow' | 'confidence' | 'noConfidence' | 'rejected' | 'kept' | 'changed' | 'basis';
+
+const RETURN = /palaut|pöydälle|jatkovalmistel/i;
+const BASE = /mietin|pohja(?:ehdotu|esity)|päätös(?:ehdotu|esity)|esittelijän|hallituksen esity|alkuperäi/i;
+
+/**
+ * The outcome in plain words, worked out by rule from the two sides and the
+ * question; null when the words don't tell (then the page says nothing).
+ * Order matters: a motion to send back or table, a vote of confidence, a
+ * vote on the basis for debate, a rejection, and only then whether the
+ * prepared proposal (the committee report, the board's proposal) held.
+ */
+export function effectOf(vote: Pick<VoteSummary, 'outcome' | 'question'>, sides: Sides): Effect | null {
+  if (vote.outcome !== 'yes' && vote.outcome !== 'no') return null;
+  const win = sides[vote.outcome];
+  const lose = sides[vote.outcome === 'yes' ? 'no' : 'yes'];
+  if (!win || !lose) return null;
+  if (RETURN.test(win) && !RETURN.test(lose)) return 'returned';
+  if (RETURN.test(lose) && !RETURN.test(win)) return 'decidedNow';
+  if (/epäluottamus/i.test(win)) return 'noConfidence';
+  if (/luottamus/i.test(win) && /epäluottamus/i.test(lose)) return 'confidence';
+  if (/käsittelyn pohja/i.test(`${vote.question} ${sides.context ?? ''}`)) return 'basis';
+  if (/hylk/i.test(win) && !/hylk/i.test(lose)) return 'rejected';
+  const winBase = BASE.test(win);
+  const loseBase = BASE.test(lose);
+  if (winBase && !loseBase) return 'kept';
+  if (loseBase && !winBase) return 'changed';
+  return null;
+}
+
 function partyKey(b: PartyBallot): string {
   return b.party_row?.slug ?? (b.party ? `?${b.party}` : '');
 }
@@ -126,6 +157,13 @@ function byParty(ballots: readonly PartyBallot[]): PartyBallot[][] {
     .map(([, list]) => list.sort((x, y) => Number(dissents(x)) - Number(dissents(y))));
 }
 
+/** A side's name inside a sentence: a common word lower-cased ("mietintö"), a person's name kept. */
+function inSentence(text: string): string {
+  return /^(?:Mietin|Pohja|Päätös|Esittelijän|Hallituksen|Valiokunnan|Ehdotus|Vastalau|Asia|Alkuperäi|Muutos)/.test(text)
+    ? text.charAt(0).toLocaleLowerCase('fi') + text.slice(1)
+    : text;
+}
+
 function sideName(choice: 'yes' | 'no', sides: Sides, locale: Locale): string {
   return sides[choice] ?? getDictionary(locale).votes[choice];
 }
@@ -157,6 +195,19 @@ ${rows.map(
 </figure>`;
 }
 
+/** The parties on one side, largest first: a colour dot, the short name and the count. */
+function sideParties(ballots: readonly PartyBallot[], choice: 'yes' | 'no', locale: Locale): SafeHtml | false {
+  const groups = byParty(ballots.filter((b) => b.choice === choice && partyKey(b) !== '')).sort((a, b) => b.length - a.length);
+  if (groups.length === 0) return false;
+  return html`<ul class="side-parties">${groups.map(
+    (g) =>
+      html`<li title="${partyLabel(g[0]!, locale)}"><i style="background:${partyColour(g[0]!.party_row)}"></i>${shortParty(
+        g[0]!,
+        locale,
+      )} <b>${formatNumber(g.length, locale)}</b></li>`,
+  )}</ul>`;
+}
+
 function joinList(items: readonly (SafeHtml | string)[], locale: Locale): SafeHtml {
   const and = getDictionary(locale).votePage.and;
   return html`${items.map((x, i) => html`${i > 0 && (i === items.length - 1 ? ` ${and} ` : ', ')}${x}`)}`;
@@ -183,7 +234,7 @@ function partyStory(ballots: readonly PartyBallot[], sides: Sides, locale: Local
   const names = shown.map(
     (b) =>
       html`${b.person_slug ? html`<a href="${personPath(locale, b.person_slug)}">${b.name}</a>` : b.name} (${shortParty(b, locale)}, ${
-        (b.choice === 'yes' || b.choice === 'no') && sides[b.choice] ? sides[b.choice] : t.votes[b.choice].toLocaleLowerCase(locale)
+        (b.choice === 'yes' || b.choice === 'no') && sides[b.choice] ? inSentence(sides[b.choice]!) : t.votes[b.choice].toLocaleLowerCase(locale)
       })`,
   );
   if (rebels.length > shown.length) names.push(html`${t.votePage.more.replace('{n}', formatNumber(rebels.length - shown.length, locale))}`);
@@ -238,6 +289,16 @@ export function renderVotePage(locale: Locale, data: VoteData): string {
       .replace('{no}', countText(no, locale))
       .replace('{winner}', winner ? sideName(winner, sides, locale) : '');
   const lead = vote.outcome === 'tie' ? fill(t.leadTie) : winner ? fill(t.lead) : null;
+  const effectKind = effectOf(vote, sides);
+  const last = data.siblings.length > 1 ? data.siblings[data.siblings.length - 1]! : null;
+  const effect =
+    effectKind &&
+    [
+      t.effect[effectKind].replace('{winner}', winner ? inSentence(sideName(winner, sides, locale)) : ''),
+      last && last.id !== vote.id && effectKind !== 'returned' ? t.effect.later.replace('{last}', `${dict.meeting.vote} ${last.seq}`) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   const margin = yes !== null && no !== null && yes !== no ? Math.abs(yes - no) : null;
   const blank = vote.counts.blank ?? 0;
   const absent = vote.counts.absent ?? 0;
@@ -253,6 +314,7 @@ export function renderVotePage(locale: Locale, data: VoteData): string {
   }</p>
 <p class="side-n">${countText(vote.counts[c], locale)}</p>
 <p class="side-how">${c === 'yes' ? t.votedYes : t.votedNo}</p>
+${sideParties(ballots, c, locale)}
 </div>`;
 
   const siblings =
@@ -289,7 +351,7 @@ ${
   (vote.item_title || sides.context) &&
   html`<p class="vote-question">${dict.meeting.vote} ${vote.seq}: ${withTerms(sides.context ?? vote.question, locale, seen)}</p>`
 }
-${lead && html`<p class="vote-lead">${lead}</p>`}
+${lead && html`<p class="vote-lead">${lead}${effect && html` <strong>${effect}</strong>`}</p>`}
 </header>
 ${
   (yes !== null || no !== null) &&

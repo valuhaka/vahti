@@ -5,7 +5,7 @@ import { withTerms } from '../src/glossary.ts';
 import { VOTE_SHARDS, ShardWriter, routeOf, shardFileOf, voteShard } from '../src/pages.ts';
 import { PartyBook } from '../src/parties.ts';
 import { votePath } from '../src/render/layout.ts';
-import { renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
+import { effectOf, renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
 import { handle, type Env } from '../src/worker.ts';
 
 const UUID = '7fb0bca1-ebfd-57c4-ab26-57e57a57c18e';
@@ -114,6 +114,21 @@ describe('vote pages', () => {
     assert.deepEqual([council.yes, council.no], ['Pohjaehdotus', 'Virtasen ehdotus']);
   });
 
+  it('says in plain words what the winning side did, or nothing', () => {
+    const s = (yes: string, no: string, context: string | null = null) => ({ yes, no, context });
+    const q = { outcome: 'yes' as const, question: '' };
+    assert.equal(effectOf(q, s('Mietintö', 'Mattilan ehdotus (vl)')), 'kept');
+    assert.equal(effectOf({ ...q, outcome: 'no' }, s('Mietintö', 'Mattilan ehdotus (vl)')), 'changed');
+    assert.equal(effectOf(q, s('Asian käsittelyä jatketaan', 'Asia palautetaan valmisteluun')), 'decidedNow');
+    assert.equal(effectOf({ ...q, outcome: 'no' }, s('Asian käsittelyä jatketaan', 'Asia palautetaan valmisteluun')), 'returned');
+    assert.equal(effectOf(q, s('Luottamus', 'Epäluottamus')), 'confidence');
+    assert.equal(effectOf({ ...q, outcome: 'no' }, s('Luottamus', 'Epäluottamus')), 'noConfidence');
+    assert.equal(effectOf({ ...q, question: 'Käsittelyn pohja' }, s('Mietintö', 'Vastalause')), 'basis');
+    assert.equal(effectOf(q, s('Hylkäävä ehdotus', 'Hyväksyvä ehdotus')), 'rejected');
+    assert.equal(effectOf(q, s('Virtasen ehdotus', 'Korhosen ehdotus')), null);
+    assert.equal(effectOf({ ...q, outcome: 'tie' }, s('Mietintö', 'Vastalause')), null);
+  });
+
   it('explains each procedure word once, in the page language', () => {
     const seen = new Set<string>();
     const first = withTerms('Mietintö ja vastalause, mietinnön mukaan', 'en', seen).__html;
@@ -128,6 +143,8 @@ describe('vote pages', () => {
     assert.match(page, /class="vote-side won"/);
     assert.match(page, /<dfn class="term"[^>]*>Mietintö<\/dfn>/);
     assert.match(page, /class="rebel"/);
+    assert.match(page, /<strong>Ei muutosta valmisteltuun ehdotukseen/);
+    assert.match(page, /<ul class="side-parties"><li title="Kansallinen Kokoomus"><i style="background:#[0-9a-f]{6}"><\/i>kok <b>2<\/b><\/li><\/ul>/);
     assert.match(page, new RegExp(`https://havain.org/aanestykset/${UUID}/`));
     assert.match(page, /data:text\/csv/);
   });

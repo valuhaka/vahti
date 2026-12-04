@@ -346,6 +346,17 @@ export const fi = {
     tie: 'Tasan',
   },
   votePage: {
+    effect: {
+      returned: 'Asiasta ei päätetty nyt: se palautettiin valmisteluun tai pantiin pöydälle.',
+      decidedNow: 'Asia ratkaistiin heti: ehdotus palauttaa se valmisteluun tai panna pöydälle hylättiin.',
+      confidence: 'Hallitus sai eduskunnan luottamuksen ja jatkaa.',
+      noConfidence: 'Hallitus ei saanut eduskunnan luottamusta.',
+      rejected: 'Ehdotus hylättiin.',
+      kept: 'Ei muutosta valmisteltuun ehdotukseen: se hyväksyttiin, ja muutosehdotus hylättiin.',
+      changed: 'Päätös muuttui valmistellusta: hyväksyttiin {winner}.',
+      basis: 'Käsittelyn pohjaksi valittiin {winner}. Varsinainen päätös tehtiin sen jälkeen.',
+      later: 'Asiassa äänestettiin vielä tämän jälkeen ({last}).',
+    },
     won: 'Voitti',
     votedYes: 'äänesti Jaa',
     votedNo: 'äänesti Ei',

@@ -3113,3 +3113,32 @@ dfn.term:focus {
   height: 1px;
   overflow: hidden;
 }
+
+/* A vote page's side: the parties on it, largest first (src/render/vote-page.ts). */
+.side-parties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.side-parties li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.side-parties i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.side-parties b {
+  color: var(--text);
+  font-weight: 500;
+}
+.vote-lead strong {
+  font-weight: 500;
+}

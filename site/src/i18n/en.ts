@@ -343,6 +343,17 @@ export const en: Dictionary = {
     tie: 'Tie',
   },
   votePage: {
+    effect: {
+      returned: 'Nothing was decided this time: the matter went back for preparation or was tabled.',
+      decidedNow: 'The matter was decided there and then: the motion to send it back or table it failed.',
+      confidence: 'The government kept the confidence of Parliament and carries on.',
+      noConfidence: 'The government lost the confidence of Parliament.',
+      rejected: 'The proposal was rejected.',
+      kept: 'No change to the prepared proposal: it was adopted and the amendment failed.',
+      changed: 'The decision changed from the prepared proposal: adopted instead was {winner}.',
+      basis: '{winner} was chosen as the basis for the debate. The decision itself came after.',
+      later: 'There were further votes on the matter after this one ({last}).',
+    },
     won: 'Won',
     votedYes: 'voted Yes',
     votedNo: 'voted No',
