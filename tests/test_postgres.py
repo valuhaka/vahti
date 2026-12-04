@@ -424,3 +424,92 @@ def test_integrity_checks_run_on_the_schema(pg_url):
         pg.close()
     assert [r[0].name for r in results] == [c.name for c in db_check.CHECKS]
     assert all(n == 0 for _, n, _, _ in results), [(r[0].name, r[2]) for r in results if r[1] != 0]
+
+
+def _drop(db):
+    """Close ``db``'s connection from the server side, as a pooler timeout does."""
+    import psycopg
+
+    pid = db._conn.info.backend_pid
+    with psycopg.connect(ADMIN, autocommit=True) as admin:
+        admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
+
+
+@pytest.fixture
+def no_pauses(monkeypatch):
+    monkeypatch.setattr(dbmod, "RETRY_PAUSES", (0.0, 0.0, 0.0))
+
+
+@needs_pg
+def test_a_read_leaves_no_transaction_open(pg_url):
+    from psycopg.pq import TransactionStatus
+
+    pg = dbmod.connect_postgres(pg_url)
+    rows = pg.execute("SELECT slug FROM organisation")
+    assert pg._conn.info.transaction_status == TransactionStatus.IDLE
+    assert rows.fetchall() == [] and rows.fetchone() is None
+    pg.close()
+
+
+@needs_pg
+def test_a_dropped_connection_is_opened_again(pg_url, no_pauses):
+    pg = dbmod.connect_postgres(pg_url)
+    pg.execute("SELECT 1")
+    _drop(pg)
+    assert pg.execute("SELECT 2").fetchone()[0] == 2  # a read
+    _drop(pg)
+    pg.execute(  # a write that starts a transaction
+        "INSERT INTO run_log (started_at, source) VALUES (?, ?)", ("t", "a")
+    )
+    pg.commit()
+    assert pg.reconnects == 2
+    assert pg.execute("SELECT count(*) FROM run_log").fetchone()[0] == 1
+    pg.close()
+
+
+@needs_pg
+def test_a_connection_lost_inside_a_transaction_is_reported(pg_url, no_pauses):
+    pg = dbmod.connect_postgres(pg_url)
+    pg.execute("INSERT INTO run_log (started_at, source) VALUES (?, ?)", ("t", "lost"))
+    _drop(pg)
+    with pytest.raises(dbmod.ConnectionLost):
+        pg.execute("INSERT INTO run_log (started_at, source) VALUES (?, ?)", ("t", "b"))
+    # The connection works again; the uncommitted row is gone, as the error says.
+    assert pg.execute("SELECT count(*) FROM run_log").fetchone()[0] == 0
+
+    calls = []
+
+    def unit():
+        pg.execute("INSERT INTO run_log (started_at, source) VALUES (?, ?)", ("t", "c"))
+        if not calls:
+            calls.append(1)
+            _drop(pg)
+        pg.commit()
+
+    dbmod.retry_lost(pg, unit)
+    assert pg.execute("SELECT source FROM run_log").fetchall() == [("c",)]
+    pg.close()
+
+
+@needs_pg
+def test_vote_extraction_survives_dropped_connections(store, pg_url, monkeypatch, no_pauses):  # noqa: F811
+    tmp_path, _ = store
+    pg = dbmod.connect_postgres(pg_url)
+    pg.data_dir = tmp_path
+    import_sqlite(tmp_path / "vahti.sqlite", pg)
+    monkeypatch.setenv("VAHTI_DATABASE_URL", pg_url)
+    assert process_main(["--data-dir", str(tmp_path), "all"]) == 0
+
+    class Dropping(RulesBackend):
+        """Each LLM call is long enough for the pooler to close the connection."""
+
+        def complete(self, request):
+            _drop(pg)
+            return super().complete(request)
+
+    stats = extract_votes.run(pg, Dropping())
+    assert stats.queued and stats.votes and pg.reconnects >= stats.calls
+    # Every reply was kept, and a re-run has nothing left to do.
+    assert pg.execute("SELECT count(*) FROM llm_cache").fetchone()[0] == stats.calls
+    assert extract_votes.run(pg, RulesBackend()).queued == 0
+    pg.close()

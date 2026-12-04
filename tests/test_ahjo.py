@@ -195,3 +195,37 @@ def test_backfill_fetches_lost_files_again(tmp_path):
             "helsinki-valtuusto", source(), AhjoAdapter(c, today=dt.date(2025, 10, 1)), store, index
         )
     assert stats["refetched"] == 0 and stats["skipped"] == 1
+
+
+def test_a_lost_file_no_longer_linked_is_given_up(tmp_path):
+    """A lost file the site no longer links is fetched for once, then given
+    up on: later runs skip its complete meeting again."""
+    from pipeline.adapters.base import DocumentRef, FetchedDocument
+
+    site = FakeSite()
+    store = LocalRawStore(tmp_path)
+    index = Index.open(tmp_path)
+
+    def collect():
+        with client(site) as c:
+            return backfill_source(
+                "helsinki-valtuusto",
+                source(),
+                AhjoAdapter(c, today=dt.date(2025, 10, 1)),
+                store,
+                index,
+            )
+
+    collect()
+    minutes_id = index.db.execute(
+        "SELECT id FROM meeting WHERE listed_status = 'minutes'"
+    ).fetchone()[0]
+    gone = "https://paatokset.hel.fi/fi/poistettu-liite.pdf"
+    doc = FetchedDocument(DocumentRef("attachment", gone, "Poistettu"), b"%PDF", "application/pdf")
+    index.add_document(minutes_id, doc, "helsinki/never-kept.pdf", "0" * 64)
+    assert index.textless_urls(minutes_id, store) == {gone}
+
+    stats = collect()
+    assert stats["refetched"] == 1 and stats["skipped"] == 0
+    assert not index.textless_urls(minutes_id, store)
+    assert collect()["skipped"] == 1

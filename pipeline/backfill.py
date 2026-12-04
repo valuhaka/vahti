@@ -259,6 +259,10 @@ def backfill_source(
                             RETRY_MISSING_DAYS,
                         )
                     index.mark_collected(row["id"], meeting.status)
+                if lost:
+                    # Not brought back and not reported missing: no longer linked.
+                    gone = {ref.source_url for ref, _ in missing}
+                    index.give_up_lost(mid, (index.textless_urls(mid, store) & lost) - gone)
                 down = 0
             except Exception as exc:  # keep going; the meeting is retried next run
                 stats["failed"] += 1
@@ -471,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
                         failed += _collect_one(sid, source, client, store, index, args)
                     except RobotsDisallowed as exc:  # the site's choice, not a bug
                         failed += 1
-                        failed_sources.append(sid)
+                        failed_sources.append(f"{sid} (robots.txt)")
                         log.warning(
                             "%s: skipped, robots.txt on %s disallows VahtiBot%s",
                             sid,
@@ -480,7 +484,7 @@ def main(argv: list[str] | None = None) -> int:
                         )
                     except Exception as exc:  # one broken source must not stop the rest
                         failed += 1
-                        failed_sources.append(sid)
+                        failed_sources.append(f"{sid} ({site_trouble(exc) or type(exc).__name__})")
                         log.error(
                             "%s: collect failed, skipping it: %s: %s",
                             sid,
@@ -515,7 +519,10 @@ def main(argv: list[str] | None = None) -> int:
         f"Collected {len(selected)} sources in {_took(time.monotonic() - started)}, {jobs} at once"
     )
     if failed_sources:
-        print(f"Sources that failed to collect: {', '.join(failed_sources)}")
+        print(
+            "Sources that failed to collect (why: grep the log for 'collect failed'): "
+            + ", ".join(failed_sources)
+        )
     print(f"Output: {args.data_dir.resolve()}")
     return 1 if failed else 0
 

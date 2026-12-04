@@ -669,6 +669,7 @@ def _store_reply(db, backend: Backend, key: str, prompt: str, raw: str, seconds:
         " created_at=excluded.created_at",
         (key, backend.cache_id, PROMPT_VERSION, _sha(prompt), raw, seconds, _now()),
     )
+    db.commit()
 
 
 def run(
@@ -740,19 +741,22 @@ def run(
                 failure = ("invalid_output", f"{e}; reply: {raw[:300]}")
                 break
             if fresh is not None:
-                _store_reply(db, backend, key, prompt, raw, fresh.duration_s)
+                # Kept at once: a run that stops later does not pay for this call again.
+                dbmod.retry_lost(db, _store_reply, db, backend, key, prompt, raw, fresh.duration_s)
             found += [(v, key) for v in data["votes"]]
         if failure:
             status, error = failure
             stats.count(status)
-            _record(db, inp, backend, status, keys=keys, error=error)
+            dbmod.retry_lost(db, _record, db, inp, backend, status, keys=keys, error=error)
             if progress:
                 progress(f"{label}: {status}: {error[:200]}")
             continue
 
         checked = combine(found, inp.text, inp.members)
         status = item_status(checked)
-        _record(db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked)
+        dbmod.retry_lost(
+            db, _record, db, inp, backend, status, keys=keys, from_cache=all_cached, votes=checked
+        )
         stats.count(status)
         stats.votes += len(checked)
         if progress:
