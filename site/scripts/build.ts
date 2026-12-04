@@ -70,12 +70,10 @@ import { renderMeeting, type MeetingData } from '../src/render/meeting.ts';
 import { notFoundFile, renderNotFound } from '../src/render/not-found.ts';
 import { renderParties, renderParty, type SeatFigures } from '../src/render/party.ts';
 import { boardOutsiders, councilSeats, loadFigureData, parliamentSeats } from '../src/seat-figures.ts';
-import { parliamentImage } from '../src/render/seat-figures.ts';
 
 /** The front page's Edustajat picture, written by the build from data/eduskunta-seating.json. */
-const LANDER_HALL = 'assets/lander/eduskunta.svg';
 import { renderPeople, renderPerson, type PersonData } from '../src/render/person.ts';
-import { SEARCH_DIR, searchRecords, writeSearchIndex } from '../src/search.ts';
+import { SEARCH_DIR, partySplits, searchRecords, writeSearchIndex } from '../src/search.ts';
 import {
   COMPACT_PAGE_BYTES,
   MAX_ASSET_BYTES,
@@ -272,17 +270,13 @@ export async function build(): Promise<void> {
     parliament: figures.parliament,
   };
 
-  // Front page: the Edustajat card's picture is our own Eduskunta figure, as a file.
-  let images: { seating?: string } = {};
-  if (figures.parliament && figures.parliament.length > 0) {
-    await write(LANDER_HALL, parliamentImage(figures.parliament));
-    images = { seating: `/${LANDER_HALL}` };
-  }
-  // The search box's level menu: the levels that have votes.
-  const kindOf = new Map(data.regions.map((r) => [r.slug, r.kind]));
-  const votedLevels = new Set(data.votes.map((v) => levelOf(kindOf.get(v.organisation_slug) ?? '')));
-  const levels = LEVELS.filter((l) => votedLevels.has(l));
-  const landing = { images, parties: book.bySlug, logo: partyLogo, levels };
+  // Front page: the search card's lists of parties, places and years that have votes.
+  const votedSlugs = new Set(data.votes.map((v) => v.organisation_slug));
+  const landing = {
+    parties: [...book.bySlug.values()],
+    regions: data.regions.filter((r) => votedSlugs.has(r.slug)),
+    years: [...new Set(data.votes.map((v) => v.held_on.slice(0, 4)))].sort(),
+  };
 
   const votesByMeeting = new Map<number, VoteSummary[]>();
   for (const v of data.votes) {
@@ -408,7 +402,10 @@ export async function build(): Promise<void> {
   // Only with a database, like the dumps; the search box then says search is unavailable.
   // Pagefind indexes in its own process, beside the rendering below.
   const searchDone: Promise<number> = data.overview
-    ? writeSearchIndex(join(DIST, SEARCH_DIR), searchRecords(data.votes, data.regions)).then(() =>
+    ? writeSearchIndex(
+        join(DIST, SEARCH_DIR),
+        searchRecords(data.votes, data.regions, new Map([...ballotsByVote].map(([id, list]) => [id, partySplits(list)]))),
+      ).then(() =>
         countFiles(join(DIST, SEARCH_DIR)),
       )
     : Promise.resolve(0);

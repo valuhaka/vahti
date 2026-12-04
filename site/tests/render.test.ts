@@ -957,22 +957,7 @@ describe('interest', () => {
   });
 });
 
-describe('front page images and About contents', () => {
-  it('shows an image on every card and no subtitles', () => {
-    const page = renderLanding('fi');
-    assert.equal(page.match(/class="landing-card-image"/g)?.length, 5);
-    assert.doesNotMatch(page, /landing-card-desc/);
-    // Without the seating figure the Edustajat card has an icon too.
-    assert.equal(page.match(/class="landing-icon"/g)?.length, 4);
-    // The parties in seating order, left to right.
-    const tiles = [...page.matchAll(/class="party-tile[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]);
-    assert.deepEqual(tiles, ['VAS', 'SD', 'VIHR', 'KESK', 'R', 'KD', 'KOK', 'PS', 'LIIK']);
-    const local = renderLanding('fi', { images: { seating: '/assets/lander/eduskunta.svg' }, logo: (s) => (s === 'kok' ? '/assets/party-logos/kok.svg' : null) });
-    assert.match(local, /<img class="landing-img seating" src="\/assets\/lander\/eduskunta\.svg"/);
-    assert.equal(local.match(/class="landing-icon"/g)?.length, 3);
-    assert.match(local, /<img src="\/assets\/party-logos\/kok\.svg"/);
-  });
-
+describe('About contents', () => {
   it('puts About in the header', () => {
     assert.match(renderLanding('sv'), /<li><a href="\/sv\/tietoa\/">[^<]+<\/a><\/li>/);
     const about = renderAbout('en', { counties: null, meetings: null, regions: new Set() });
