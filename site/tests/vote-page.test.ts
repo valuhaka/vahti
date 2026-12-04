@@ -150,6 +150,13 @@ describe('vote pages', () => {
     assert.match(page, /data:text\/csv/);
   });
 
+  it('links its meeting from the line above the title, with no visible breadcrumbs', () => {
+    const page = renderVotePage('fi', data());
+    assert.doesNotMatch(page, /<nav class="breadcrumbs"/);
+    assert.match(page, /"@type":"BreadcrumbList"/);
+    assert.match(page, /<p class="vote-where">.*<a href="\/kokoukset\/\d+\/">[^<]+ · <time datetime="[^"]+">[^<]+<\/time><\/a>/);
+  });
+
   it('links each vote from its item on the meeting page, keeping its old anchor', () => {
     const d = data();
     const item = { id: 9, section_no: '3', title: vote.item_title, text: '', source: 'item_page' as const, source_url: 'https://example.org', minutes_url: null, minutes_page: null, vote_candidate: 1, vote_terms: [] };

@@ -343,7 +343,10 @@ ${sideParties(ballots, c, locale)}
 
   const page = html`<article class="vote-page">
 <header class="vote-head">
-<p class="vote-where">${org !== body && level !== 'parliament' ? `${org} · ` : ''}${body} · <time datetime="${meeting.held_on.slice(0, 10)}">${date}</time>${
+<p class="vote-where">${
+    org !== body && level !== 'parliament' &&
+    html`${data.region ? html`<a href="${regionPath(locale, data.region.slug)}">${org}</a>` : org} · `
+  }<a href="${meetingPath(locale, meeting.id)}">${body} · <time datetime="${meeting.held_on.slice(0, 10)}">${date}</time></a>${
     vote.section_no && html` · § ${vote.section_no}`
   }</p>
 <h1>${withTerms(vote.item_title ?? vote.question, locale, seen)}${reviewBadge(vote, locale)}</h1>
@@ -410,6 +413,7 @@ ${ballots.length > 0 && html`<a class="button" href="${csvHref(ballots, locale)}
     description: dict.seo.vote.replace('{name}', `${title} (${body} ${date})`),
     scripts: ['vote-page', ...(ballots.length > 0 ? ['table-sort', 'peek', 'ballots'] : [])],
     breadcrumbs,
+    trail: false,
     section: level ?? undefined,
     pathFor: (l) => votePath(l, vote.uuid!),
   });
