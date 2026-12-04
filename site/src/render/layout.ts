@@ -233,8 +233,13 @@ interface LayoutProps {
    * The last crumb is the page itself. Leave it out on the front page.
    */
   breadcrumbs?: readonly Crumb[];
-  /** false: the breadcrumbs go only to search engines, as the page links its context itself (a vote page). */
-  trail?: boolean;
+  /**
+   * A line that takes the breadcrumbs' place, beside "Report an error" (a
+   * vote page: its organisation, meeting and date, linked). The breadcrumbs
+   * then go only to search engines. On a phone the report link is left to
+   * the page, which puts it at its end.
+   */
+  context?: SafeHtml | null;
   /** The menu entry to mark as current; by default worked out from the page's path. */
   section?: Section;
   /** The page's own summary for search engines and link previews; by default the site's tagline. */
@@ -435,7 +440,7 @@ export function layout({
   scripts = [],
   pathFor = localePath,
   breadcrumbs = [],
-  trail = true,
+  context = null,
   section,
   description,
   noindex = false,
@@ -491,8 +496,10 @@ ${pageNotes(locale, self, languages)}${
 ${
   // The breadcrumbs, and "Report an error" in the top right corner of every
   // vote, meeting, person and party page (src/report.ts).
-  ((trail && breadcrumbs.length > 0) || reportable) &&
-  html`<div class="crumb-bar">${trail && breadcrumbs.length > 0 && breadcrumbTrail(locale, breadcrumbs)}${reportable && reportFlag(locale, reportHref(locale, self))}</div>`
+  context
+    ? html`<div class="crumb-bar with-context"><p class="page-context">${context}</p>${reportable && reportFlag(locale, reportHref(locale, self))}</div>`
+    : (breadcrumbs.length > 0 || reportable) &&
+      html`<div class="crumb-bar">${breadcrumbs.length > 0 && breadcrumbTrail(locale, breadcrumbs)}${reportable && reportFlag(locale, reportHref(locale, self))}</div>`
 }
 ${body}
 </main>

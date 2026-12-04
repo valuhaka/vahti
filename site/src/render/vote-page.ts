@@ -32,6 +32,8 @@ import {
 import { partyAbbreviation, partyName } from './person.ts';
 import { ballotsSection, countText, reviewBadge } from './vote.ts';
 import { problemText } from './problems.ts';
+import { reportFlag } from './report-flag.ts';
+import { reportHref } from '../report.ts';
 
 /** The page's input, kept in the vote shards. */
 export interface VoteData {
@@ -341,14 +343,14 @@ ${sideParties(ballots, c, locale)}
     { href: '', label: `${dict.meeting.vote} ${vote.seq}` },
   ];
 
-  const page = html`<article class="vote-page">
-<header class="vote-head">
-<p class="vote-where">${
+  const context = html`${
     org !== body && level !== 'parliament' &&
     html`${data.region ? html`<a href="${regionPath(locale, data.region.slug)}">${org}</a>` : org} · `
   }<a href="${meetingPath(locale, meeting.id)}">${body} · <time datetime="${meeting.held_on.slice(0, 10)}">${date}</time></a>${
     vote.section_no && html` · § ${vote.section_no}`
-  }</p>
+  }`;
+  const page = html`<article class="vote-page">
+<header class="vote-head">
 <h1>${withTerms(vote.item_title ?? vote.question, locale, seen)}${reviewBadge(vote, locale)}</h1>
 ${
   (vote.item_title || sides.context) &&
@@ -404,6 +406,7 @@ ${ballots.length > 0 && html`<a class="button" href="${csvHref(ballots, locale)}
 </div>
 </div>
 </section>
+<p class="page-end-tools">${reportFlag(locale, reportHref(locale, votePath(locale, vote.uuid!)))}</p>
 </article>`;
 
   return layout({
@@ -413,7 +416,7 @@ ${ballots.length > 0 && html`<a class="button" href="${csvHref(ballots, locale)}
     description: dict.seo.vote.replace('{name}', `${title} (${body} ${date})`),
     scripts: ['vote-page', ...(ballots.length > 0 ? ['table-sort', 'peek', 'ballots'] : [])],
     breadcrumbs,
-    trail: false,
+    context,
     section: level ?? undefined,
     pathFor: (l) => votePath(l, vote.uuid!),
   });
