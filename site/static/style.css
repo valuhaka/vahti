@@ -184,9 +184,9 @@ a:hover {
 
 /*
  * Header: the bulldog and the name on the left; "About", the language menu and
- * the day / night toggle on the right. The levels, representatives and parties
- * are in the menu only on narrow screens (src/client/menu.ts); on wide ones
- * the front page cards and the breadcrumbs lead to them.
+ * the day / night toggle on the right, the same on every screen. The front
+ * page cards and the breadcrumbs lead to the levels, representatives and
+ * parties.
  */
 
 .site-header {
@@ -243,10 +243,6 @@ a:hover {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.main-nav .menu-only {
-  display: none;
 }
 
 .main-nav a {
@@ -365,10 +361,6 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.header-tools .menu-btn {
-  display: none;
 }
 
 .text-btn {
@@ -2246,71 +2238,6 @@ details.more section {
   main > details,
   main > h1 {
     margin-top: 36px;
-  }
-
-  .site-header .container {
-    flex-wrap: wrap;
-  }
-
-  .header-tools {
-    margin-left: auto;
-  }
-
-  /* Without JavaScript the menu shows open, under the name. */
-  .main-nav {
-    order: 3;
-    flex-basis: 100%;
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .main-nav ul {
-    flex-wrap: wrap;
-  }
-
-  .main-nav .menu-only {
-    display: list-item;
-  }
-
-  .main-nav > ul:first-child {
-    margin-left: 0;
-  }
-
-  .has-menu .header-tools .menu-btn:not([hidden]) {
-    display: inline-flex;
-  }
-
-  /* With it, a panel under the header that the menu button opens. */
-  .has-menu .main-nav {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 20;
-    display: none;
-    gap: 14px;
-    padding: 8px var(--gutter) 20px;
-    border-bottom: 1px solid var(--rule-strong);
-    background: var(--page);
-    box-shadow: 0 12px 24px -16px rgb(0 0 0 / 0.35);
-  }
-
-  .has-menu.menu-open .main-nav {
-    display: flex;
-  }
-
-  .has-menu .main-nav ul {
-    flex-direction: column;
-    width: 100%;
-    gap: 0;
-  }
-
-  .has-menu .main-nav ul a {
-    display: block;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--rule);
-    color: var(--text);
-    font-size: 18px;
   }
 
   thead th {
