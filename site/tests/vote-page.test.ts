@@ -5,7 +5,7 @@ import { withTerms } from '../src/glossary.ts';
 import { VOTE_SHARDS, ShardWriter, routeOf, shardFileOf, voteShard } from '../src/pages.ts';
 import { PartyBook } from '../src/parties.ts';
 import { votePath } from '../src/render/layout.ts';
-import { effectOf, renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
+import { blockRows, effectOf, renderVotePage, sidesOf, type VoteData } from '../src/render/vote-page.ts';
 import { handle, type Env } from '../src/worker.ts';
 import { renderMeeting } from '../src/render/meeting.ts';
 
@@ -146,11 +146,22 @@ describe('vote pages', () => {
     assert.match(page, /class="rebel"/);
     assert.match(page, /<strong>Ei muutosta valmisteltuun ehdotukseen/);
     assert.doesNotMatch(page, /side-parties|side-badge/);
-    assert.match(page, /<div class="vote-side won">[\s\S]*?<div class="seat-squares" aria-hidden="true"><i[^>]* style="background:#[0-9a-f]{6}"/);
+    assert.match(page, /<div class="vote-side won">[\s\S]*?<div class="seat-squares" aria-hidden="true"><span class="seat-block" style="--cols:\d+"><i[^>]* style="background:#[0-9a-f]{6}"/);
     assert.match(page, /<details class="vote-more">\n<summary>Puolueittain, nimetyt äänet ja lähteet<\/summary>/);
     assert.match(page, /<div class="page-end-tools">[\s\S]*data-share[\s\S]*data-copy-cite[\s\S]*class="report-flag"/);
     assert.match(page, new RegExp(`https://havain.org/aanestykset/${UUID}/`));
     assert.match(page, /data:text\/csv/);
+  });
+
+  it('stacks each party in a block of the fewest rows that fit the width', () => {
+    // 43 + 33 + 8 + 4 squares at 14px a column, 8px between blocks.
+    assert.equal(blockRows([43, 33, 8, 4], 472), 3);
+    assert.equal(blockRows([43, 33, 8, 4], 160), 11);
+    assert.equal(blockRows([5], 1000), 1);
+    assert.equal(blockRows([5, 5], 10), 5);
+    const page = renderVotePage('fi', data());
+    assert.match(page, /<span class="seat-block" style="--cols:\d+">/);
+    assert.match(page, /<p class="side-n"><strong>/);
   });
 
   it('links its meeting from the line above the title, with no visible breadcrumbs', () => {

@@ -171,15 +171,43 @@ function sideName(choice: 'yes' | 'no', sides: Sides, locale: Locale): string {
 }
 
 /** Every voter as a square, a row per choice, parties apart, rebels outlined. */
-/** Voters as squares in their party's colour, grouped by party; a rebel is outlined. */
+/** A square's size and the gap after it, and the gap between two parties' blocks, in pixels (as in style.css). */
+export const SQUARE = 11;
+export const SQUARE_GAP = 3;
+export const BLOCK_GAP = 8;
+/** The width the squares have on a wide screen: half the page's 960px column, less the gap. */
+const WIDE_SIDE = 472;
+
+/**
+ * How many rows each party's block of squares gets, so that the blocks are
+ * as tall as they need to be and no taller to sit side by side in `width`
+ * pixels: the fewest rows that fit. Every block then has that many columns
+ * filled row by row, the last row maybe short. src/client/vote-page.ts
+ * does the same for the width the reader's screen has.
+ */
+export function blockRows(sizes: readonly number[], width: number): number {
+  const tallest = Math.max(1, ...sizes);
+  for (let rows = 1; rows < tallest; rows++) {
+    const used = sizes.reduce((sum, n) => sum + Math.ceil(n / rows) * (SQUARE + SQUARE_GAP) - SQUARE_GAP, 0) + BLOCK_GAP * (sizes.length - 1);
+    if (used <= width) return rows;
+  }
+  return tallest;
+}
+
+/** Voters as squares in their party's colour, a block per party; a rebel is outlined. */
 function squares(list: readonly PartyBallot[], locale: Locale): SafeHtml | false {
   if (list.length === 0) return false;
-  return html`<div class="seat-squares" aria-hidden="true">${byParty([...list]).map(
-    (group, i) =>
-      html`${i > 0 && html`<i class="gap"></i>`}${group.map(
+  const groups = byParty([...list]);
+  const rows = blockRows(
+    groups.map((g) => g.length),
+    WIDE_SIDE,
+  );
+  return html`<div class="seat-squares" aria-hidden="true">${groups.map(
+    (group) =>
+      html`<span class="seat-block" style="--cols:${Math.ceil(group.length / rows)}">${group.map(
         (b) =>
           html`<i${dissents(b) ? html` class="rebel"` : ''} style="background:${partyColour(b.party_row)}" title="${b.name}${b.party_row || b.party ? ` (${shortParty(b, locale)})` : ''}"></i>`,
-      )}`,
+      )}</span>`,
   )}</div>`;
 }
 
@@ -302,7 +330,7 @@ export function renderVotePage(locale: Locale, data: VoteData): string {
 
   const side = (c: 'yes' | 'no') => html`<div class="vote-side${vote.outcome === c ? ' won' : ''}">
 <p class="side-what">${sides[c] ? withTerms(sides[c]!, locale, seen) : dict.votes[c]}</p>
-<p class="side-n">${countText(vote.counts[c], locale)}</p>
+<p class="side-n">${vote.outcome === c ? html`<strong>${countText(vote.counts[c], locale)}</strong>` : countText(vote.counts[c], locale)}</p>
 <p class="side-how">${c === 'yes' ? t.votedYes : t.votedNo}${vote.outcome === c && html`<span class="sr-only"> · ${t.won}</span>`}</p>
 ${squares(ballots.filter((b) => b.choice === c), locale)}
 </div>`;

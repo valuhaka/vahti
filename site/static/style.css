@@ -2808,8 +2808,18 @@ html.night-mode {
 .seat-squares {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  align-items: flex-start;
+  gap: 8px;
   padding-top: 3px;
+}
+/* A party's voters as a rectangle, filled row by row (src/render/vote-page.ts blockRows). */
+.seat-block {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), max-content);
+  gap: 3px;
+}
+.side-n strong {
+  font-weight: 600;
 }
 .seat-squares i,
 .seat-legend i {
@@ -2817,9 +2827,6 @@ html.night-mode {
   height: 11px;
   border-radius: 2px;
   display: inline-block;
-}
-.seat-squares i.gap {
-  width: 6px;
 }
 .seat-squares i.rebel,
 .seat-legend i.rebel {
