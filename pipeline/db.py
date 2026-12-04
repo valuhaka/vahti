@@ -22,15 +22,20 @@ the bottom (``tables``, ``columns``, ``section_number``, ``joined_lines``).
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sqlite3
+import time
 from collections.abc import Iterable, Iterator, Sequence
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Protocol
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "supabase" / "migrations"
 ENV = "VAHTI_DATABASE_URL"
+
+log = logging.getLogger("vahti.db")
 
 
 class Row(Protocol):
@@ -135,25 +140,72 @@ def _clean(params: Sequence[Any]) -> tuple:
 
 
 class PgCursor:
-    def __init__(self, cur) -> None:
+    def __init__(self, cur, rows: list | None = None) -> None:
         self._cur = cur
+        self._rows = rows  # fetched already, when the read's transaction was ended
 
     @property
     def rowcount(self) -> int:
         return self._cur.rowcount
 
     def fetchone(self):
+        if self._rows is not None:
+            return self._rows.pop(0) if self._rows else None
         return self._cur.fetchone() if self._cur.description else None
 
     def fetchall(self):
+        if self._rows is not None:
+            rows, self._rows = self._rows, []
+            return rows
         return self._cur.fetchall() if self._cur.description else []
 
     def __iter__(self) -> Iterator:
         return iter(self.fetchall())
 
 
+class ConnectionLost(Exception):
+    """The database connection dropped inside a transaction, so the
+    transaction's earlier statements are gone. The connection has been opened
+    again; run the whole unit of work (whatever the last commit closed) again."""
+
+
+# How often a statement that starts a transaction is tried again on a new
+# connection when the old one turns out to be gone, and the pause before each.
+RETRY_PAUSES = (1.0, 5.0, 15.0)
+
+# TCP keepalives: a long quiet wait (an LLM call, a slow site) must not let a
+# NAT, a router or the pooler forget the connection. The URL wins if it sets them.
+KEEPALIVES = {
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 6,
+}
+
+_READ = re.compile(r"^\s*SELECT\b", re.I)
+_LOCKS = re.compile(r"\bFOR\s+(UPDATE|SHARE|NO\s+KEY|KEY)\b", re.I)
+
+
+def _is_plain_read(sql: str) -> bool:
+    return bool(_READ.match(sql)) and not _LOCKS.search(sql)
+
+
 class PgConnection:
-    """psycopg connection with the sqlite3-style surface the pipeline uses."""
+    """psycopg connection with the sqlite3-style surface the pipeline uses.
+
+    It survives dropped connections. Supabase's pooler, a NAT or a laptop
+    going to sleep can close a connection that waited a long time between
+    statements (an LLM call, a slow site). So:
+
+    - A plain ``SELECT`` that opens a transaction closes it again at once:
+      its rows are already fetched, and under READ COMMITTED a later
+      statement sees the same data either way. The connection then sits
+      idle, not idle in transaction, while the caller does slow work.
+    - A statement that starts a transaction, when the connection turns out
+      to be gone, is run again on a new connection: nothing was lost.
+    - A connection lost inside a transaction is opened again, and
+      ``ConnectionLost`` is raised: the caller redoes its unit of work.
+    """
 
     dialect = "postgres"
     # The pipeline's data directory, set by ``connect``: where the local text
@@ -161,25 +213,98 @@ class PgConnection:
     data_dir: Path | None = None
 
     def __init__(self, url: str) -> None:
+        self._url = url
+        self.reconnects = 0
+        self._conn = self._open()
+
+    def _open(self):
         import psycopg
 
+        given = set(psycopg.conninfo.conninfo_to_dict(self._url))
+        extra = {k: v for k, v in KEEPALIVES.items() if k not in given}
         # prepare_threshold=None: Supabase's transaction pooler (port 6543)
         # does not support prepared statements.
-        self._conn = psycopg.connect(url, row_factory=_row_factory, prepare_threshold=None)
+        return psycopg.connect(self._url, row_factory=_row_factory, prepare_threshold=None, **extra)
+
+    def _idle(self) -> bool:
+        from psycopg.pq import TransactionStatus
+
+        return self._conn.info.transaction_status == TransactionStatus.IDLE
+
+    def _gone(self) -> bool:
+        return self._conn.closed or self._conn.broken
+
+    def _reopen(self, pause: float = 0.0) -> None:
+        with suppress(Exception):
+            self._conn.close()
+        if pause:
+            time.sleep(pause)
+        self._conn = self._open()
+        self.reconnects += 1
+
+    def _run(self, work):
+        """Run ``work(cursor)``, on a new connection if the old one is gone."""
+        import psycopg
+
+        for attempt in range(len(RETRY_PAUSES) + 1):
+            idle = not self._gone() and self._idle()
+            try:
+                cur = self._conn.cursor()
+                work(cur)
+                return cur
+            except psycopg.OperationalError as e:
+                if not self._gone():
+                    raise  # an error from the server, not a lost connection
+                pause = RETRY_PAUSES[min(attempt, len(RETRY_PAUSES) - 1)]
+                if not idle:
+                    self._reopen_or_raise(pause, e)
+                    raise ConnectionLost(
+                        f"the database connection was lost inside a transaction: {e}"
+                    ) from e
+                if attempt == len(RETRY_PAUSES):
+                    raise
+                log.warning("database connection lost (%s); connecting again", _first_line(e))
+                self._reopen_or_raise(pause, e)
+        raise AssertionError("unreachable")
+
+    def _reopen_or_raise(self, pause: float, cause: Exception) -> None:
+        import psycopg
+
+        for wait in (pause, *RETRY_PAUSES):
+            try:
+                self._reopen(wait)
+                return
+            except psycopg.OperationalError as e:
+                log.warning("could not connect again yet: %s", _first_line(e))
+        raise cause
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> PgCursor:
-        cur = self._conn.cursor()
-        cur.execute(to_pyformat(sql), _clean(params))
+        opens = self._gone() or self._idle()
+        cur = self._run(lambda c: c.execute(to_pyformat(sql), _clean(params)))
+        if opens and _is_plain_read(sql):
+            # The rows are on the client; end the transaction the SELECT opened.
+            rows = cur.fetchall() if cur.description else []
+            self._end_read()
+            return PgCursor(cur, rows)
         return PgCursor(cur)
 
+    def _end_read(self) -> None:
+        import psycopg
+
+        try:
+            self._conn.commit()
+        except psycopg.OperationalError as e:
+            if not self._gone():
+                raise
+            self._reopen_or_raise(RETRY_PAUSES[0], e)  # the read itself got its rows
+
     def executemany(self, sql: str, rows: Iterable[Sequence[Any]]) -> PgCursor:
-        cur = self._conn.cursor()
-        cur.executemany(to_pyformat(sql), [_clean(r) for r in rows])
-        return PgCursor(cur)
+        clean = [_clean(r) for r in rows]
+        return PgCursor(self._run(lambda c: c.executemany(to_pyformat(sql), clean)))
 
     def executescript(self, script: str) -> None:
         # Without parameters psycopg sends the text as is, several statements at once.
-        self._conn.execute(script)
+        self._run(lambda c: c.execute(script))
         self._conn.commit()
 
     def copy_rows(self, table: str, columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> int:
@@ -193,13 +318,41 @@ class PgConnection:
         return n
 
     def commit(self) -> None:
-        self._conn.commit()
+        import psycopg
+
+        try:
+            self._conn.commit()
+        except psycopg.OperationalError as e:
+            if not self._gone():
+                raise
+            self._reopen_or_raise(RETRY_PAUSES[0], e)
+            raise ConnectionLost(f"the database connection was lost before a commit: {e}") from e
 
     def rollback(self) -> None:
+        if self._gone():
+            self._reopen_or_raise(0.0, ConnectionLost("lost"))
+            return
         self._conn.rollback()
 
     def close(self) -> None:
         self._conn.close()
+
+
+def _first_line(e: BaseException) -> str:
+    return (str(e).strip().splitlines() or [type(e).__name__])[0]
+
+
+def retry_lost(db: Connection, work, *args, **kwargs):
+    """Run ``work(*args, **kwargs)``, a unit of work that ends with a commit,
+    again when the connection drops inside it (``ConnectionLost``)."""
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            return work(*args, **kwargs)
+        except ConnectionLost as e:
+            if attempt == attempts - 1:
+                raise
+            log.warning("%s; doing that work again", _first_line(e))
 
 
 def connect_postgres(url: str, *, migrate: bool = True) -> PgConnection:

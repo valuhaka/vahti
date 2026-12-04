@@ -512,7 +512,41 @@ class Index:
         for r in rows:
             here = not _text_lost(r) or store.exists(r["r2_key"])
             has_text[r["source_url"]] = has_text.get(r["source_url"], False) or here
-        return {url for url, here in has_text.items() if not here}
+        lost = {url for url, here in has_text.items() if not here}
+        if lost:
+            # Given up on: the site no longer serves the file, or no longer links it.
+            lost -= {
+                r[0]
+                for r in self.db.execute(
+                    "SELECT source_url FROM missing_file"
+                    " WHERE meeting_id = ? AND gave_up_at IS NOT NULL",
+                    (meeting_id,),
+                )
+            }
+        return lost
+
+    def give_up_lost(self, meeting_id: int, urls: set[str]) -> None:
+        """Lost files that fetching again did not bring back (the site no
+        longer links them): noted as missing and given up on, so later runs
+        do not fetch the meeting again for them."""
+        if not urls:
+            return
+        now = _now()
+        for r in self._downloads(meeting_id):
+            if r["source_url"] not in urls:
+                continue
+            urls = urls - {r["source_url"]}
+            kind = self.db.execute("SELECT kind FROM document WHERE id = ?", (r["id"],)).fetchone()[
+                0
+            ]
+            self.db.execute(
+                "INSERT INTO missing_file (meeting_id, kind, source_url, title, http_status,"
+                " first_seen, last_seen, gave_up_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(meeting_id, source_url) DO UPDATE SET"
+                " last_seen=excluded.last_seen, gave_up_at=excluded.gave_up_at",
+                (meeting_id, kind, r["source_url"], "lost, no longer linked", None, now, now, now),
+            )
+        self.db.commit()
 
     def requeue_lost(self, meeting_id: int, urls: set[str], store: LocalRawStore) -> int:
         """Put the downloads of these URLs whose raw file is here again, and
