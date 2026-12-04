@@ -354,6 +354,7 @@ export const sv: Dictionary = {
       later: 'I ärendet röstades ännu efter detta ({last}).',
     },
     won: 'Vann',
+    details: 'Per parti, namngivna röster och källor',
     votedYes: 'röstade Ja',
     votedNo: 'röstade Nej',
     lead: '{winner} vann med rösterna {yes}–{no}.',

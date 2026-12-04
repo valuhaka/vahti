@@ -145,7 +145,10 @@ describe('vote pages', () => {
     assert.match(page, /<dfn class="term"[^>]*>Mietintö<\/dfn>/);
     assert.match(page, /class="rebel"/);
     assert.match(page, /<strong>Ei muutosta valmisteltuun ehdotukseen/);
-    assert.match(page, /<ul class="side-parties"><li title="Kansallinen Kokoomus"><i style="background:#[0-9a-f]{6}"><\/i>kok <b>2<\/b><\/li><\/ul>/);
+    assert.doesNotMatch(page, /side-parties|side-badge/);
+    assert.match(page, /<div class="vote-side won">[\s\S]*?<div class="seat-squares" aria-hidden="true"><i[^>]* style="background:#[0-9a-f]{6}"/);
+    assert.match(page, /<details class="vote-more">\n<summary>Puolueittain, nimetyt äänet ja lähteet<\/summary>/);
+    assert.match(page, /<div class="page-end-tools">[\s\S]*data-share[\s\S]*data-copy-cite[\s\S]*class="report-flag"/);
     assert.match(page, new RegExp(`https://havain.org/aanestykset/${UUID}/`));
     assert.match(page, /data:text\/csv/);
   });

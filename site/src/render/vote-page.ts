@@ -171,43 +171,35 @@ function sideName(choice: 'yes' | 'no', sides: Sides, locale: Locale): string {
 }
 
 /** Every voter as a square, a row per choice, parties apart, rebels outlined. */
-function seatRows(ballots: readonly PartyBallot[], sides: Sides, locale: Locale): SafeHtml {
-  const t = getDictionary(locale);
-  const rows = SIDE_ORDER.map((c) => ({ c, list: ballots.filter((b) => b.choice === c) })).filter((r) => r.list.length > 0);
-  const label = (c: Choice) => (c === 'yes' || c === 'no' ? sideName(c, sides, locale) : t.votes[c]);
-  const anyRebel = ballots.some(dissents);
-  const parties = byParty([...ballots]).map((g) => g[0]!);
-  return html`<figure class="vote-seats">
-<div class="seat-rows" role="img" aria-label="${t.votePage.seats}">
-${rows.map(
-  ({ c, list }) => html`<div class="seat-row"><div class="seat-label"><span>${label(c)}</span> <b>${formatNumber(list.length, locale)}</b></div><div class="seat-squares">${byParty(
-    list,
-  ).map(
+/** Voters as squares in their party's colour, grouped by party; a rebel is outlined. */
+function squares(list: readonly PartyBallot[], locale: Locale): SafeHtml | false {
+  if (list.length === 0) return false;
+  return html`<div class="seat-squares" aria-hidden="true">${byParty([...list]).map(
     (group, i) =>
       html`${i > 0 && html`<i class="gap"></i>`}${group.map(
         (b) =>
           html`<i${dissents(b) ? html` class="rebel"` : ''} style="background:${partyColour(b.party_row)}" title="${b.name}${b.party_row || b.party ? ` (${shortParty(b, locale)})` : ''}"></i>`,
       )}`,
-  )}</div></div>`,
-)}
-</div>
-<figcaption><ul class="seat-legend">${parties.map(
-    (b) => html`<li><i style="background:${partyColour(b.party_row)}"></i>${partyLabel(b, locale) || t.votes.noParty}</li>`,
-  )}${anyRebel && html`<li><i class="rebel"></i>${t.votePage.rebel}</li>`}</ul></figcaption>
-</figure>`;
+  )}</div>`;
 }
 
-/** The parties on one side, largest first: a colour dot, the short name and the count. */
-function sideParties(ballots: readonly PartyBallot[], choice: 'yes' | 'no', locale: Locale): SafeHtml | false {
-  const groups = byParty(ballots.filter((b) => b.choice === choice && partyKey(b) !== '')).sort((a, b) => b.length - a.length);
-  if (groups.length === 0) return false;
-  return html`<ul class="side-parties">${groups.map(
-    (g) =>
-      html`<li title="${partyLabel(g[0]!, locale)}"><i style="background:${partyColour(g[0]!.party_row)}"></i>${shortParty(
-        g[0]!,
-        locale,
-      )} <b>${formatNumber(g.length, locale)}</b></li>`,
-  )}</ul>`;
+/** Blank and absent, each with its squares, under the two sides. */
+function otherSeats(ballots: readonly PartyBallot[], locale: Locale, rest: readonly string[]): SafeHtml | false {
+  if (rest.length === 0) return false;
+  const t = getDictionary(locale);
+  const rows = (['blank', 'absent'] as const).map((c) => ({ c, list: ballots.filter((b) => b.choice === c) })).filter((r) => r.list.length > 0);
+  if (rows.length === 0) return html`<p class="vote-rest">${rest.join(' · ')}</p>`;
+  return html`<div class="vote-rest">${rows.map(
+    ({ c, list }) => html`<div class="rest-row"><span>${t.votes[c]} <b>${formatNumber(list.length, locale)}</b></span>${squares(list, locale)}</div>`,
+  )}</div>`;
+}
+
+function seatLegend(ballots: readonly PartyBallot[], locale: Locale): SafeHtml {
+  const t = getDictionary(locale);
+  const parties = byParty([...ballots]).map((g) => g[0]!);
+  return html`<figcaption><ul class="seat-legend">${parties.map(
+    (b) => html`<li><i style="background:${partyColour(b.party_row)}"></i>${partyLabel(b, locale) || t.votes.noParty}</li>`,
+  )}${ballots.some(dissents) && html`<li><i class="rebel"></i>${t.votePage.rebel}</li>`}</ul></figcaption>`;
 }
 
 function joinList(items: readonly (SafeHtml | string)[], locale: Locale): SafeHtml {
@@ -301,22 +293,18 @@ export function renderVotePage(locale: Locale, data: VoteData): string {
     ]
       .filter(Boolean)
       .join(' ');
-  const margin = yes !== null && no !== null && yes !== no ? Math.abs(yes - no) : null;
   const blank = vote.counts.blank ?? 0;
   const absent = vote.counts.absent ?? 0;
   const rest = [
-    margin !== null && (margin === 1 ? t.marginOne : t.margin.replace('{n}', formatNumber(margin, locale))),
     blank > 0 && (blank === 1 ? t.blankOne : t.blankMany.replace('{n}', formatNumber(blank, locale))),
     absent > 0 && (absent === 1 ? t.absentOne : t.absentMany.replace('{n}', formatNumber(absent, locale))),
   ].filter((x): x is string => Boolean(x));
 
   const side = (c: 'yes' | 'no') => html`<div class="vote-side${vote.outcome === c ? ' won' : ''}">
-<p class="side-what">${sides[c] ? withTerms(sides[c]!, locale, seen) : dict.votes[c]}${
-    vote.outcome === c && html` <span class="side-badge">${t.won}</span>`
-  }</p>
+<p class="side-what">${sides[c] ? withTerms(sides[c]!, locale, seen) : dict.votes[c]}</p>
 <p class="side-n">${countText(vote.counts[c], locale)}</p>
-<p class="side-how">${c === 'yes' ? t.votedYes : t.votedNo}</p>
-${sideParties(ballots, c, locale)}
+<p class="side-how">${c === 'yes' ? t.votedYes : t.votedNo}${vote.outcome === c && html`<span class="sr-only"> · ${t.won}</span>`}</p>
+${squares(ballots.filter((b) => b.choice === c), locale)}
 </div>`;
 
   const siblings =
@@ -356,12 +344,15 @@ ${
   (vote.item_title || sides.context) &&
   html`<p class="vote-question">${dict.meeting.vote} ${vote.seq}: ${withTerms(sides.context ?? vote.question, locale, seen)}</p>`
 }
-${lead && html`<p class="vote-lead">${lead}${effect && html` <strong>${effect}</strong>`}</p>`}
 </header>
+${lead && html`<p class="vote-lead">${lead}${effect && html` <strong>${effect}</strong>`}</p>`}
 ${
   (yes !== null || no !== null) &&
-  html`<div class="vote-sides">${side('yes')}${side('no')}</div>
-${rest.length > 0 && html`<p class="vote-rest">${rest.join(' · ')}</p>`}`
+  html`<figure class="vote-figure"${ballots.length > 0 ? html` role="group" aria-label="${t.seats}"` : ''}>
+<div class="vote-sides">${side('yes')}${side('no')}</div>
+${otherSeats(ballots, locale, rest)}
+${ballots.length > 0 && seatLegend(ballots, locale)}
+</figure>`
 }
 ${
   vote.status === 'needs_review' &&
@@ -369,18 +360,11 @@ ${
     vote.problems.length > 0 && html` ${dict.votes.problems}: ${vote.problems.map((p) => problemText(p, locale)).join('; ')}.`
   }</p>`
 }
-${ballots.length > 0 && seatRows(ballots, sides, locale)}
-${
-  ballots.length > 0 &&
-  html`<section aria-labelledby="parties-heading">
-<h2 id="parties-heading">${t.partiesHeading}</h2>
-${partyStory(ballots, sides, locale)}
-${ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${dict.votes.ballots}`)}
-</section>`
-}
+<details class="vote-more">
+<summary>${t.details}</summary>
+${ballots.length > 0 && partyStory(ballots, sides, locale)}
+${ballots.length > 0 && ballotsSection(ballots, locale, `${dict.meeting.vote} ${vote.seq}: ${dict.votes.ballots}`)}
 ${ballots.length === 0 && html`<p class="muted">${dict.votes.ballotsMissing}</p>`}
-<section aria-labelledby="what-heading">
-<h2 id="what-heading">${t.whatHeading}</h2>
 <dl class="vote-facts">
 ${vote.item_title && html`<dt>${t.item}</dt><dd>${vote.section_no ? `§ ${vote.section_no} ` : ''}${withTerms(vote.item_title, locale, seen)}</dd>`}
 <dt>${t.question}</dt><dd>${withTerms(vote.question, locale, seen)}</dd>
@@ -389,24 +373,17 @@ ${sides.no && html`<dt>${dict.votes.no}</dt><dd>${withTerms(sides.no, locale, se
 ${vote.source_quote && html`<dt>${t.quote}</dt><dd><blockquote>${vote.source_quote}</blockquote></dd>`}
 </dl>
 ${siblings}
-</section>
-<section aria-labelledby="sources-heading">
-<h2 id="sources-heading">${t.sourcesHeading}</h2>
 <p class="vote-sources"><a href="${meetingPath(locale, meeting.id)}#v${vote.id}">${t.meetingLink}</a> · <a href="${vote.source_url}" rel="external">${
     vote.extracted_by === 'source' ? t.sourceVote : t.sourceMinutes
-  }</a></p>
+  }</a>${ballots.length > 0 && html` · <a href="${csvHref(ballots, locale)}" download="vahti-${vote.uuid}.csv">${t.csv}</a>`}</p>
 <p class="muted provenance">${vote.extracted_by === 'source' ? dict.votes.fromSource : dict.votes.extracted}.</p>
-<div class="vote-cite" data-cite>
-<p>${t.citeIntro}</p>
 <p class="cite-text"><span data-cite-text>${citation}</span> (${t.accessed} <span data-today>${formatDate(new Date().toISOString(), locale)}</span>).</p>
-<div class="cite-buttons">
-<button type="button" hidden data-copy-cite data-done="${t.copied}">${t.copyCite}</button>
-<button type="button" hidden data-share="${url}" data-title="${title}" data-done="${t.copied}">${t.share}</button>
-${ballots.length > 0 && html`<a class="button" href="${csvHref(ballots, locale)}" download="vahti-${vote.uuid}.csv">${t.csv}</a>`}
+</details>
+<div class="page-end-tools">
+<button type="button" class="tool-button" hidden data-share="${url}" data-title="${title}" data-done="${t.copied}">${t.share}</button>
+<button type="button" class="tool-button" hidden data-copy-cite data-done="${t.copied}">${t.copyCite}</button>
+${reportFlag(locale, reportHref(locale, votePath(locale, vote.uuid!)))}
 </div>
-</div>
-</section>
-<p class="page-end-tools">${reportFlag(locale, reportHref(locale, votePath(locale, vote.uuid!)))}</p>
 </article>`;
 
   return layout({

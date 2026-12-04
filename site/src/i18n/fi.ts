@@ -358,6 +358,7 @@ export const fi = {
       later: 'Asiassa äänestettiin vielä tämän jälkeen ({last}).',
     },
     won: 'Voitti',
+    details: 'Puolueittain, nimetyt äänet ja lähteet',
     votedYes: 'äänesti Jaa',
     votedNo: 'äänesti Ei',
     lead: '{winner} voitti äänin {yes}–{no}.',

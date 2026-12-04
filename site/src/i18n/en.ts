@@ -355,6 +355,7 @@ export const en: Dictionary = {
       later: 'There were further votes on the matter after this one ({last}).',
     },
     won: 'Won',
+    details: 'By party, named votes and sources',
     votedYes: 'voted Yes',
     votedNo: 'voted No',
     lead: '{winner} won by {yes} votes to {no}.',

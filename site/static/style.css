@@ -2740,15 +2740,29 @@ html.night-mode {
 .vote-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 0 16px;
   margin: 0 0 8px;
 }
+.vote-figure {
+  margin: 0 0 28px;
+}
 .vote-side {
-  border-top: 4px solid var(--rule-strong);
-  padding-top: 10px;
+  border-top: 3px solid var(--rule-strong);
+  padding-top: 12px;
 }
 .vote-side.won {
-  border-top-color: var(--win);
+  border-top: 9px solid var(--win);
+  padding-top: 6px;
+}
+.vote-side {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-content: start;
+}
+.vote-side .seat-squares {
+  margin-top: 14px;
+  align-self: start;
 }
 .vote-side p {
   margin: 0;
@@ -2757,18 +2771,6 @@ html.night-mode {
   font-size: 1.1875rem;
   font-weight: 600;
   line-height: 1.35;
-}
-.side-badge {
-  display: inline-block;
-  vertical-align: 2px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--page);
-  background: var(--win);
-  border-radius: 4px;
-  padding: 1px 7px;
-  white-space: nowrap;
 }
 .side-n {
   font-size: 2.75rem;
@@ -2784,27 +2786,25 @@ html.night-mode {
 .vote-rest {
   color: var(--muted);
   font-size: 0.9375rem;
-  margin: 4px 0 28px;
+  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
 }
-
-.vote-seats {
-  margin: 0 0 32px;
-}
-.seat-row {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  gap: 12px;
+.rest-row {
+  display: flex;
+  flex-wrap: wrap;
   align-items: start;
-  margin: 0 0 10px;
+  gap: 4px 10px;
 }
-.seat-label {
-  font-size: 0.9375rem;
-  color: var(--muted);
-}
-.seat-label b {
+.rest-row b {
   color: var(--text);
   font-weight: 600;
 }
+.rest-row .seat-squares {
+  padding-top: 4px;
+}
+
 .seat-squares {
   display: flex;
   flex-wrap: wrap;
@@ -2828,6 +2828,25 @@ html.night-mode {
 }
 .seat-legend i.rebel {
   outline-offset: -1px;
+}
+.vote-more {
+  margin: 8px 0 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.vote-more > summary {
+  cursor: pointer;
+  color: var(--link);
+  padding: 12px 0;
+}
+.vote-more[open] > summary {
+  margin-bottom: 8px;
+}
+.vote-more > :last-child {
+  margin-bottom: 20px;
+}
+.vote-more > * + * {
+  margin-top: 24px;
 }
 .seat-legend {
   display: flex;
@@ -2884,40 +2903,8 @@ html.night-mode {
 .vote-sources {
   line-height: 1.7;
 }
-.vote-cite {
-  border: 1px solid var(--rule-strong);
-  border-radius: 6px;
-  padding: 14px 16px;
-  max-width: 720px;
-  margin: 16px 0 0;
-}
-.vote-cite p {
-  margin: 0 0 10px;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-}
 .cite-text {
   overflow-wrap: anywhere;
-}
-.cite-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cite-buttons button,
-.cite-buttons .button {
-  font: inherit;
-  font-size: 0.9375rem;
-  border: 1px solid var(--control-border);
-  background: var(--page);
-  color: var(--link);
-  border-radius: 4px;
-  padding: 5px 12px;
-  cursor: pointer;
-  text-decoration: none;
-}
-.cite-buttons button[hidden] {
-  display: none;
 }
 
 /* Glossary words (src/glossary.ts): dotted underline, the tip on hover or focus (a tap focuses). */
@@ -2962,10 +2949,6 @@ dfn.term:focus {
   }
   .vote-lead {
     font-size: 1.125rem;
-  }
-  .seat-row {
-    grid-template-columns: 1fr;
-    gap: 4px;
   }
   .seat-squares i {
     width: 9px;
@@ -3093,55 +3076,41 @@ dfn.term:focus {
   overflow: hidden;
 }
 
-/* A vote page's side: the parties on it, largest first (src/render/vote-page.ts). */
-.side-parties {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.9375rem;
-  color: var(--muted);
-}
-.side-parties li {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.side-parties i {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-.side-parties b {
-  color: var(--text);
-  font-weight: 500;
-}
 .vote-lead strong {
   font-weight: 500;
 }
 
-/* A page whose context line sits beside "Report an error" (a vote page). */
-.crumb-bar.with-context {
-  align-items: baseline;
-}
+/* A page whose context line takes the breadcrumbs' place (a vote page). */
 .page-context {
   margin: 0;
   color: var(--muted);
 }
+/* Share, cite and report, at the end of a vote page. */
 .page-end-tools {
-  display: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 40px 0 0;
 }
-@media (max-width: 720px) {
-  .crumb-bar.with-context .report-flag {
-    display: none;
-  }
-  .page-end-tools {
-    display: flex;
-    margin: 32px 0 0;
-  }
-  .page-end-tools .report-flag {
-    margin-left: 0;
-  }
+.page-end-tools .report-flag {
+  margin-left: 0;
+}
+.tool-button {
+  padding: 4px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.tool-button:hover,
+.tool-button:focus-visible {
+  border-color: var(--link);
+}
+.tool-button[hidden] {
+  display: none;
 }
