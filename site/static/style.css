@@ -496,24 +496,21 @@ main > .crumb-bar + * {
   min-width: 220px;
 }
 
-/* The front page's question and cards sit in the middle of the window. */
+/* The front page: the search bar in the middle of the window, its links at the bottom. */
 main:has(> .home-head) {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   padding-bottom: 0;
 }
 
 .home-head {
-  display: block;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   margin-top: 0;
-  padding-top: 40px;
-  padding-bottom: 40px;
-}
-
-.home-head h1 {
-  font-size: 40px;
-  margin-bottom: 32px;
+  padding-top: 48px;
+  padding-bottom: 64px;
 }
 
 .region-select label {
@@ -582,153 +579,6 @@ select,
   padding: 0;
   list-style: none;
   columns: 2 12em;
-}
-
-/*
- * Front page cards: the three levels on the first row, parties and
- * representatives on the second. Each is one link with a thin outline,
- * the only boxes on the site; the outline takes the link colour on hover.
- */
-.landing-cards {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.landing-cards li {
-  grid-column: span 2;
-  display: flex;
-  /* Without these the party logos' row sets the column's width, and on a phone the cards run off the screen. */
-  min-width: 0;
-}
-
-.landing-cards li:nth-child(n + 4) {
-  grid-column: span 3;
-}
-
-.landing-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-  padding: 20px 22px 22px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
-  color: var(--text);
-  text-decoration: none;
-}
-
-/* The open data link: one row across the grid under the cards, its icon beside the title. */
-.landing-cards li.landing-wide {
-  grid-column: 1 / -1;
-}
-
-.landing-card.landing-data {
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 14px 22px;
-}
-
-.landing-data-icon {
-  flex: none;
-  width: 28px;
-  height: 28px;
-}
-
-.landing-card:hover {
-  border-color: var(--link);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.landing-card-title {
-  color: var(--link);
-  /* Smaller on mid-width screens, so "Hyvinvointialueet" fits whole. */
-  font-size: clamp(19px, 2.5vw, 24px);
-  overflow-wrap: normal;
-  /* Break between words, never inside one ("Wellbeing services counties"),
-     except on the very narrowest screens below. */
-  hyphens: manual;
-  text-wrap: balance;
-  font-weight: 400;
-}
-
-@media (max-width: 360px) {
-  .landing-card-title { hyphens: auto; }
-}
-
-.landing-card:hover .landing-card-title {
-  color: var(--link-hover);
-}
-
-/* Each card's picture fills a box of the same height, centred under the title. */
-.landing-card-image {
-  /* Pushed to the bottom, so pictures in a row line up when a title wraps. */
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 128px;
-  color: var(--text);
-}
-
-.landing-img,
-.landing-icon {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-
-.landing-img.seating {
-  height: 120px;
-}
-
-.landing-icon {
-  width: 112px;
-  height: 112px;
-}
-
-/* Party logos (or tiles in the party's colour) in Eduskunta's seating order. */
-.party-collage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-}
-
-.party-collage img,
-.party-tile {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 52px;
-  height: 52px;
-}
-
-.party-collage img {
-  object-fit: contain;
-}
-
-.party-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 2px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.party-tile.light {
-  color: #1f2326;
 }
 
 /* About page ------------------------------------------------------------- */
@@ -2037,75 +1887,334 @@ main > .hero {
 }
 
 /*
- * The search box on top of the front page (src/render/search.ts,
- * src/client/search.ts): the box and the level menu on one line, the
- * example searches under it, and while a search is open its results in the
- * cards' place.
+ * The front page's search (src/render/search.ts, src/client/search.ts): one
+ * big bar in the middle of the window, and the card it opens over the page.
+ * The card is only as tall as its content until there are results, and
+ * then fills the window; its query box and helper bar stay on top and the
+ * history or results scroll under them.
  */
-.landing-search[hidden],
-.landing-cards[hidden],
-.search-results[hidden],
-.search-results .peek-toggle[hidden] {
-  display: none;
-}
-
-/* With results open the page starts at the top instead of the middle, so the box stays put as results come and go. */
-main:has(> .home-head .search-results:not([hidden])) {
-  justify-content: flex-start;
-}
-
-.search-form {
+.search-bar {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 0 18px;
+  border: 1px solid var(--control-border);
+  border-radius: 30px;
+  background: var(--page);
+  color: var(--muted);
+  cursor: text;
 }
 
-.search-form input[type='search'] {
+.search-bar:hover,
+.search-bar:focus-within {
+  border-color: var(--text);
+}
+
+.search-bar svg {
+  flex: none;
+}
+
+.search-bar input[type='search'] {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 52px;
-  padding: 8px 16px;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
   font-size: 20px;
 }
 
-.search-form select,
-.search-form .combo {
+.home-links {
+  max-width: none;
+  margin: 0;
+  padding-top: 20px;
+  padding-bottom: 28px;
+  text-align: center;
+  font-size: 17px;
+}
+
+.home-links a {
+  display: inline-block;
+  margin: 4px 10px;
+  white-space: nowrap;
+}
+
+.search-card {
+  width: min(1000px, calc(100vw - 32px));
+  max-width: none;
+  height: min(800px, calc(100dvh - 48px));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  background: var(--page);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.28);
+  overflow: hidden;
+}
+
+.search-card[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Before a search: as tall as the query box, helper bar and history, its top where the bar was. */
+.search-card.compact {
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  margin-top: var(--search-top, 18vh);
+}
+
+.search-card::backdrop {
+  background: rgb(20 22 24 / 0.55);
+}
+
+.search-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 16px 14px 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.search-card.compact .search-card-head:has(+ .search-card-body > [data-search-history][hidden]) {
+  border-bottom: 0;
+}
+
+.search-card.compact .search-card-body:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-query {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 16px;
+  font-size: 21px;
+}
+
+.search-builder select,
+.search-builder .combo {
   flex: 0 0 auto;
   width: auto;
 }
 
-/* The level menu as tall as the box, so their tops and bottoms line up. */
-.search-form select,
-.search-form .combo-input {
-  min-height: 52px;
+.search-builder .combo .combo-input {
+  width: auto;
+  max-width: 100%;
 }
 
-.search-examples {
-  margin: 10px 0 32px 0;
-  text-align: right;
-  color: var(--muted);
-  font-size: 17px;
+.search-builder input[name='term'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+}
+
+.search-add {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--page);
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.search-add:hover {
+  border-color: var(--link);
+}
+
+.search-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px 20px;
+  overscroll-behavior: contain;
+}
+
+.search-card-body .scroll {
+  overflow: visible;
+}
+
+.search-card-body thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 14px;
+  background: var(--page);
+  box-shadow: inset 0 -1px var(--rule-strong);
+}
+
+.search-history td {
+  vertical-align: middle;
+}
+
+.link-btn {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
 }
 
 .search-status:empty,
-.search-results .search-table:has(tbody:empty) {
+.search-table:has(tbody:empty) {
   display: none;
 }
 
-.search-results .peek-toggle {
-  margin-top: 16px;
+.search-results-table td {
+  vertical-align: top;
+}
+
+/* The parties under a vote's title, by the side they took; a hatched chip split. */
+.party-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.party-side {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.party-side b {
+  margin-right: 2px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.party-chip {
+  display: inline-block;
+  min-width: 30px;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.party-chip.light {
+  color: #1f2326;
+}
+
+.party-chip.split {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgb(255 255 255 / 0.45) 3px 5px);
+}
+
+.party-chip.focus {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.party-count {
+  white-space: nowrap;
+}
+
+.party-count .meta {
+  display: block;
+  font-size: 13px;
 }
 
 @media (max-width: 720px) {
-  /* The level menu under the box on a phone. */
-  .search-form {
+  .search-card,
+  .search-card.compact {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .search-card-head {
+    padding: 12px;
+  }
+
+  .search-card-body {
+    padding: 0 12px 16px;
+  }
+
+  .search-builder {
     flex-wrap: wrap;
   }
 
-  .search-form select,
-  .search-form .combo {
+  .search-builder input[name='term'] {
     flex: 1 1 100%;
+    order: -1;
+  }
+
+  .search-builder select,
+  .search-builder .combo {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .search-builder .combo .combo-input {
+    width: 100%;
+  }
+
+  .search-results-table thead {
+    display: none;
+  }
+
+  .search-results-table tr {
+    display: block;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .search-results-table td {
+    display: block;
+    padding: 2px 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .search-results-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+
+  .party-count .meta {
+    display: inline;
+    margin-left: 6px;
   }
 }
+
 
 details.more > summary {
   font-size: 18px;
@@ -2196,25 +2305,8 @@ details.more section {
     margin-top: 40px;
   }
 
-  .landing-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-card-image {
-    height: 104px;
-  }
-
   .home-head {
     padding-top: 24px;
-  }
-
-  .landing-cards li,
-  .landing-cards li:nth-child(n + 4) {
-    grid-column: auto;
-  }
-
-  .landing-cards li.landing-wide {
-    grid-column: 1 / -1;
   }
 
   main > section,
@@ -2672,8 +2764,7 @@ h2 .count {
 /* --- Drop-downs you can type into (src/client/combo-select.ts) --- */
 .combo { position: relative; width: 100%; }
 .combo .combo-native { display: none; }
-.vote-filters .combo .combo-input,
-.search-form .combo .combo-input { width: auto; max-width: 100%; }
+.vote-filters .combo .combo-input { width: auto; max-width: 100%; }
 .combo.open .combo-input { border-color: var(--focus); }
 .combo-input { cursor: text; text-overflow: ellipsis; }
 .combo-list {
